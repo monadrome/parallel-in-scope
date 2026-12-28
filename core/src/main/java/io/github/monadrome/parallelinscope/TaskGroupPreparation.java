@@ -119,6 +119,11 @@ final class TaskGroupPreparation {
      * only after preparation succeeds for the entire group.
      */
     static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
+        return prepare(env, definition, payloads, new ParRuntime.Admission());
+    }
+
+    static TaskGroup<?> prepare(
+            ParRuntime env, TaskGroupDefinition definition, RunBindings payloads, ParRuntime.Admission admission) {
         MultiTaskContext structuralParent = MultiTaskContext.requireDeadlineSource(
                 definition.timeout(), "call group(String, Duration) with an explicit timeout");
         long start = System.nanoTime();
@@ -175,10 +180,10 @@ final class TaskGroupPreparation {
                     bindingLifetime);
             group.register(env, structuralParent);
         } catch (Throwable failure) {
-            ParRuntime.retireStartup(groupToken, failure);
-            cancelPrepared(states, terminal, failure);
-            payloads.discard(failure);
-            ParRuntime.cleanupAfterFailure(failure, () -> trackAbandonedSources(env, states));
+            admission.retireStartup(groupToken, failure);
+            cancelPrepared(states, terminal, failure, admission);
+            payloads.discard(failure, admission);
+            admission.recover(failure, () -> trackAbandonedSources(env, states));
             bindingLifetime.close();
             throw failure;
         }
@@ -201,10 +206,13 @@ final class TaskGroupPreparation {
 
     /** Cancels every future created before a preparation failure, including a prepared terminal. */
     private static void cancelPrepared(
-            Map<String, MemberState> states, @Nullable MemberState terminal, Throwable failure) {
-        ParRuntime.cancelPrepared(Iterables.transform(states.values(), member -> member.future), failure);
+            Map<String, MemberState> states,
+            @Nullable MemberState terminal,
+            Throwable failure,
+            ParRuntime.Admission admission) {
+        admission.cancelPrepared(Iterables.transform(states.values(), member -> member.future), failure);
         if (terminal != null) {
-            ParRuntime.cleanupAfterFailure(failure, () -> terminal.future.cancel(true));
+            admission.recover(failure, () -> terminal.future.cancel(true));
         }
     }
 
@@ -254,11 +262,15 @@ final class TaskGroupPreparation {
 
         /** Releases every remaining payload and preserves the original admission failure. */
         void discard(Throwable failure) {
+            discard(failure, new ParRuntime.Admission());
+        }
+
+        void discard(Throwable failure, ParRuntime.Admission admission) {
             Arrays.fill(taskCodes, null);
             combiner = null;
             for (AdoptedSource source : adoptedSources) {
                 if (source != null) {
-                    ParRuntime.cleanupAfterFailure(failure, () -> source.abandon(failure));
+                    admission.recover(failure, () -> source.abandon(failure, admission));
                 }
             }
         }

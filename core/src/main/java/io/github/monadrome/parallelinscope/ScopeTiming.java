@@ -16,9 +16,14 @@ final class ScopeTiming {
     /** Stop at the outer result before recording statistics. */
     static <R> R frozen(@Nullable ScopeTiming timing, R result) {
         if (timing != null) {
-            timing.elapsedNanos = System.nanoTime() - timing.started;
+            timing.elapsedNanos = timing.elapsedSoFar();
         }
         return result;
+    }
+
+    /** Also used at exceptional exit, after recovery and before publishing the sample. */
+    long elapsedSoFar() {
+        return System.nanoTime() - started;
     }
 
     /** Includes admission and result freezing, excluding later bookkeeping. */

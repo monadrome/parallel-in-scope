@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Attempt;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
@@ -69,17 +70,32 @@ final class ScopeExit<D, R> {
      * failure, before requesting a best-effort warning for a cleanup timeout.
      */
     R finish(@Nullable ParRuntime runtime, @Nullable ScopeTiming timing) {
+        return finish(runtime, timing, new ParRuntime.Admission());
+    }
+
+    R finish(@Nullable ParRuntime runtime, @Nullable ScopeTiming timing, ParRuntime.Admission admission) {
+        Attempt attempt = admission.attempt;
+        if (attempt != null) {
+            attempt.stage = ScopeLifecycleMetrics.Stage.DECISION;
+        }
         D decision;
         try {
             decision = awaitDecision.get();
         } catch (Throwable failure) {
             // Only a broken decision signal can throw here. Task failures are ordinary decisions.
-            ParRuntime.cleanupAfterFailure(failure, () -> abort(runtime));
+            admission.recover(failure, () -> abort(runtime, admission));
             throw failure;
         }
         Cleanup cleanup = null;
         try {
+            if (attempt != null) {
+                attempt.stage = ScopeLifecycleMetrics.Stage.CLEANUP;
+            }
             cleanup = awaitExitAndObservations(executions, token, closeGrace, observations, timing);
+            if (attempt != null) {
+                attempt.normal = ScopeLifecycleMetrics.WaitOutcome.of(cleanup.exited, cleanup.published);
+                attempt.stage = ScopeLifecycleMetrics.Stage.FREEZE;
+            }
             return ScopeTiming.frozen(timing, freeze.apply(decision));
         } finally {
             bindings.close();
@@ -91,7 +107,11 @@ final class ScopeExit<D, R> {
 
     /** Retire a started run that cannot deliver a decision to the caller. */
     void abort(@Nullable ParRuntime runtime) {
-        abort(runtime, name, executions, token, closeGrace, bindings, observations);
+        abort(runtime, new ParRuntime.Admission());
+    }
+
+    void abort(@Nullable ParRuntime runtime, ParRuntime.Admission admission) {
+        abort(runtime, name, executions, token, closeGrace, bindings, observations, admission);
     }
 
     /** Also covers a partial handoff where no complete run could be returned. */
@@ -102,10 +122,23 @@ final class ScopeExit<D, R> {
             @Nullable CancellationToken token,
             @Nullable Duration closeGrace,
             BindingLifetime bindings,
-            Observations observations) {
+            Observations observations,
+            ParRuntime.Admission admission) {
+        Attempt attempt = admission.attempt;
+        if (attempt != null) {
+            attempt.recovering = true;
+        }
         Cleanup cleanup;
         try {
             cleanup = awaitExitAndObservations(executions, token, closeGrace, observations, null);
+            if (attempt != null) {
+                attempt.recovery = ScopeLifecycleMetrics.WaitOutcome.of(cleanup.exited, cleanup.published);
+            }
+        } catch (Throwable failure) {
+            if (attempt != null) {
+                attempt.recoveryFailed = true;
+            }
+            throw failure;
         } finally {
             // The caller must revoke before a diagnostic can expose this failed handoff.
             bindings.close();

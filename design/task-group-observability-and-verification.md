@@ -89,7 +89,7 @@ to `unconfirmedExits()`. Outcome totals include all reasons within the selected 
 The standalone Micrometer binder reads these counters and samples `ParRuntime.snapshot()`
 for current admission, undrained run and unconfirmed run gauges. The last gauge counts runs,
 while the cumulative exit counter counts executions. Default runtime identity is `default`.
-Bindings in one registry MUST use distinct identities, including concurrent startup.
+Different runtimes in one registry MUST use distinct identities, including concurrent startup.
 Reserve each name for the registry lifetime. Meter filters can deny every registration,
 so checking for an existing meter cannot enforce uniqueness. Weak identity keys keep
 this check independent of application shutdown. A composite shares each identity with all
@@ -134,7 +134,7 @@ starts with the shared grace budget, includes execution exit and publication bar
 (including the combine) and ends before freezing. A zero budget still incurs barrier checks.
 Use the monotonic system clock for both intervals. The caller-local measurement MUST NOT
 cross a worker boundary, start a second wait, read or change the deadline ticker, or
-modify the grace budget. No samples for calls that throw before returning a result.
+modify the grace budget. Calls that throw contribute no result timings.
 
 Only a started task with a frozen exit observation contributes one paired sample of
 `waitTime()` and `executionTime()`, including zero measured durations. Use the observation's
@@ -174,6 +174,58 @@ Use independent cumulative sample counts and floating-point sums of nanoseconds.
 Floating point trades precision on large totals for range under concurrency. This supports
 means and late binding. A live callback or backend-specific histogram would add coordination
 or storage for quantiles even for applications that only need means.
+
+### 10.5 Scope lifecycle metrics <a id="scope-lifecycle-metrics"></a>
+
+`ParRuntime.Builder.recordScopeLifecycleMetrics()` MUST enable both result counts and
+all timings. It accepts one explicit `recordStats(...)` and one `recordTimings()` in any
+order. Repeating the lifecycle option or reading `runtime.scopeLifecycleMetrics()` without
+it MUST throw `IllegalStateException`. Each runtime retains its own totals after close.
+Group by `ParRuntimeStats.Kind` alone to bound storage independently of operation names.
+Enabling the full set costs a scan of successful observations but lets operators compare
+delivered and undelivered durations with one option.
+
+Increment `started()` once at the common execution entry before admission. Earlier errors,
+including errors consuming a group declaration, are outside this count. Preserve the
+existing start time, including group consumption. A returned result, even a failure or
+cancellation, contributes to `delivered()` through the existing result buckets including
+`other`. A call that throws after entry MUST contribute no result and exactly one
+`undelivered(stage)` sample. Use the primary exception's stage and the whole elapsed
+caller time through recovery for `undeliveredDuration(stage)`. Its sample count supplies
+the undelivered count. Keeping one source for each total avoids duplicate writes.
+
+| Stage | Where delivery failed |
+| --- | --- |
+| `ADMISSION` | Entering the runtime |
+| `STARTUP` | Preparing, binding, submitting or leaving admission |
+| `DECISION` | Obtaining the logical decision |
+| `CLEANUP` | Completing normal cleanup before freezing |
+| `FREEZE` | Constructing the immutable result |
+
+Count `cleanupAttempts()` once per scope that actually tries to reclaim resources on
+exceptional exit, even if it only cancels an adopted future after refused admission.
+Count `cleanupFailures()` once if recovery encounters a thrown failure, even when
+suppression is disabled or several actions fail. A timeout alone adds no failure.
+Empty error handlers add no attempt. Recovery MUST NOT reclassify the primary failure.
+
+`cleanupWaits(path, outcome)` counts completed pairs of checks on the `NORMAL` and
+`RECOVERY` paths separately. Use the existing execution exit and publication answers
+in that order, including at zero budget. True/true gives `CONFIRMED`, false/true
+`EXIT_UNCONFIRMED`, true/false `PUBLICATION_UNCONFIRMED` and false/false
+`BOTH_UNCONFIRMED`. Skipped or interrupted pairs without both answers add no sample.
+Preserve the pair even if freezing fails. Later exit, publication or warning delivery
+MUST NOT revise it. A wait can time out while the frozen result confirms all exits.
+
+Apart from entry, collect facts on the caller and publish at exit after binding revocation.
+Observation MUST NOT add waits, probe futures again, change cancellation, interrupt
+restoration, exception propagation or the shared budget, or invoke registry code.
+Independent reads can disagree during updates. The difference between starts and both
+exit totals estimates outstanding calls without maintaining another live counter.
+
+`ScopeLifecycleMetricsBinder` exports only [lifecycle meters](../micrometer/README.md#scope-lifecycle).
+`ParRuntimeMetrics` retains its own meter set. Either binder may be used alone.
+Allow one binding of each family for the same runtime and name in either order.
+Apply the registry lifetime and composite reservation rules in §10.3 across both families.
 
 ## 11. Executor dependencies <a id="group-waits"></a>
 

@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.MustBeClosed;
+import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Attempt;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,6 +69,7 @@ public final class ParRuntime implements AutoCloseable {
     private final @Nullable ParId defaultId;
     private final ExecutorDependencyGraph executorDependencies;
     final @Nullable ParRuntimeStats statistics;
+    final @Nullable ScopeLifecycleMetrics lifecycle;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
@@ -94,11 +96,13 @@ public final class ParRuntime implements AutoCloseable {
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
-        statistics = builder.operations == null && !builder.timings
+        boolean timed = builder.timings || builder.lifecycle;
+        statistics = builder.operations == null && !timed
                 ? null
                 : new ParRuntimeStats(
                         builder.operations == null ? ImmutableSet.of(ParRuntimeStats.OTHER) : builder.operations,
-                        builder.timings);
+                        timed);
+        lifecycle = builder.lifecycle ? new ScopeLifecycleMetrics(stats()) : null;
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
@@ -282,8 +286,8 @@ public final class ParRuntime implements AutoCloseable {
      */
     TaskGroup<?> submitPreparedGroup(
             TaskGroupDefinition definition, TaskGroupPreparation.RunBindings payloads, Admission admission) {
-        TaskGroup<?> group = TaskGroupPreparation.prepare(this, definition, payloads);
-        group.start(this, definition);
+        TaskGroup<?> group = TaskGroupPreparation.prepare(this, definition, payloads, admission);
+        group.start(this, definition, admission);
         group.submitPrepared(this, admission);
         return group;
     }
@@ -370,14 +374,26 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the live statistics of this runtime, also available after close.
      *
-     * @throws IllegalStateException if neither {@link Builder#recordStats(String...)} nor
-     *     {@link Builder#recordTimings()} was configured
+     * @throws IllegalStateException if no statistics, timing or lifecycle option was configured
      */
     public ParRuntimeStats stats() {
         if (statistics == null) {
             throw new IllegalStateException("statistics are disabled, call recordStats() on the builder");
         }
         return statistics;
+    }
+
+    /**
+     * Returns this runtime's live measurements by scope kind, also available after close.
+     *
+     * @throws IllegalStateException if {@link Builder#recordScopeLifecycleMetrics()} was not configured
+     */
+    public ScopeLifecycleMetrics scopeLifecycleMetrics() {
+        if (lifecycle == null) {
+            throw new IllegalStateException(
+                    "scope lifecycle metrics are disabled, call recordScopeLifecycleMetrics() on the builder");
+        }
+        return lifecycle;
     }
 
     /**
@@ -418,6 +434,41 @@ public final class ParRuntime implements AutoCloseable {
     /** The submitting thread can transfer one partial handoff out of the admission interval. */
     static final class Admission {
         private @Nullable Runnable cleanup;
+        final @Nullable Attempt attempt;
+
+        Admission() {
+            this(null);
+        }
+
+        Admission(@Nullable Attempt attempt) {
+            this.attempt = attempt;
+        }
+
+        /** Run an actual recovery action, preserving the primary failure and suppression order. */
+        void recover(Throwable failure, Runnable action) {
+            if (attempt != null) {
+                attempt.recovering = true;
+            }
+            cleanupAfterFailure(failure, action, attempt);
+        }
+
+        void recoveryFailed(Throwable failure, Throwable secondary) {
+            if (attempt != null) {
+                attempt.recoveryFailed = true;
+            }
+            suppressCleanupFailure(failure, secondary);
+        }
+
+        void retireStartup(CancellationToken token, Throwable failure) {
+            recover(failure, token::cancel);
+            recover(failure, token::releaseDeadline);
+        }
+
+        void cancelPrepared(Iterable<? extends ListenableFuture<?>> tasks, Throwable failure) {
+            for (ListenableFuture<?> task : tasks) {
+                recover(failure, () -> task.cancel(true));
+            }
+        }
 
         void afterFailure(Runnable cleanup) {
             this.cleanup = cleanup;
@@ -426,16 +477,22 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Release startup before any bounded wait, including when setup could not return a run. */
     <T> T whileOpen(Function<Admission, T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
+        return whileOpen(new Admission(), action, finishUndelivered);
+    }
+
+    <T> T whileOpen(Admission admission, Function<Admission, T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
         checkNotNull(action, "action cannot be null");
-        Admission admission = new Admission();
         enterAdmission();
         T result;
         try {
+            if (admission.attempt != null) {
+                admission.attempt.stage = ScopeLifecycleMetrics.Stage.STARTUP;
+            }
             result = action.apply(admission);
         } catch (Throwable failure) {
             boolean last = activeAdmissions.decrementAndGet() == 0;
             if (admission.cleanup != null) {
-                cleanupAfterFailure(failure, admission.cleanup);
+                admission.recover(failure, admission.cleanup);
             }
             if (last) {
                 cleanupAfterFailure(failure, this::shutdownServicesWhenAdmissionsComplete);
@@ -448,24 +505,18 @@ public final class ParRuntime implements AutoCloseable {
         return result;
     }
 
-    /** Terminate a failed admission and retire its timer even if the cancellation cascade threw. */
-    static void retireStartup(CancellationToken token, Throwable failure) {
-        cleanupAfterFailure(failure, token::cancel);
-        cleanupAfterFailure(failure, token::releaseDeadline);
-    }
-
-    /** Cancel a prepared prefix in order, preserving independent failures on the startup error. */
-    static void cancelPrepared(Iterable<? extends ListenableFuture<?>> tasks, Throwable failure) {
-        for (ListenableFuture<?> task : tasks) {
-            cleanupAfterFailure(failure, () -> task.cancel(true));
-        }
-    }
-
     /** Run all cleanup steps even when an earlier one failed. Preserve the first throwable. */
     static void cleanupAfterFailure(Throwable failure, Runnable cleanup) {
+        cleanupAfterFailure(failure, cleanup, null);
+    }
+
+    private static void cleanupAfterFailure(Throwable failure, Runnable cleanup, @Nullable Attempt attempt) {
         try {
             cleanup.run();
         } catch (Throwable secondary) {
+            if (attempt != null) {
+                attempt.recoveryFailed = true;
+            }
             suppressCleanupFailure(failure, secondary);
         }
     }
@@ -725,6 +776,23 @@ public final class ParRuntime implements AutoCloseable {
         private @Nullable Executor announcements;
         private @Nullable ImmutableSet<String> operations;
         private boolean timings;
+        private boolean lifecycle;
+
+        /**
+         * Records attempts, exceptional exits and cleanup checks by scope kind. Also enables
+         * result counts and timings. May be combined with {@link #recordStats(String...)}
+         * and {@link #recordTimings()} in any order. Disabled by default.
+         *
+         * @return this builder
+         * @throws IllegalStateException if lifecycle metrics were already configured
+         */
+        public Builder recordScopeLifecycleMetrics() {
+            if (lifecycle) {
+                throw new IllegalStateException("scope lifecycle metrics already configured");
+            }
+            lifecycle = true;
+            return this;
+        }
 
         /**
          * Enables cumulative timing of scopes, cleanup waits and observed tasks. Also enables
@@ -732,7 +800,7 @@ public final class ParRuntime implements AutoCloseable {
          * The two options can be set in either order. Disabled by default.
          *
          * @return this builder
-         * @throws IllegalStateException if timing is already enabled
+         * @throws IllegalStateException if this method was already called
          */
         public Builder recordTimings() {
             if (timings) {

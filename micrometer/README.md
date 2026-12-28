@@ -41,8 +41,8 @@ without enabling collection throws `IllegalStateException`.
 One registry can monitor several runtimes. The unnamed binder uses `runtime="default"`.
 Give additional runtimes stable names, for example
 `new ParRuntimeMetrics(background, "background").bindTo(registry)`.
-A repeated runtime name in the same registry throws `IllegalStateException`, including
-simultaneous attempts. A name stays reserved for the registry’s lifetime, even when filters
+Binding a family twice or reusing a name for a different runtime throws
+`IllegalStateException`, including simultaneous attempts. A name stays reserved for the registry’s lifetime, even when filters
 deny all meters or the application later removes them. With a composite registry, configure
 its children before binding and bind at the root. Each name is reserved in all attached
 registries. If an existing binding blocks the attempt, unused children stay available.
@@ -80,7 +80,7 @@ scope return path.
 | `pis.task.never.started` | An available observation marks the execution as never started | `role` |
 | `pis.task.observation.missing` | No final observation was available at return | `role` |
 
-All rows use `runtime`, `operation` and `kind`. The last nine require `recordTimings()`.
+All rows use `runtime`, `operation` and `kind`. The last nine require timing collection.
 Each duration is a Micrometer `FunctionTimer` with a count and sum. Divide the sum by the
 count for a mean over the same interval. Percentiles require separate instrumentation.
 The other rows are function counters. Size ranges are disjoint. Elapsed time stops at
@@ -110,6 +110,36 @@ Multiply by the number of configured names plus one for `other`, then add three 
 gauges. With the default binder, `recordStats()` exports 73 series and
 `recordStats("quote", "replica").recordTimings()` exports 459. These figures use the
 [example Prometheus registry](../e2e/README.en.md) without filters.
+
+## Scope lifecycle
+
+Enable `recordScopeLifecycleMetrics()` on the runtime builder. This includes result
+statistics and timings. To export lifecycle meters, import
+`io.github.monadrome.parallelinscope.micrometer.ScopeLifecycleMetricsBinder` and call
+`new ScopeLifecycleMetricsBinder(runtime, "background").bindTo(registry)`.
+Use either binder alone or bind both in either order with the same runtime and name.
+The one-argument constructor uses `default`. Binding without lifecycle collection throws
+`IllegalStateException`.
+
+Each name below has the prefix `pis.scope.lifecycle.` and the tags `runtime` and `kind`.
+The binder registers 88 meters across four kinds regardless of operation names.
+
+| Suffix | What it measures | Additional tags |
+| --- | --- | --- |
+| `started` | Calls entering execution before runtime admission | None |
+| `delivered` | All returned results, summed over operation buckets | None |
+| `undelivered` | Calls ending in an exception | `stage` |
+| `undelivered.duration` | Whole caller time including recovery | `stage` |
+| `cleanup.attempts` | Calls that attempted exceptional recovery | None |
+| `cleanup.failures` | Calls with at least one recovery exception | None |
+| `cleanup.waits` | Pairs of completed exit and publication checks | `path`, `outcome` |
+
+The primary failure selects `admission`, `startup`, `decision`, `cleanup` or `freeze`.
+For each path (`normal` or `recovery`), divide the sum of `exit_unconfirmed`,
+`publication_unconfirmed` and `both_unconfirmed` by all four outcomes including
+`confirmed` to get the timeout fraction. Use changes over the same interval and skip
+empty denominators. A failed freeze can follow a completed wait. Cancellation alone can
+require recovery without a wait.
 
 ## Live gauges
 

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Use `recordScopeLifecycleMetrics()` to count starts, calls that throw before returning
+  a result, recovery failures and cleanup wait outcomes by scope kind. It also enables
+  result counts and timings. Read `runtime.scopeLifecycleMetrics()` or export these
+  metrics separately with `ScopeLifecycleMetricsBinder`.
 - Bind typed inputs to a batch or group with `binding(TRACE, id)` on `ScopeStart<S>`
   before declaring work. Use `BatchOptions` for reusable batch settings and `TaskOptions`
   for a group member or combine. Read the same `ScopeLocal.named("trace")` key with

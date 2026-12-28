@@ -522,7 +522,7 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 ### 运行时指标
 
-[用 `recordStats()` 统计结果和作用域规模，用 `recordTimings()` 分段查看提交前后的等待时间和计时缺失原因，并绑定 Micrometer](recipes.md#metrics)。
+[统计结果、作用域规模和任务耗时，用 `recordScopeLifecycleMetrics()` 排查未交付结果的调用，并绑定 Micrometer](recipes.md#metrics)。
 
 ### 从 `ListenableFuture` 到 `CompletableFuture` <a id="guava-completablefuture"></a>
 

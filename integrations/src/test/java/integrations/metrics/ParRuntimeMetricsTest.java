@@ -17,6 +17,7 @@ import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
+import io.github.monadrome.parallelinscope.micrometer.ScopeLifecycleMetricsBinder;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.FunctionTimer;
 import io.micrometer.core.instrument.Meter;
@@ -591,6 +592,117 @@ class ParRuntimeMetricsTest {
             assertThat(other.getMeters()).hasSameSizeAs(registry.getMeters());
         } finally {
             other.close();
+        }
+    }
+
+    private static final String PREFIX = "pis.scope.lifecycle.";
+
+    @Test
+    void lifecycleOnlyIncludesHistoryAndExceptionalExits() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .recordStats("named")
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            assertThat(runtime.group("named", Duration.ofSeconds(2)).runAll().members())
+                    .isEmpty();
+            new ScopeLifecycleMetricsBinder(runtime, "local").bindTo(registry);
+            assertThat(registry.getMeters()).hasSize(88).allSatisfy(meter -> {
+                assertThat(meter.getId().getName()).startsWith(PREFIX);
+                assertThat(meter.getId().getTag("runtime")).isEqualTo("local");
+                assertThat(meter.getId().getTag("operation")).isNull();
+            });
+            String[] tags = {"kind", "group", "runtime", "local"};
+            assertThat(registry.get(PREFIX + "delivered")
+                            .tags(tags)
+                            .functionCounter()
+                            .count())
+                    .isEqualTo(1);
+            assertThat(registry.get(PREFIX + "cleanup.waits")
+                            .tags(tags)
+                            .tags("path", "normal", "outcome", "confirmed")
+                            .functionCounter()
+                            .count())
+                    .isEqualTo(1);
+            runtime.close();
+            assertThatThrownBy(
+                            () -> runtime.group("other", Duration.ofSeconds(2)).runAll())
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(registry.get(PREFIX + "started")
+                            .tags(tags)
+                            .functionCounter()
+                            .count())
+                    .isEqualTo(2);
+            assertThat(registry.get(PREFIX + "undelivered")
+                            .tags(tags)
+                            .tag("stage", "admission")
+                            .functionCounter()
+                            .count())
+                    .isEqualTo(1);
+            FunctionTimer timer = registry.get(PREFIX + "undelivered.duration")
+                    .tags(tags)
+                    .tag("stage", "admission")
+                    .functionTimer();
+            assertThat(timer.count()).isEqualTo(1);
+            assertThat(timer.totalTime(TimeUnit.NANOSECONDS)).isPositive();
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
+    void eitherOrderPermitsBothFamiliesExactlyOnceOnlyForTheSameOwner() {
+        for (boolean lifecycleFirst : new boolean[] {true, false}) {
+            SimpleMeterRegistry child = new SimpleMeterRegistry();
+            CompositeMeterRegistry registry = new CompositeMeterRegistry();
+            try (ParRuntime runtime =
+                            ParRuntime.builder().recordScopeLifecycleMetrics().build();
+                    ParRuntime other =
+                            ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
+                registry.add(child);
+                ParRuntimeMetrics results = new ParRuntimeMetrics(runtime);
+                ScopeLifecycleMetricsBinder lifecycle = new ScopeLifecycleMetricsBinder(runtime);
+                if (lifecycleFirst) {
+                    lifecycle.bindTo(registry);
+                    assertThatThrownBy(() -> new ParRuntimeMetrics(other).bindTo(child))
+                            .isInstanceOf(IllegalStateException.class);
+                    results.bindTo(registry);
+                } else {
+                    results.bindTo(registry);
+                    assertThat(registry.find(PREFIX + "started").meters()).isEmpty();
+                    assertThatThrownBy(() -> new ScopeLifecycleMetricsBinder(other).bindTo(child))
+                            .isInstanceOf(IllegalStateException.class);
+                    lifecycle.bindTo(registry);
+                }
+                assertThat(child.find(PREFIX + "started").meters()).hasSize(4);
+                assertThat(child.find("pis.scope.results").meters()).isNotEmpty();
+                assertThatThrownBy(() -> lifecycle.bindTo(child)).isInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> results.bindTo(registry)).isInstanceOf(IllegalStateException.class);
+            } finally {
+                registry.close();
+                child.close();
+            }
+        }
+    }
+
+    @Test
+    void disabledCollectionDoesNotClaimANameButFilteredMetersDo() {
+        SimpleMeterRegistry target = new SimpleMeterRegistry();
+        try (ParRuntime disabled = ParRuntime.builder().recordTimings().build();
+                ParRuntime enabled =
+                        ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
+            target.config().meterFilter(MeterFilter.deny());
+            assertThatThrownBy(() -> new ScopeLifecycleMetricsBinder(disabled).bindTo(target))
+                    .isInstanceOf(IllegalStateException.class);
+            ScopeLifecycleMetricsBinder binder = new ScopeLifecycleMetricsBinder(enabled);
+            binder.bindTo(target);
+            assertThat(target.getMeters()).isEmpty();
+            assertThatThrownBy(() -> binder.bindTo(target)).isInstanceOf(IllegalStateException.class);
+            new ParRuntimeMetrics(enabled).bindTo(target);
+            assertThatThrownBy(() -> new ScopeLifecycleMetricsBinder(enabled, " "))
+                    .isInstanceOf(IllegalArgumentException.class);
+        } finally {
+            target.close();
         }
     }
 }
