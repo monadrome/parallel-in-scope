@@ -12,13 +12,18 @@ Read only the section matching the operation. This is not authorization to relea
 - Preserve the snapshot publishing policy: pushes to `dev/v0.7.0`, the
   every-three-days scheduled Snapshot run, and manual Snapshot runs consult
   Central metadata and publish only when no snapshot exists or the branch tip's
-  UTC date is later than the last publication's UTC date. Verify the library and demo before
-  deploying. The schedule lives in `.github/workflows/snapshot.yml`; GitHub
-  fires `schedule` only from the default branch's copy of that file, so opening
-  a development line or changing the workflow includes syncing that copy on
-  `main` -- a maintainer action outside the development line. A matching
-  `v0.7.0-SNAPSHOT` tag remains the manual publication path that bypasses this
-  date gate; snapshot tags never create a GitHub Release.
+  UTC date is later than the last publication's UTC date. Check the evaluated
+  Maven coordinates against the root POM before requesting the metadata.
+  Only a completed HTTP 404 at that path establishes absence. A 200 must
+  match all three coordinates and supply a single valid UTC
+  `versioning/lastUpdated`. Snapshot filenames and build timestamps can
+  differ from the publication date. Fail the check on transport errors,
+  malformed records and other status codes.
+  Verify the library and demo before deploying. GitHub runs the schedule
+  from the default branch's copy of `.github/workflows/snapshot.yml`.
+  Maintainers must sync that copy on `main` when opening a development line
+  or changing the workflow. A matching `v0.7.0-SNAPSHOT` tag bypasses the
+  date check. Snapshot tags never create a GitHub Release.
 - The Snapshot run's summary claims publication only from the deploy step's
   successful outcome, never from the gate decision, and distinguishes a failed
   or skipped deploy from a skipped gate. It does not claim that Central already
