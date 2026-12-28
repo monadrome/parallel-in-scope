@@ -518,6 +518,7 @@ final class TaskGroup<R> implements AutoCloseable {
             admission.recover(failure, () -> member.future.cancel(true));
             AdoptedSource source = member.adopted;
             if (source != null) {
+                source.recordCancellationFailure(admission);
                 // An unconnected mirror cannot release its exit slot by cancellation alone.
                 admission.recover(failure, () -> source.abandon(failure, admission));
             }

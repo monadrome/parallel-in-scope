@@ -358,6 +358,32 @@ class ScopeBindingLifetimeTest {
         }
     }
 
+    @Test
+    void failedShutdownRevokesGrantsBeforeThrowingFromLiveGroupSubmission() throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        SecurityException failure = new SecurityException("shutdown");
+        CompletableFuture<ResolvedBindings> captured = new CompletableFuture<>();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build();
+                AutoCloseable ignored = refuseShutdown(runtime, failure)) {
+            var group = runtime.groupDraft("shutdown", LIMIT)
+                    .revokeBindingsOnClose()
+                    .binding(TENANT, "A")
+                    .par(TaskKey.<String>named("source"), runtime.par(POOL), () -> {
+                        captured.complete(ResolvedBindings.current());
+                        runtime.close();
+                        return TENANT.get();
+                    });
+            assertThatThrownBy(group::submitAll).isSameAs(failure).hasNoSuppressedExceptions();
+            ResolvedBindings grants = captured.get(1, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> grants.find(TENANT))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+            assertThat(runtime.inFlight()).isZero();
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
     /** The internal live batch has no caller to close its grants if delivery fails. */
     @Test
     void failedShutdownRevokesGrantsBeforeThrowingFromLiveBatchSubmission() throws Exception {

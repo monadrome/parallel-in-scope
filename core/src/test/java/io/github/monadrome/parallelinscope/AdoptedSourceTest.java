@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.base.VerifyException;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.concurrent.Callable;
@@ -71,6 +72,38 @@ class AdoptedSourceTest {
         AdoptedSource adopted = new AdoptedSource("adopted", SettableFuture.create());
 
         assertThat(adopted.mirror().toString()).contains("status=PENDING", "member='adopted'");
+    }
+
+    @Test
+    void abandoningAnUnattachedSourceCancelsOnceAndPrecludesConnection() {
+        SettableFuture<Integer> source = SettableFuture.create();
+        AdoptedSource adopted = new AdoptedSource("input", source);
+        adopted.abandon(new IllegalStateException("startup"));
+        assertThat(source.isCancelled()).isTrue();
+        assertThat(adopted.mirror().isCancelled()).isTrue();
+        assertThatThrownBy(adopted::connect)
+                .isInstanceOf(VerifyException.class)
+                .hasMessageContaining("already claimed");
+    }
+
+    @Test
+    void attachmentRequiresATrackedSlotAndConnectionRequiresAnUnclaimedOne() {
+        AdoptedSource adopted = new AdoptedSource("input", SettableFuture.create());
+        assertThatThrownBy(() -> adopted.attach(PreparedStates.singleTaskContext("input")))
+                .isInstanceOf(VerifyException.class)
+                .hasMessageContaining("execution slot");
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+        TaskExecutionContext context = prepared(tracker);
+        adopted.attach(context);
+        ExecutionRecord record = com.google.common.base.Verify.verifyNotNull(context.executionRecord());
+        assertThat(record.claim()).isTrue();
+        try {
+            assertThatThrownBy(adopted::connect)
+                    .isInstanceOf(VerifyException.class)
+                    .hasMessageContaining("already left UNCLAIMED");
+        } finally {
+            record.exited();
+        }
     }
 
     @Test
