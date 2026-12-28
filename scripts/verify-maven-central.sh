@@ -31,7 +31,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 artifact_dir="$tmp_repo/io/github/monadrome/parallel-in-scope/$version"
 
-# An empty local cache alone can still be populated by a private mirror.
+# A mirror or a Maven 3.9 local repository chain can satisfy an empty cache.
 # Isolate only this probe. Leave the user's normal Maven configuration intact.
 settings="$tmp_repo/settings.xml"
 printf '%s\n' '<settings/>' > "$settings"
@@ -41,7 +41,7 @@ for attempt in $(seq 1 12); do
       --global-settings "$settings" --settings "$settings" \
       -f "$consumer_dir/pom.xml" \
       -Dparallel-in-scope.publishedSnapshots=true \
-      -Dmaven.repo.local="$tmp_repo" \
+      -Dmaven.repo.local="$tmp_repo" -Dmaven.repo.local.head= -Dmaven.repo.local.tail= \
       -Dparallel-in-scope.version="$version" \
       -Dtest=MavenCentralConsumerTest#publishedArtifactCanBeResolvedAndUsed \
       clean verify; then
