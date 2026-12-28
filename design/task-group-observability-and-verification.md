@@ -205,8 +205,10 @@ the undelivered count. Keeping one source for each total avoids duplicate writes
 Count `cleanupAttempts()` once per scope that actually tries to reclaim resources on
 exceptional exit, even if it only cancels an adopted future after refused admission.
 Count `cleanupFailures()` once if recovery encounters a thrown failure, even when
-suppression is disabled or several actions fail. Include cancellation errors on connected
-sources during rollback and a service shutdown the failing admission actually claims.
+suppression is disabled or several actions fail. Include errors cancelling connected
+sources, interrupting running tasks and shutting down services the failing admission
+actually claims. A direct listener can log an interruption failure before the token
+cascade returns. Capture it at cancellation without retrying or changing propagation.
 If close wins during admission, retirement of the reserved services is recovery.
 When startup succeeded, the first error leaving admission is the primary `STARTUP`
 error. Only later cleanup errors count as recovery failures. Exclude earlier

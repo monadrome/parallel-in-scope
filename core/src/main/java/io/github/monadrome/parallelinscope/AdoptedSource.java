@@ -9,7 +9,6 @@ import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.internal.InternalFutures;
-import java.lang.ref.WeakReference;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,10 +47,6 @@ final class AdoptedSource {
 
     private volatile boolean connected;
 
-    // Token retirement cancels inline. A separate request can finish cancellation during
-    // rollback, so remember which thread actually saw the failure without retaining it.
-    private volatile @Nullable WeakReference<Thread> failedCancellationCaller;
-
     private volatile @Nullable TaskExecutionContext context;
 
     AdoptedSource(String name, ListenableFuture<?> source) {
@@ -60,7 +55,7 @@ final class AdoptedSource {
     }
 
     /** The member future the group binds and classifies. */
-    ListenableFuture<Object> mirror() {
+    FailurePreservingFuture<Object> mirror() {
         return mirror;
     }
 
@@ -108,22 +103,9 @@ final class AdoptedSource {
         }
     }
 
-    /** Exclude any cancellation failure that preceded the group's startup rollback. */
-    void beginRecovery() {
-        failedCancellationCaller = null;
-    }
-
     /** Release an unconnected source and retire its execution slot on settlement. */
     void abandon(Throwable startup) {
         abandon(startup, new ParRuntime.Admission());
-    }
-
-    /** Sample only at actual recovery actions. A later discard of a claimed source is a no-op. */
-    void recordCancellationFailure(ParRuntime.Admission admission) {
-        WeakReference<Thread> caller = failedCancellationCaller;
-        if (admission.attempt != null && caller != null && caller.get() == Thread.currentThread()) {
-            admission.attempt.recoveryFailed = true;
-        }
     }
 
     void abandon(Throwable startup, ParRuntime.Admission admission) {
@@ -137,7 +119,7 @@ final class AdoptedSource {
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
-        recordCancellationFailure(admission);
+        admission.recordCancellationFailure(mirror);
         if (record != null) {
             try {
                 releaseWhenSettled(record::exited);
@@ -198,11 +180,7 @@ final class AdoptedSource {
         try {
             source.cancel(mayInterruptIfRunning);
         } catch (Throwable listenerFailure) {
-            try {
-                failedCancellationCaller = new WeakReference<>(Thread.currentThread());
-            } catch (Throwable ignored) {
-                // Failure to capture attribution cannot interrupt cancellation.
-            }
+            mirror.rememberCancellationFailure();
             warn("a listener of adopted member '{}' failed while the group cancelled it", listenerFailure);
         }
         if (connected && source.isDone()) {

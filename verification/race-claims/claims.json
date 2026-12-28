@@ -354,7 +354,7 @@
       "protocol": "Adopted source recovery",
       "claim": "An external cancellation that finishes during caller recovery cannot make the recovery fail.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
       "mutations": [
         {
           "find": "caller != null && caller.get() == Thread.currentThread()",

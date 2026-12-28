@@ -274,7 +274,7 @@ public final class Par {
     private static void discardPrepared(
             MultiTaskContext unit,
             BindingLifetime bindings,
-            Iterable<? extends ListenableFuture<?>> prefix,
+            Iterable<? extends FailurePreservingFuture<?>> prefix,
             Throwable failure,
             ParRuntime.Admission admission) {
         admission.retireStartup(unit.cancellationToken(), failure);
@@ -386,8 +386,19 @@ public final class Par {
                 }
                 // Token termination severs the parent link. An escaping callback
                 // may interrupt the cascade, leaving individual tasks or the submit signal pending.
+                if (admission.attempt != null) {
+                    for (ExecutionPhaseHintFuture<R> task : tasks) {
+                        task.beginRecovery();
+                    }
+                    if (terminal != null) {
+                        terminal.future.beginRecovery();
+                    }
+                }
                 admission.retireStartup(token, failure);
-                admission.cancelPrepared(bound, failure);
+                admission.cancelPrepared(tasks, failure);
+                if (terminal != null) {
+                    admission.cancelPrepared(terminal.future, failure);
+                }
                 admission.recover(failure, () -> submitCanceller.cancel(true));
                 admission.afterFailure(() -> ScopeExit.abort(
                         runtime,
