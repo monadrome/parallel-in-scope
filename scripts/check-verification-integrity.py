@@ -235,29 +235,52 @@ _WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     )
 )
 
-# The v0.6.0 release already used C-0074 through C-0076. It preserved these
-# three development tests as C-0077 through C-0079 with only class and tag IDs changed.
-_RELEASE_060_CONTRACT_RENAMES = frozenset(
-    (path, "V1", path)
-    for path in (
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0074ClosedAdmissionContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0075RejectedAdoptedHandoffContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0076AdoptedCancellationFailureContractTest.java",
-    )
-)
+# Only reviewed pairs from the rollover and duplicate-ID repair qualify. Both
+# SHA-256 digests are pinned so no later edit can reuse a path as permission.
+# Permit a full Git LF-to-CRLF checkout conversion only for these pairs.
+_CONTRACT_DIR = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+_RELEASE_060_CONTRACT_RENAMES = {
+    _CONTRACT_DIR + "C0074ClosedAdmissionContractTest.java": (
+        _CONTRACT_DIR + "C0077ClosedAdmissionContractTest.java",
+        "09c722840fd00bd5fa9ddc430453c6f8a7e3efc7317a6ecaf79f30f83b43b62a",
+        "53979835e30d492edfa9b991107019f3f112c306c47e16fdf994e30cd691b33a",
+    ),
+    _CONTRACT_DIR + "C0075RejectedAdoptedHandoffContractTest.java": (
+        _CONTRACT_DIR + "C0078RejectedAdoptedHandoffContractTest.java",
+        "0a885a38814227463d4042874e2fee99aa0ce798c4e49509aaea3c394485b65a",
+        "232a3e61180aedfbe917bba59b7c0940ae619050c35b059606d2b1491ff49582",
+    ),
+    _CONTRACT_DIR + "C0076AdoptedCancellationFailureContractTest.java": (
+        _CONTRACT_DIR + "C0079AdoptedCancellationFailureContractTest.java",
+        "05e03fbcf9833927d77c4e383f69cabc38a4352ce05865efb08c2ed7eebaa087",
+        "a5b9e5b7f3c48a986047d484fb4f0d3fefbef8cab97dc9c2c52f21c0c3c964da",
+    ),
+}
+_DUPLICATE_CONTRACT_ID_RENAMES = {
+    _CONTRACT_DIR + "C0127SkippedGroupTerminalFailureContractTest.java": (
+        _CONTRACT_DIR + "C0131SkippedGroupTerminalFailureContractTest.java",
+        "37494308d749cc57007e3f458a8be24bd70e07e38870db269c2c6307735a3856",
+        "0ac7354cf6da0a2517aaf488259e2b301e91b8b39067b6310f33b69319dca4e1",
+    ),
+    _CONTRACT_DIR + "C0128CheckedGroupAggregateReadsContractTest.java": (
+        _CONTRACT_DIR + "C0132CheckedGroupAggregateReadsContractTest.java",
+        "8bf6e70ddba70f8c5d3a93baef53ff163957f94a9f4ccf5b895d11d8a2ba9544",
+        "b8768f7cb1c3b37d55144048d9dc47a3cc72f8176d7cd65b75e48783091db6e4",
+    ),
+    _CONTRACT_DIR + "C0129FrozenSingleMemberExitContractTest.java": (
+        _CONTRACT_DIR + "C0133FrozenSingleMemberExitContractTest.java",
+        "01167ddf47b385ca90d2ac6d2a8d3fa23ce0ff13d03255f3f103bf55f3973743",
+        "2a6774a871b75e56f3a6b195b714253ff4d74047d2f7a2a6998872e10e986a66",
+    ),
+    _CONTRACT_DIR + "C0130ZeroGraceGroupReturnContractTest.java": (
+        _CONTRACT_DIR + "C0134ZeroGraceGroupReturnContractTest.java",
+        "ae7665f9551d4381a4458824fdbfce461c7912dddbf7241dc90666e1806dde6d",
+        "5ada63e69aaae6f150409edf74a2113202e555f34954351931520793e2752919",
+    ),
+}
 
-# Renumber only the later tests that reused existing contract IDs. The filenames,
-# class names and tags must agree, so the moves cannot be byte-identical.
-# The same test methods run with their original bodies and assertions.
-_DUPLICATE_CONTRACT_ID_RENAMES = frozenset(
-    (path, "V1", path)
-    for path in (
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0127SkippedGroupTerminalFailureContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0128CheckedGroupAggregateReadsContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0129FrozenSingleMemberExitContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0130ZeroGraceGroupReturnContractTest.java",
-    )
-)
+_REVIEWED_RENAMES = {**_RELEASE_060_CONTRACT_RENAMES, **_DUPLICATE_CONTRACT_ID_RENAMES}
+_RENUMBERED_PATHS = set(_REVIEWED_RENAMES) | {target for target, _, _ in _REVIEWED_RENAMES.values()}
 
 # Removal of per-unit enqueue refusal. The flag, its warning, adapter and submission
 # binding have no remaining contract. NestedSamePoolAdmissionTest covers buffering,
@@ -332,8 +355,6 @@ _OLD_SCOPE_BINDINGS_TEST = f"{_CORE_TESTS}ScopeBindingsTest.java"
 
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _DEPENDENCY_REPORT_TEST_MOVES
-    | _RELEASE_060_CONTRACT_RENAMES
-    | _DUPLICATE_CONTRACT_ID_RENAMES
     | _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
@@ -388,6 +409,7 @@ class TestFile:
     digest: str
     tests: tuple[TestCase, ...]
     markers: tuple[Violation, ...]
+    renumbered_digest: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1062,6 +1084,11 @@ def scan_tests(root: Path) -> dict[str, TestFile]:
         digest = hashlib.sha256(raw).hexdigest()
         if path.suffix == ".java":
             files[relative] = scan_java(relative, text, digest)
+            if relative in _RENUMBERED_PATHS:
+                normalized = raw.replace(b"\r\n", b"\n") if raw.count(b"\r\n") == raw.count(b"\n") else raw
+                files[relative] = dataclasses.replace(
+                    files[relative], renumbered_digest=hashlib.sha256(normalized).hexdigest()
+                )
         elif path.suffix == ".py":
             files[relative] = scan_python(relative, text, digest)
         else:
@@ -1069,7 +1096,7 @@ def scan_tests(root: Path) -> dict[str, TestFile]:
     return files
 
 
-def exact_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[str, str]:
+def preserved_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[str, str]:
     base_only = set(base) - set(head)
     head_only = set(head) - set(base)
     base_hashes: dict[str, list[str]] = collections.defaultdict(list)
@@ -1078,11 +1105,17 @@ def exact_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[st
         base_hashes[base[path].digest].append(path)
     for path in sorted(head_only):
         head_hashes[head[path].digest].append(path)
-    return {
+    moves = {
         base_paths[0]: head_hashes[digest][0]
         for digest, base_paths in base_hashes.items()
         if len(base_paths) == 1 and len(head_hashes.get(digest, [])) == 1
     }
+    for path, (target, before, after) in _REVIEWED_RENAMES.items():
+        if path not in base_only or target not in head_only or path in moves or target in moves.values():
+            continue
+        if base[path].renumbered_digest == before and head[target].renumbered_digest == after:
+            moves[path] = target
+    return moves
 
 
 def align_base_files(base: dict[str, TestFile], moves: dict[str, str]) -> dict[str, TestFile]:
@@ -1102,7 +1135,7 @@ def grouped_tests(file: TestFile) -> dict[str, list[TestCase]]:
 
 
 def compare_tests(base: dict[str, TestFile], head: dict[str, TestFile]) -> tuple[list[Violation], dict[str, TestFile]]:
-    moves = exact_moves(base, head)
+    moves = preserved_moves(base, head)
     aligned = align_base_files(base, moves)
     found: list[Violation] = []
     for path, file in base.items():
