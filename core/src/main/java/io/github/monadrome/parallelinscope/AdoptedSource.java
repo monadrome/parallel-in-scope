@@ -118,8 +118,7 @@ final class AdoptedSource {
             record.claim();
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
-        mirror.cancel(true);
-        admission.recordCancellationFailure(mirror);
+        admission.observeCancellation(mirror, () -> mirror.cancel(true));
         if (record != null) {
             try {
                 releaseWhenSettled(record::exited);
@@ -203,6 +202,13 @@ final class AdoptedSource {
      * completes it as cancelled after the source already settled.
      */
     private final class Mirror extends FailurePreservingFuture<Object> {
+        @Override
+        @Nullable
+        CancellationToken cancellationParent() {
+            TaskExecutionContext prepared = context;
+            return prepared == null ? null : prepared.multiTaskContext().cancellationToken();
+        }
+
         /**
          * Publishes the listener registration error as a {@link SubmissionException}. Returns
          * true only if this failure won the race with cancellation or inline delivery.

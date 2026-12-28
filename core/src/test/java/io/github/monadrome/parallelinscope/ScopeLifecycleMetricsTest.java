@@ -240,12 +240,15 @@ class ScopeLifecycleMetricsTest {
         CancellationHooks hooks = new CancellationHooks(token, "late");
         token.cancel();
         try {
-            hooks.addAbort(() -> {
-                        throw new IllegalStateException("late abort");
-                    })
-                    .fire();
+            var recovery = new CancellationTarget.Recovery();
+            token.observeCancellation(recovery, () -> {
+                hooks.addAbort(() -> {
+                            throw new IllegalStateException("late abort");
+                        })
+                        .fire();
+            });
             assertThat(hooks.abortRan()).isTrue();
-            assertThat(token.cancellationFailedOnCaller()).isFalse();
+            assertThat(recovery.failed).isFalse();
         } finally {
             hooks.close();
         }
@@ -254,7 +257,8 @@ class ScopeLifecycleMetricsTest {
     private enum CancellationError {
         FUTURE_INTERRUPT,
         WAIT_WINDOW,
-        ABORT
+        ABORT,
+        NESTED_ABORT
     }
 
     @ParameterizedTest
@@ -270,10 +274,12 @@ class ScopeLifecycleMetricsTest {
             }
         };
         AtomicInteger refused = new AtomicInteger();
+        boolean nested = error == CancellationError.NESTED_ABORT;
+        boolean failingAbort = error == CancellationError.ABORT || nested;
         ExecutorService worker = Executors.newSingleThreadExecutor(command -> new Thread(command) {
             @Override
             public void interrupt() {
-                if (error != CancellationError.ABORT && release.getCount() != 0 && refused.get() == 0) {
+                if (!failingAbort && release.getCount() != 0 && refused.get() == 0) {
                     refused.incrementAndGet();
                     throw new SecurityException("interrupt denied");
                 }
@@ -295,11 +301,32 @@ class ScopeLifecycleMetricsTest {
                 .when(rejecting)
                 .execute(any());
         ParId later = ParId.of("later");
+        ParId inner = ParId.of("inner");
+        ExecutorService outer = Executors.newSingleThreadExecutor();
         try (ParRuntime runtime = ParRuntime.builder()
-                .register(IO, worker)
+                .register(IO, nested ? outer : worker)
+                .register(inner, nested ? worker : outer)
                 .register(later, rejecting)
                 .recordScopeLifecycleMetrics()
                 .build()) {
+            Runnable hold = () -> {
+                if (failingAbort) {
+                    Checkpoints.onCancellation(() -> {
+                        refused.incrementAndGet();
+                        throw new IllegalStateException("abort failed");
+                    });
+                }
+                if (error == CancellationError.WAIT_WINDOW) {
+                    Checkpoints.checkAwait(release);
+                } else {
+                    entered.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException cancelled) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            };
             var group = runtime.group("rollback", Duration.ofMinutes(5))
                     .joinPolicy(JoinPolicy.AWAIT_ALL)
                     .closeGrace(Duration.ZERO)
@@ -308,17 +335,16 @@ class ScopeLifecycleMetricsTest {
                             runtime.par(IO),
                             TaskOptions.timeout(Duration.ofMinutes(1)),
                             () -> {
-                                if (error == CancellationError.ABORT) {
-                                    Checkpoints.onCancellation(() -> {
-                                        refused.incrementAndGet();
-                                        throw new IllegalStateException("abort failed");
-                                    });
-                                }
-                                if (error == CancellationError.WAIT_WINDOW) {
-                                    Checkpoints.checkAwait(release);
+                                if (nested) {
+                                    var unused = runtime.par(inner)
+                                            .batch("inner", Duration.ofSeconds(30))
+                                            .map(List.of(1), item -> {
+                                                hold.run();
+                                                return item;
+                                            })
+                                            .runAll();
                                 } else {
-                                    entered.countDown();
-                                    release.await();
+                                    hold.run();
                                 }
                                 return 1;
                             })
@@ -331,7 +357,9 @@ class ScopeLifecycleMetricsTest {
             assertThat(counts.cleanupFailures()).isOne();
         } finally {
             release.countDown();
+            outer.shutdown();
             worker.shutdown();
+            assertThat(outer.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
             assertThat(worker.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         }
     }

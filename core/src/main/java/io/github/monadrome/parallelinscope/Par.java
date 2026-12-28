@@ -386,19 +386,9 @@ public final class Par {
                 }
                 // Token termination severs the parent link. An escaping callback
                 // may interrupt the cascade, leaving individual tasks or the submit signal pending.
-                if (admission.attempt != null) {
-                    for (ExecutionPhaseHintFuture<R> task : tasks) {
-                        task.beginRecovery();
-                    }
-                    if (terminal != null) {
-                        terminal.token.beginRecovery();
-                        terminal.future.beginRecovery();
-                    }
-                }
                 admission.retireStartup(token, failure);
                 admission.cancelPrepared(tasks, failure);
                 if (terminal != null) {
-                    admission.recordCancellationFailure(terminal.token);
                     admission.cancelPrepared(terminal.future, failure);
                 }
                 admission.recover(failure, () -> submitCanceller.cancel(true));
@@ -420,7 +410,6 @@ public final class Par {
     /** One deferred execution. Its input contains only the pinned logical outcomes of the mappers. */
     private static final class PreparedCombine<R, C> {
         private final CancellationToken batchToken;
-        private final CancellationToken token;
         private final Executor executor;
         private final ImmutableList<ListenableFuture<TaskTermination<R>>> outcomes;
         private final ExecutionPhaseHintFuture<C> future;
@@ -435,7 +424,6 @@ public final class Par {
                 ExecutorRuntime target,
                 Combiner<List<@Nullable R>, C> combiner) {
             this.batchToken = batchToken;
-            token = context.multiTaskContext().cancellationToken();
             executor = target.submissionExecutor();
             outcomes = views.stream().map(Task::terminationFuture).collect(toImmutableList());
             future = TaskSubmissions.prepare(context, inputs, () -> combiner.apply(settledValues()));

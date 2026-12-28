@@ -480,6 +480,12 @@ final class CancellationToken extends CancellationTarget {
         return true;
     }
 
+    @Override
+    @Nullable
+    CancellationToken cancellationParent() {
+        return parent;
+    }
+
     private void notifyStateListeners(State newState) {
         for (Consumer<State> listener : stateListeners) {
             try {

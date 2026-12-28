@@ -186,6 +186,13 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
         return observation;
     }
 
+    @Override
+    @Nullable
+    CancellationToken cancellationParent() {
+        TaskObservation<V> task = observation;
+        return task == null ? null : task.cancellationToken();
+    }
+
     void observation(TaskObservation<V> observation) {
         this.observation = Objects.requireNonNull(observation, "observation cannot be null");
     }

@@ -122,6 +122,11 @@ final class TaskObservation<T> {
         return context == null ? null : context.executionRecord();
     }
 
+    @Nullable
+    CancellationToken cancellationToken() {
+        return context == null ? null : context.multiTaskContext().cancellationToken();
+    }
+
     /** The read-only observation view handed to callers; {@code cancel(...)} returns {@code false}. */
     ListenableFuture<TaskExitObservation<T>> view() {
         return view;
