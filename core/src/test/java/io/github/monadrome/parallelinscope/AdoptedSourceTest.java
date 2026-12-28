@@ -7,6 +7,10 @@ import com.google.common.base.VerifyException;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /** Kernel lifecycle of one adopted member, below the group API. */
@@ -72,6 +76,46 @@ class AdoptedSourceTest {
         AdoptedSource adopted = new AdoptedSource("adopted", SettableFuture.create());
 
         assertThat(adopted.mirror().toString()).contains("status=PENDING", "member='adopted'");
+    }
+
+    @Test
+    void cancellationAlreadyRunningOnAnotherThreadCannotFailCallerRecovery() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        CompletableFuture<Void> cancelling = new CompletableFuture<>();
+        CompletableFuture<Void> resume = new CompletableFuture<>();
+        try (ParRuntime runtime =
+                ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
+            SettableFuture<Integer> source = SettableFuture.create();
+            source.addListener(
+                    () -> {
+                        cancelling.complete(null);
+                        resume.join();
+                        throw new AssertionError("request cancellation");
+                    },
+                    Runnable::run);
+            AdoptedSource adopted = new AdoptedSource("input", source);
+            adopted.attach(prepared(ExecutionExitTracker.create(1)));
+            adopted.connect();
+            var pending = worker.submit(() -> adopted.mirror().cancel(true));
+            cancelling.get(3, TimeUnit.SECONDS);
+
+            var counts = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.GROUP);
+            var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
+            var admission = new ParRuntime.Admission(attempt);
+            adopted.beginRecovery();
+            resume.complete(null);
+            assertThat(pending.get(3, TimeUnit.SECONDS)).isTrue();
+            var primary = new IllegalStateException("startup");
+            admission.recover(primary, () -> adopted.mirror().cancel(true));
+            adopted.recordCancellationFailure(admission);
+            attempt.finish(false);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isZero();
+        } finally {
+            resume.complete(null);
+            worker.shutdownNow();
+            assertThat(worker.awaitTermination(3, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test
