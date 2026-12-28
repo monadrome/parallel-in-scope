@@ -626,6 +626,35 @@ class ScopeLifecycleMetricsTest {
     }
 
     @Test
+    void failedBindingRetiresThePreparedCombineBeforeCheckingRecovery() {
+        IllegalStateException primary = new IllegalStateException("registration refused");
+        AbstractFuture<Integer> request = new AbstractFuture<>() {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                throw primary;
+            }
+        };
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, direct)
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            Par par = runtime.par(IO);
+            var batch = par.batch("combined", LIMIT)
+                    .closeGrace(Duration.ZERO)
+                    .cancelOn(request)
+                    .map(List.of(1), i -> i)
+                    .combine(par, List::size);
+            assertThatThrownBy(batch::runAll).isSameAs(primary).hasNoSuppressedExceptions();
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.COMBINED_BATCH);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isZero();
+            assertThat(counts.cleanupWaits(Path.RECOVERY, WaitOutcome.CONFIRMED))
+                    .isOne();
+        }
+    }
+
+    @Test
     void failedBindingRetiresBothBatchAndGroupWithoutProducingResults() {
         try (ParRuntime runtime = ParRuntime.builder()
                 .register(IO, direct)
