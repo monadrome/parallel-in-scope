@@ -500,6 +500,14 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** Retire every prepared member, including any suffix that was never submitted. */
     private void abandonStartup(Throwable failure, ParRuntime.Admission admission) {
+        if (admission.attempt != null) {
+            // Retiring the group token can cancel every connected source inline.
+            for (MemberState member : memberStates) {
+                if (member.adopted != null) {
+                    member.adopted.beginRecovery();
+                }
+            }
+        }
         admission.retireStartup(groupToken, failure);
         for (MemberState member : membersAndTerminal) {
             // One broken cancellation listener can interrupt the parent cascade. Signal the

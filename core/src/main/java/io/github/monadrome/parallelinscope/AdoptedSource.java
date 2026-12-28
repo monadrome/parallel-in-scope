@@ -107,15 +107,28 @@ final class AdoptedSource {
         }
     }
 
-    /**
-     * Releases a source the group never admitted: cancels it and its mirror, and releases the
-     * execution slot when the source settles. A no-op once connected.
-     */
+    /** Exclude any cancellation failure that preceded the group's startup rollback. */
+    void beginRecovery() {
+        cancellationFailed = false;
+    }
+
+    /** Release an unconnected source and retire its execution slot on settlement. */
     void abandon(Throwable startup) {
         abandon(startup, new ParRuntime.Admission());
     }
 
     void abandon(Throwable startup, ParRuntime.Admission admission) {
+        try {
+            abandonUnconnected(startup, admission);
+        } finally {
+            // An already connected source can also fail cancellation during token retirement.
+            if (admission.attempt != null && cancellationFailed) {
+                admission.attempt.recoveryFailed = true;
+            }
+        }
+    }
+
+    private void abandonUnconnected(Throwable startup, ParRuntime.Admission admission) {
         if (!claimed.compareAndSet(false, true)) {
             return;
         }
@@ -126,9 +139,6 @@ final class AdoptedSource {
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
-        if (admission.attempt != null && cancellationFailed) {
-            admission.attempt.recoveryFailed = true;
-        }
         if (record != null) {
             try {
                 releaseWhenSettled(record::exited);

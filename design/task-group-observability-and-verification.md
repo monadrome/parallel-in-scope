@@ -205,7 +205,9 @@ the undelivered count. Keeping one source for each total avoids duplicate writes
 Count `cleanupAttempts()` once per scope that actually tries to reclaim resources on
 exceptional exit, even if it only cancels an adopted future after refused admission.
 Count `cleanupFailures()` once if recovery encounters a thrown failure, even when
-suppression is disabled or several actions fail. A timeout alone adds no failure.
+suppression is disabled or several actions fail. Include cancellation errors on connected
+sources during rollback and a service shutdown the failing admission actually claims.
+Exclude earlier connection errors, no-op shutdown checks and timeouts alone.
 Empty error handlers add no attempt. Recovery MUST NOT reclassify the primary failure.
 
 `cleanupWaits(path, outcome)` counts completed pairs of checks on the `NORMAL` and

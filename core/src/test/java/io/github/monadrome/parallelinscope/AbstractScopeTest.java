@@ -52,12 +52,18 @@ class AbstractScopeTest {
                         }
                     };
             assertThat(calls).isEmpty();
+            List<Runnable> checks = new ArrayList<>();
             String result = scope.run((counts, value, timing) -> {
                 calls.add("record");
-                assertThat(bindings.closed()).isTrue();
-                assertThat(timing).isNotNull();
-                assertThat(value).isEqualTo("result 17");
+                boolean revoked = bindings.closed();
+                checks.add(() -> {
+                    assertThat(revoked).isTrue();
+                    assertThat(timing).isNotNull();
+                    assertThat(value).isEqualTo("result 17");
+                });
             });
+            assertThat(checks).hasSize(1);
+            checks.get(0).run();
             assertThat(result).isEqualTo("result 17");
             assertThat(warnings).isEmpty();
             assertThat(calls).containsExactly("start", "decision", "release", "freeze", "record");

@@ -498,12 +498,15 @@ public final class ParRuntime implements AutoCloseable {
                 admission.recover(failure, admission.cleanup);
             }
             if (last) {
-                cleanupAfterFailure(failure, this::shutdownServicesWhenAdmissionsComplete);
+                cleanupAfterFailure(
+                        failure,
+                        () -> shutdownServicesWhenAdmissionsComplete(false, null, admission.attempt),
+                        admission.attempt);
             }
             throw failure;
         }
         if (activeAdmissions.decrementAndGet() == 0 && closed.get()) {
-            shutdownServicesWhenAdmissionsComplete(false, () -> finishUndelivered.accept(result, this));
+            shutdownServicesWhenAdmissionsComplete(false, () -> finishUndelivered.accept(result, this), null);
         }
         return result;
     }
@@ -571,14 +574,18 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     private void shutdownServicesWhenAdmissionsComplete() {
-        shutdownServicesWhenAdmissionsComplete(false, null);
+        shutdownServicesWhenAdmissionsComplete(false, null, null);
     }
 
-    private void shutdownServicesWhenAdmissionsComplete(boolean fromListener, @Nullable Runnable undelivered) {
+    private void shutdownServicesWhenAdmissionsComplete(
+            boolean fromListener, @Nullable Runnable undelivered, @Nullable Attempt recovery) {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
                 && shutdownClaimed.compareAndSet(false, true)) {
+            if (recovery != null) {
+                recovery.recovering = true;
+            }
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             boolean deadlinesStopped = false;
@@ -658,7 +665,7 @@ public final class ParRuntime implements AutoCloseable {
                 () -> {
                     activeBatches.decrementAndGet();
                     try {
-                        shutdownServicesWhenAdmissionsComplete(true, null);
+                        shutdownServicesWhenAdmissionsComplete(true, null, null);
                     } catch (Throwable failure) {
                         // An Error escaping a direct listener would skip later completion listeners.
                         warnShutdownFailure(failure);
