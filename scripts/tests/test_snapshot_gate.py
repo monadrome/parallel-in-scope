@@ -136,6 +136,18 @@ class SnapshotGateTest(unittest.TestCase):
                    "<snapshotVersions>" + artifact.format("pom") + artifact.format("jar") + "</snapshotVersions>")
         self.check_gate("yes", body=valid.replace("</versioning>", details + "</versioning>"))
 
+    def test_malformed_build_fields_cannot_authorize_another_publication(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        for field in ("<buildNumber>unknown</buildNumber>", "<buildNumber>2147483648</buildNumber>",
+                      "<timestamp>20260230.120000</timestamp>", "<timestamp>20261217.240000</timestamp>",
+                      "<localCopy>unknown</localCopy>"):
+            with self.subTest(field=field):
+                build = f"<snapshot>{field}</snapshot>"
+                self.check_gate(None, body=valid.replace("<versioning>", "<versioning>" + build))
+        artifacts = ("<snapshotVersions><snapshotVersion><updated>20261217240000</updated>"
+                     "</snapshotVersion></snapshotVersions>")
+        self.check_gate(None, body=valid.replace("<versioning>", "<versioning>" + artifacts))
+
     def test_xml_formatting_whitespace_is_ignored(self):
         body = METADATA.format(stamp=" 20261217235959\n", version=f" {VERSION} ")
         self.check_gate("yes", body=body)

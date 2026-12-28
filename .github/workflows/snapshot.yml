@@ -178,7 +178,18 @@ jobs:
                       sys.exit(f"::error::Unexpected entry in {node.tag}.")
               elif len(set(children)) != len(children) or set(children) - fields.get(node.tag, set()):
                   sys.exit(f"::error::Duplicate or misplaced Maven field in {node.tag}.")
-              if (node.tag in lists or node.tag in fields) and (node.text or "").strip(whitespace):
+              value = (node.text or "").strip(whitespace)
+              if node.tag == "buildNumber" and (not re.fullmatch(r"[0-9]+", value) or int(value) > 2147483647):
+                  sys.exit("::error::Invalid Maven snapshot build number.")
+              if node.tag == "localCopy" and value not in ("true", "false", "0", "1"):
+                  sys.exit("::error::Invalid Maven snapshot localCopy.")
+              if node.tag in ("timestamp", "updated", "lastUpdated"):
+                  # Build dates must be well formed. Only lastUpdated sets the publication day.
+                  dotted = node.tag == "timestamp"
+                  if not re.fullmatch(r"[0-9]{8}\.[0-9]{6}" if dotted else r"[0-9]{14}", value):
+                      sys.exit(f"::error::Invalid Maven {node.tag}.")
+                  datetime.datetime.strptime(value, "%Y%m%d.%H%M%S" if dotted else "%Y%m%d%H%M%S")
+              if (node.tag in lists or node.tag in fields) and value:
                   sys.exit("::error::Unexpected text in a Maven metadata record.")
 
           def scalar(parent, name):
@@ -193,11 +204,7 @@ jobs:
           for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
               if scalar(root, field) != expected:
                   sys.exit(f"::error::Unexpected {field} in Central metadata.")
-          stamp = scalar(versioning, "lastUpdated")
-          if not re.fullmatch(r"[0-9]{14}", stamp):
-              sys.exit("::error::Expected a UTC lastUpdated in Central metadata.")
-          datetime.datetime.strptime(stamp, "%Y%m%d%H%M%S")
-          print(stamp)
+          print(scalar(versioning, "lastUpdated"))
           PYTHON
           )"
 
