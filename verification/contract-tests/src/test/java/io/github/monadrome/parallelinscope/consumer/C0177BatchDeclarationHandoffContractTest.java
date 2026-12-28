@@ -29,8 +29,19 @@ class C0177BatchDeclarationHandoffContractTest {
     @Test
     @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void snapshotsBeforeFirstExecutorHandoff() throws Exception {
+        verifySnapshot(false);
+    }
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void snapshotsIncludeChangesAfterDeclaration() throws Exception {
+        verifySnapshot(true);
+    }
+
+    private static void verifySnapshot(boolean editBeforeTerminal) throws Exception {
         Object repeated = new Object();
         Object other = new Object();
+        Object extra = new Object();
         Object replacement = new Object();
         List<Object> inputs = new ArrayList<>(Arrays.asList(repeated, other, repeated));
         AtomicBoolean handedOff = new AtomicBoolean();
@@ -59,15 +70,21 @@ class C0177BatchDeclarationHandoffContractTest {
                     .parallelism(1)
                     .map(inputs, value -> value);
             assertFalse(handedOff.get());
+            if (editBeforeTerminal) {
+                inputs.add(extra);
+            }
             TaskBatchResult<Object> result = mapped.runAll();
 
             assertTrue(handedOff.get());
             assertTrue(result.termination().successful());
             List<Object> values = result.valuesOrThrow();
-            assertEquals(3, values.size());
+            assertEquals(editBeforeTerminal ? 4 : 3, values.size());
             assertSame(repeated, values.get(0));
             assertSame(other, values.get(1));
             assertSame(repeated, values.get(2));
+            if (editBeforeTerminal) {
+                assertSame(extra, values.get(3));
+            }
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(10, SECONDS));
