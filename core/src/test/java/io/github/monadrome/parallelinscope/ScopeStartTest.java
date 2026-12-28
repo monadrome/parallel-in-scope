@@ -93,8 +93,8 @@ class ScopeStartTest {
     @Test
     @SuppressWarnings("NullAway")
     void filteringPreservesExplicitBindingsAndTheOriginalOptions() {
-        ActiveBindings parent =
-                ActiveBindings.of(ScopeContext.empty().with(USER, "parent").with(TRACE, "live"));
+        ResolvedBindings parent =
+                ResolvedBindings.of(ScopeContext.empty().with(USER, "parent").with(TRACE, "live"));
         TaskOptions member = TaskOptions.timeout(LIMIT).binding(USER, "member");
         BatchOptions batch = BatchOptions.timeout("events", LIMIT).binding(USER, "batch");
         assertThatThrownBy(() -> member.inheritExcept(TRACE, null)).isInstanceOf(NullPointerException.class);

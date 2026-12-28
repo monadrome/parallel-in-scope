@@ -52,9 +52,9 @@ class ScopeExecutionTest {
             assertThat(parent.get(5, TimeUnit.SECONDS)).isEqualTo("parent");
             assertThat(attempts)
                     .hasSize(2)
-                    .allSatisfy(
-                            task -> assertThat(task.activeBindings().snapshot().contains(REQUEST))
-                                    .isFalse());
+                    .allSatisfy(task -> assertThat(
+                                    task.resolvedBindings().snapshot().contains(REQUEST))
+                            .isFalse());
             assertThat(REQUEST.find()).isEmpty();
         } finally {
             direct.shutdownNow();
@@ -65,12 +65,12 @@ class ScopeExecutionTest {
     void cancellationAtTheEntryCheckpointReleasesTheCapturedInputs() {
         TaskExecutionContext context = PreparedStates.singleTaskContext("cancelled");
         ScopedCallable<String> task = new ScopedCallable<>(
-                context, ActiveBindings.of(ScopeContext.empty().with(REQUEST, "child")), REQUEST::get);
+                context, ResolvedBindings.of(ScopeContext.empty().with(REQUEST, "child")), REQUEST::get);
         context.multiTaskContext().cancellationToken().cancel();
 
         assertThatThrownBy(task::call).isInstanceOf(LeanCancellationException.class);
         assertThat(task.delegateReleased()).isTrue();
-        assertThat(context.activeBindings().snapshot().contains(REQUEST)).isFalse();
+        assertThat(context.resolvedBindings().snapshot().contains(REQUEST)).isFalse();
     }
 
     @Test
@@ -80,7 +80,7 @@ class ScopeExecutionTest {
             TaskExecutionContext context = PreparedStates.singleTaskContext("queued");
             AtomicBoolean entered = new AtomicBoolean();
             ExecutionPhaseHintFuture<String> task = TaskSubmissions.prepare(
-                    context, ActiveBindings.of(ScopeContext.empty().with(REQUEST, "queued")), () -> {
+                    context, ResolvedBindings.of(ScopeContext.empty().with(REQUEST, "queued")), () -> {
                         entered.set(true);
                         return REQUEST.get();
                     });
@@ -89,7 +89,7 @@ class ScopeExecutionTest {
             Thread worker = pool.submit(() -> {
                         task.submitPrepared(pool);
                         assertThat(pool.getQueue()).contains(task);
-                        assertThat(context.activeBindings().snapshot().contains(REQUEST))
+                        assertThat(context.resolvedBindings().snapshot().contains(REQUEST))
                                 .isFalse();
                         assertThat(task.cancel(true)).isTrue();
                         assertThat(task.callableReleased()).isTrue();
@@ -104,7 +104,7 @@ class ScopeExecutionTest {
                     .get(5, TimeUnit.SECONDS);
             assertThat(reused).isSameAs(worker);
             assertThat(entered).isFalse();
-            assertThat(context.activeBindings().snapshot().contains(REQUEST)).isFalse();
+            assertThat(context.resolvedBindings().snapshot().contains(REQUEST)).isFalse();
         } finally {
             pool.shutdownNow();
         }

@@ -38,7 +38,7 @@ class BatchStartupFailureTest {
     void incompletePreparationCancelsThePrefixAndRevokesItsInputs() throws Exception {
         ExecutorService pool = MoreExecutors.newDirectExecutorService();
         List<ExecutionPhaseHintFuture<?>> prepared = new ArrayList<>();
-        List<ActiveBindings> grants = new ArrayList<>();
+        List<ResolvedBindings> grants = new ArrayList<>();
         AtomicBoolean started = new AtomicBoolean();
         AssertionError failure = new AssertionError("second preparation");
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build();
@@ -73,7 +73,7 @@ class BatchStartupFailureTest {
         ExecutorService pool = held ? Executors.newSingleThreadExecutor() : MoreExecutors.newDirectExecutorService();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(held ? 1 : 0);
-        CompletableFuture<ActiveBindings> grants = new CompletableFuture<>();
+        CompletableFuture<ResolvedBindings> grants = new CompletableFuture<>();
         CompletableFuture<Integer> active = new CompletableFuture<>();
         AssertionError failure = new AssertionError("batch assembly");
         List<Runnable> messages = new ArrayList<>();
@@ -92,7 +92,7 @@ class BatchStartupFailureTest {
                             .revokeBindingsOnClose()
                             .closeGrace(Duration.ZERO)
                             .map(Collections.singleton(1), value -> {
-                                grants.complete(ActiveBindings.current());
+                                grants.complete(ResolvedBindings.current());
                                 entered.countDown();
                                 Uninterruptibles.awaitUninterruptibly(release);
                                 return value;
@@ -100,7 +100,7 @@ class BatchStartupFailureTest {
                             .runAll())
                     .isSameAs(failure);
             assertThat(active.get(3, TimeUnit.SECONDS)).isZero();
-            ActiveBindings captured = grants.get(5, TimeUnit.SECONDS);
+            ResolvedBindings captured = grants.get(5, TimeUnit.SECONDS);
             assertThatThrownBy(() -> captured.find(KEY))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("closed");

@@ -327,6 +327,9 @@ _DEPENDENCY_REPORT_TEST_MOVES = frozenset(
 # FutureInspector had no production callers. TaskFutureTest covers live failure inspection.
 _INSPECTOR_TEST = f"{_CORE_TESTS}FutureInspectorTest.java"
 
+# BindingSpecTest retains all cases and assertions from ScopeBindingsTest after the type renames.
+_OLD_SCOPE_BINDINGS_TEST = f"{_CORE_TESTS}ScopeBindingsTest.java"
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _DEPENDENCY_REPORT_TEST_MOVES
     | _RELEASE_060_CONTRACT_RENAMES
@@ -343,6 +346,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _QUEUE_ADMISSION_REMOVAL_EXCEPTIONS
     | _EXECUTOR_DEPENDENCY_EXCEPTIONS
     | frozenset({(_INSPECTOR_TEST, "V1", _INSPECTOR_TEST)})
+    | frozenset({(_OLD_SCOPE_BINDINGS_TEST, "V1", _OLD_SCOPE_BINDINGS_TEST)})
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 

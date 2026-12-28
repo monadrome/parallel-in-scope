@@ -363,7 +363,7 @@ class ScopeBindingLifetimeTest {
     void failedShutdownRevokesGrantsBeforeThrowingFromLiveBatchSubmission() throws Exception {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         SecurityException failure = new SecurityException("shutdown");
-        CompletableFuture<ActiveBindings> captured = new CompletableFuture<>();
+        CompletableFuture<ResolvedBindings> captured = new CompletableFuture<>();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build();
                 AutoCloseable ignored = refuseShutdown(runtime, failure)) {
             Par par = runtime.par(POOL);
@@ -374,7 +374,7 @@ class ScopeBindingLifetimeTest {
                             Collections.singleton(1),
                             i -> {
                                 String value = TENANT.get();
-                                captured.complete(ActiveBindings.current());
+                                captured.complete(ResolvedBindings.current());
                                 runtime.close();
                                 return value;
                             },
@@ -382,7 +382,7 @@ class ScopeBindingLifetimeTest {
                     .isSameAs(failure)
                     .hasNoSuppressedExceptions();
 
-            ActiveBindings grants = captured.get(1, TimeUnit.SECONDS);
+            ResolvedBindings grants = captured.get(1, TimeUnit.SECONDS);
             assertThatThrownBy(() -> grants.find(TENANT))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("closed");
@@ -403,11 +403,11 @@ class ScopeBindingLifetimeTest {
     /** Reusing the same declaration can produce identical value maps with different owners. */
     @Test
     void reusingAnExplicitOnlyDeclarationGivesTheChildItsOwnGrant() {
-        ScopeBindings reusable = ScopeBindings.INHERIT.inheritOnly().binding(TENANT, "shop");
+        BindingSpec reusable = BindingSpec.INHERIT.inheritOnly().binding(TENANT, "shop");
         BindingLifetime outer = new BindingLifetime();
         BindingLifetime inner = new BindingLifetime();
-        ActiveBindings parent = reusable.resolveContext(ActiveBindings.EMPTY, outer);
-        ActiveBindings child = reusable.resolveContext(parent, inner);
+        ResolvedBindings parent = reusable.resolveContext(ResolvedBindings.EMPTY, outer);
+        ResolvedBindings child = reusable.resolveContext(parent, inner);
         outer.close();
         assertThatThrownBy(() -> parent.find(TENANT)).isInstanceOf(IllegalStateException.class);
         assertThat(child.find(TENANT)).isEqualTo("shop");
@@ -591,9 +591,9 @@ class ScopeBindingLifetimeTest {
             earlier.close();
             return true;
         });
-        ActiveBindings inherited =
-                ScopeBindings.INHERIT.binding(TENANT, "A").resolveContext(ActiveBindings.EMPTY, earlier);
-        ActiveBindings child = ScopeBindings.INHERIT.binding(TRACE, "B").resolveContext(inherited, later);
+        ResolvedBindings inherited =
+                BindingSpec.INHERIT.binding(TENANT, "A").resolveContext(ResolvedBindings.EMPTY, earlier);
+        ResolvedBindings child = BindingSpec.INHERIT.binding(TRACE, "B").resolveContext(inherited, later);
         ScopeContext captured = child.snapshot();
         assertThat(captured.contains(TRACE)).isFalse();
         assertThat(captured.contains(TENANT)).isFalse();
@@ -603,14 +603,14 @@ class ScopeBindingLifetimeTest {
     void aNewGrantNeverInheritsTheOldObjectsLifetime() {
         BindingLifetime parent = new BindingLifetime();
         BindingLifetime child = new BindingLifetime();
-        ActiveBindings inputs = ScopeBindings.INHERIT
+        ResolvedBindings inputs = BindingSpec.INHERIT
                 .binding(TENANT, "A")
                 .binding(TRACE, "X")
-                .resolveContext(ActiveBindings.EMPTY, parent);
+                .resolveContext(ResolvedBindings.EMPTY, parent);
         ScopeContext copy = inputs.snapshot();
-        ActiveBindings overrides =
-                ScopeBindings.INHERIT.binding(TENANT, copy.get(TENANT)).resolveContext(inputs, child);
-        ActiveBindings imported = ScopeBindings.INHERIT.baseContext(copy).resolveContext(inputs, child);
+        ResolvedBindings overrides =
+                BindingSpec.INHERIT.binding(TENANT, copy.get(TENANT)).resolveContext(inputs, child);
+        ResolvedBindings imported = BindingSpec.INHERIT.baseContext(copy).resolveContext(inputs, child);
         child.close();
         assertThatThrownBy(() -> overrides.find(TENANT)).isInstanceOf(IllegalStateException.class);
         assertThat(overrides.find(TRACE)).isEqualTo("X");
@@ -618,8 +618,8 @@ class ScopeBindingLifetimeTest {
         assertThat(imported.snapshot().contains(TRACE)).isFalse();
         assertThat(inputs.find(TENANT)).isEqualTo("A");
         parent.close();
-        ActiveBindings late =
-                ScopeBindings.INHERIT.inheritExcept(TENANT).resolveContext(overrides, BindingLifetime.DEFAULT);
+        ResolvedBindings late =
+                BindingSpec.INHERIT.inheritExcept(TENANT).resolveContext(overrides, BindingLifetime.DEFAULT);
         assertThatThrownBy(() -> late.find(TRACE)).isInstanceOf(IllegalStateException.class);
         assertThat(late.find(TENANT)).isNull();
         assertThat(copy.get(TENANT)).isEqualTo("A");

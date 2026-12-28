@@ -273,7 +273,7 @@ final class PreparedStates {
     /** Capture real, still unbound tasks and their grants. Optionally stop at the second preparation. */
     static AutoCloseable capturePreparations(
             List<ExecutionPhaseHintFuture<?>> prepared,
-            List<ActiveBindings> grants,
+            List<ResolvedBindings> grants,
             @Nullable Throwable secondFailure) {
         return mockStatic(TaskSubmissions.class, call -> {
             if (!call.getMethod().getName().equals("prepare")) {

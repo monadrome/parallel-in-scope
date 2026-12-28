@@ -76,7 +76,7 @@ class TaskGroupStartupFailureTest {
         ScopeLocal<String> key = ScopeLocal.named("tenant");
         AssertionError registration = new AssertionError("registration refused");
         List<ExecutionPhaseHintFuture<?>> prepared = new ArrayList<>();
-        List<ActiveBindings> grants = new ArrayList<>();
+        List<ResolvedBindings> grants = new ArrayList<>();
         try (AutoCloseable ignored = PreparedStates.capturePreparations(prepared, grants, null);
                 AutoCloseable retention = mockStatic(ScopeJoin.class, call -> {
                     // The runtime builds its retention aggregate after the entire group has been prepared.
