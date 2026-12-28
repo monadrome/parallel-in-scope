@@ -2,8 +2,13 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.ParRuntimeStats.Kind;
@@ -19,6 +24,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -181,6 +187,89 @@ class ScopeLifecycleMetricsTest {
         assertThat(counts.cleanupAttempts()).isOne();
         assertThat(counts.cleanupFailures()).isOne();
         assertNoWaits(counts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyCancellationDuringRecoveryCountsWhenAnotherSubmissionThrows(boolean earlierCancellation) {
+        AtomicInteger cancelled = new AtomicInteger();
+        AbstractFuture<Integer> source = new AbstractFuture<>() {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                if (earlierCancellation) {
+                    throw new IllegalStateException("connection");
+                }
+                super.addListener(listener, executor);
+            }
+
+            @Override
+            public boolean cancel(boolean interrupt) {
+                cancelled.incrementAndGet();
+                super.cancel(interrupt);
+                throw new IllegalArgumentException("cancel");
+            }
+        };
+        AssertionError primary = new AssertionError("submission");
+        ExecutorService rejecting = mock(ExecutorService.class);
+        doAnswer(call -> {
+                    ListenableFuture<?> command = call.getArgument(0);
+                    command.addListener(
+                            () -> {
+                                throw primary;
+                            },
+                            MoreExecutors.directExecutor());
+                    throw new RejectedExecutionException();
+                })
+                .when(rejecting)
+                .execute(any());
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, rejecting)
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            var group = runtime.group("handoff", LIMIT)
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .closeGrace(Duration.ZERO)
+                    .adopt(TaskKey.<Integer>named("connected"), source)
+                    .par(TaskKey.<Integer>named("later"), runtime.par(IO), () -> 1);
+            assertThatThrownBy(group::runAll).isSameAs(primary).hasNoSuppressedExceptions();
+            assertThat(cancelled).hasValue(1);
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.GROUP);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isEqualTo(earlierCancellation ? 0L : 1L);
+        }
+    }
+
+    @Test
+    void lastAdmissionReportsShutdownFailureWithoutReplacingTheStartupError() throws Exception {
+        ExecutorService pool = mock(ExecutorService.class);
+        SecurityException shutdown = new SecurityException("shutdown");
+        doThrow(shutdown).when(pool).shutdown();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(IO, direct)
+                        .recordScopeLifecycleMetrics()
+                        .build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", pool)) {
+            IllegalStateException primary = new IllegalStateException("bind");
+            AbstractFuture<Integer> request = new AbstractFuture<>() {
+                @Override
+                public void addListener(Runnable listener, Executor executor) {
+                    runtime.close();
+                    throw primary;
+                }
+            };
+            assertThatThrownBy(() -> runtime.par(IO)
+                            .batch("last", LIMIT)
+                            .cancelOn(request)
+                            .map(List.of(1), i -> i)
+                            .runAll())
+                    .isSameAs(primary)
+                    .hasSuppressedException(shutdown);
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isOne();
+        }
     }
 
     @Test
