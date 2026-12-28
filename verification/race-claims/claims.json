@@ -213,7 +213,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
       "mutations": [
         {
-          "find": "        cleanupAfterFailure(failure, token::cancel);",
+          "find": "            recover(failure, token::cancel);",
           "replace": "        // Leave the failed token linked to its parent."
         }
       ],
@@ -229,7 +229,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "                ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));",
+          "find": "                admission.recover(failure, () -> submitCanceller.cancel(true));",
           "replace": "                // Leave the submission signal pending after the failed handoff."
         }
       ],
@@ -245,7 +245,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            ParRuntime.cleanupAfterFailure(failure, token::releaseDeadline);",
+          "find": "            admission.recover(failure, token::releaseDeadline);",
           "replace": "            // Leave the member timer to its completion listener."
         }
       ],
@@ -341,17 +341,29 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/AbstractScope.java",
       "mutations": [
         {
-          "find": "        ScopeExit<D, R> exit;\n        try {\n            exit = runtime.whileOpen(this::start, ScopeExit::abort);",
-          "replace": "        R result;\n        try {\n            result = runtime.whileOpen(admission -> start(admission).finish(runtime, timing), (ignored, owner) -> {});"
-        },
-        {
-          "find": "        R result = exit.finish(runtime, timing);\n",
-          "replace": ""
+          "find": "            ScopeExit<D, R> exit = launch(admission);\n            R result = exit.finish(runtime, timing, admission);",
+          "replace": "            R result = runtime.whileOpen(admission, a -> start(a).finish(runtime, timing, a), (ignored, owner) -> {});"
         }
       ],
       "tests": "ScopeLifecycleTest#admissionEndsBeforeLogicalWaiting",
       "expect": "failure",
       "note": "Leave a worker inside user code and require the admission to drain while the run is still pending. Close the runtime and then release the worker to exercise the prepared combine."
+    },
+    {
+      "id": "lifecycle-retains-exit-check",
+      "protocol": "Scope cleanup evidence",
+      "claim": "After publication, lifecycle metrics retain the execution exit answer from the earlier check on both cleanup paths.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeExit.java",
+      "mutations": [
+        {
+          "find": "        return new Cleanup(exited, published);",
+          "replace": "        return new Cleanup(executions.executionExit().isDone(), published);"
+        }
+      ],
+      "tests": "ScopeLifecycleMetricsTest#bothPathsRecordTheOriginalChecksOnceEvenAtZeroBudget",
+      "expect": "failure",
+      "note": "Complete execution during the publication check. Sampling again after publication loses the original exit timeout."
     },
     {
       "id": "revoke-before-cleanup-warning",
