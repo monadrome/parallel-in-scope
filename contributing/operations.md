@@ -29,8 +29,9 @@ Read only the section matching the operation. This is not authorization to relea
   date check. Snapshot tags never create a GitHub Release.
 - CI and Release compare the JAR loaded by the consumer with the JAR
   built from the checkout. The installed copy can match even when Maven
-  resolves another file. Release runs an extra test from the workflow in
-  a temporary consumer copy so the check also works with older tags.
+  resolves another file. Each CI runtime job requires a fresh report from
+  the consumer test matching the selected Java version. Release runs an
+  extra test in a temporary consumer copy to support older tags.
   A tag push uses the workflow in that tag. For an earlier tag without
   the check, maintainers must first confirm it has the required core JAR
   layout, Java 8 consumer, demo and documentation checks. Use manual

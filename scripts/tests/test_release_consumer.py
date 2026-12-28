@@ -21,6 +21,34 @@ class ReleaseConsumerTest(unittest.TestCase):
         result = subprocess.run(["bash", str(probe)], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_runtime_matrix_requires_evidence_from_this_consumer_jvm(self):
+        ci = WORKFLOW.with_name("ci.yml").read_text(encoding="utf-8")
+        step = ci.split("      - name: Run the public API consumer on Java ", 1)[1].split("\n      - name:", 1)[0]
+        command = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            mvn = Path(tmp) / "mvn"
+            mvn.write_text(textwrap.dedent("""\
+                #!/bin/bash
+                for arg in "$@"; do
+                  case "$arg" in
+                    -Dparallel-in-scope.expectedJar=*) expected="${arg#*=}" ;;
+                    -Dparallel-in-scope.runtimeReport=*) report="${arg#*=}" ;;
+                  esac
+                done
+                test "$expected" = "$GITHUB_WORKSPACE/core/target/parallel-in-scope-1.2.3.jar" || exit 2
+                if [ -n "$RUNTIME" ]; then printf '%s' "$RUNTIME" > "$report"; fi
+            """), encoding="utf-8")
+            mvn.chmod(0o700)
+            for jdk, runtime, success in [("8", "1.8", True), ("8", "", False),
+                                          ("25", "25", True), ("25", "1.8", False)]:
+                with self.subTest(jdk=jdk, runtime=runtime):
+                    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], TMPDIR=tmp,
+                               RUNTIME=runtime, GITHUB_WORKSPACE=tmp, LIBRARY_VERSION="1.2.3")
+                    script = command.replace("${{ matrix.java-version }}", jdk)
+                    result = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=tmp,
+                                            env=env, text=True, capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+
     def test_original_checksum_cannot_approve_a_different_or_missing_loaded_jar(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
