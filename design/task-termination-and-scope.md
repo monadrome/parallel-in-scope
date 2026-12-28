@@ -54,8 +54,10 @@ Cancellation, rejection, window abandonment and a combine prevented from running
 resolve the same record. A skipped task may already have incurred preparation, queueing,
 observation registration or cleanup. Normally the scoped wrapper publishes `EXITED` after
 the user callable's `finally`, before normal result listeners. The outer future retries in
-its own `finally` in case the inner path failed. Each transition to `EXITED` or `SKIPPED`
-signals the record and releases its slot exactly once. The last decrement of the shared
+its own `finally` in case the inner path failed. The winner of each transition to `EXITED`
+or `SKIPPED` MUST signal the record first and release its slot exactly once, even if a
+synchronous listener throws. A retry sees the terminal state and cannot recover a missed
+release. The last decrement of the shared
 atomic count completes a `SettableFuture` directly, supporting both timed waits and
 [per-submission runtime tracking](task-group-lifecycle.md#runtime-quiescence).
 

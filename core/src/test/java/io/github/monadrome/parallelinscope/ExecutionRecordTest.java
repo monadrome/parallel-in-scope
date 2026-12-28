@@ -1,12 +1,50 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** Direct contract test of the per-task execution lifecycle slot's state machine. */
 class ExecutionRecordTest {
+
+    private static Stream<Named<Consumer<ExecutionRecord>>> terminalTransitions() {
+        return Stream.of(
+                Named.of("exited", slot -> {
+                    assertThat(slot.claim()).isTrue();
+                    slot.exited();
+                }),
+                Named.of("skipped", ExecutionRecord::skipped),
+                Named.of("skipIfPending", ExecutionRecord::skipIfPending));
+    }
+
+    @ParameterizedTest
+    @MethodSource("terminalTransitions")
+    void throwingTerminalListenerStillReleasesTheSlot(Consumer<ExecutionRecord> transition) {
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(2);
+        ExecutionRecord slot = tracker.register(context());
+        ExecutionRecord sibling = tracker.register(context());
+        AssertionError failure = new AssertionError("terminal listener failed");
+        slot.terminal()
+                .addListener(
+                        () -> {
+                            // Release the other slot here so that an early release of this one becomes visible.
+                            sibling.skipped();
+                            assertThat(tracker.isDone()).isFalse();
+                            throw failure;
+                        },
+                        MoreExecutors.directExecutor());
+
+        assertThatThrownBy(() -> transition.accept(slot)).isSameAs(failure);
+        assertThat(slot.terminal().isDone()).isTrue();
+        assertThat(tracker.isDone()).isTrue();
+    }
 
     @Test
     void claimWinsExactlyOnce() {

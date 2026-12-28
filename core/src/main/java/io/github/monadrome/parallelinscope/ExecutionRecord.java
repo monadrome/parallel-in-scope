@@ -61,24 +61,19 @@ final class ExecutionRecord {
     }
 
     /**
-     * Publishes execution exit, releasing the slot once. Idempotent: the normal path publishes after the
-     * user task code's finally and the outer future finally retries as a fallback, so a missed inner
-     * publish (for example a context-install failure) cannot leak the slot. The terminal signal is
-     * set before the tracker release, so observation futures keyed on it are published before any
-     * execution exit waiter can return.
+     * Publishes execution exit after the user task's finally block. The outer future retries in
+     * its own finally block in case context installation failed before the inner call.
      */
     void exited() {
         if (state.compareAndSet(ExecutionState.CLAIMED, ExecutionState.EXITED)) {
-            ExecutionExitTracker.complete(terminal);
-            tracker.release();
+            signalAndRelease();
         }
     }
 
     /** Marks the task as never entering its execution, releasing the slot once. */
     void skipped() {
         if (state.compareAndSet(ExecutionState.UNCLAIMED, ExecutionState.SKIPPED)) {
-            ExecutionExitTracker.complete(terminal);
-            tracker.release();
+            signalAndRelease();
         }
     }
 
@@ -87,9 +82,17 @@ final class ExecutionRecord {
         if (!state.compareAndSet(ExecutionState.UNCLAIMED, ExecutionState.SKIPPED)) {
             return false;
         }
-        ExecutionExitTracker.complete(terminal);
-        tracker.release();
+        signalAndRelease();
         return true;
+    }
+
+    private void signalAndRelease() {
+        // Only the winning transition can release this slot. A retry cannot recover a missed release.
+        try {
+            ExecutionExitTracker.complete(terminal);
+        } finally {
+            tracker.release();
+        }
     }
 
     /** The terminal signal of this slot, for observation-future barriers. */
