@@ -48,21 +48,29 @@ abstract class AbstractScope<D, R> {
             ScopeExit<D, R> exit = launch(admission);
             R result = exit.finish(runtime, timing, admission);
             delivered = true;
-            if (runtime.statistics != null) {
-                try {
-                    recorder.record(runtime.statistics.scope(name, kind), result, timing);
-                } catch (Throwable ignored) {
-                    // A broken observer cannot turn a frozen result into a failed call.
-                }
-            }
+            recordResult(recorder, result, timing);
             return result;
         } finally {
-            if (attempt != null) {
-                try {
-                    attempt.finish(delivered);
-                } catch (Throwable ignored) {
-                    // Keep the original return value or exception, including suppressed failures.
-                }
+            finishAttempt(attempt, delivered);
+        }
+    }
+
+    private void recordResult(Recorder<R> recorder, R result, @Nullable ScopeTiming timing) {
+        if (runtime.statistics != null) {
+            try {
+                recorder.record(runtime.statistics.scope(name, kind), result, timing);
+            } catch (Throwable ignored) {
+                // A broken observer cannot turn a frozen result into a failed call.
+            }
+        }
+    }
+
+    private static void finishAttempt(@Nullable Attempt attempt, boolean delivered) {
+        if (attempt != null) {
+            try {
+                attempt.finish(delivered);
+            } catch (Throwable ignored) {
+                // Keep the original return value or exception, including suppressed failures.
             }
         }
     }

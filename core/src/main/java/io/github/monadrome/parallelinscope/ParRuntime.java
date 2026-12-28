@@ -452,6 +452,7 @@ public final class ParRuntime implements AutoCloseable {
             cleanupAfterFailure(failure, action, attempt);
         }
 
+        /** Record an already caught secondary error before attempting suppression. */
         void recoveryFailed(Throwable failure, Throwable secondary) {
             if (attempt != null) {
                 attempt.recoveryFailed = true;
@@ -459,11 +460,13 @@ public final class ParRuntime implements AutoCloseable {
             suppressCleanupFailure(failure, secondary);
         }
 
+        /** Retire the timer even if terminating the failed admission throws. */
         void retireStartup(CancellationToken token, Throwable failure) {
             recover(failure, token::cancel);
             recover(failure, token::releaseDeadline);
         }
 
+        /** Cancel the prefix in order and preserve each independent failure on the startup error. */
         void cancelPrepared(Iterable<? extends ListenableFuture<?>> tasks, Throwable failure) {
             for (ListenableFuture<?> task : tasks) {
                 recover(failure, () -> task.cancel(true));

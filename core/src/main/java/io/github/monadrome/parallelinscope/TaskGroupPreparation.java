@@ -106,6 +106,11 @@ final class TaskGroupPreparation {
                 combineSlot.key, taskContext, future, par.executorRuntime().submissionExecutor());
     }
 
+    /** Prepare without an owning scope's lifecycle measurements. */
+    static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
+        return prepare(env, definition, payloads, new ParRuntime.Admission());
+    }
+
     /**
      * Prepares one complete run inside a single {@link ParRuntime#whileOpen} admission. Resolves
      * nesting, deadline, and TTL context from the calling thread and takes ownership of this run's
@@ -118,10 +123,6 @@ final class TaskGroupPreparation {
      * <p>The runtime records the caller's dependencies on member and terminal executors together,
      * only after preparation succeeds for the entire group.
      */
-    static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
-        return prepare(env, definition, payloads, new ParRuntime.Admission());
-    }
-
     static TaskGroup<?> prepare(
             ParRuntime env, TaskGroupDefinition definition, RunBindings payloads, ParRuntime.Admission admission) {
         MultiTaskContext structuralParent = MultiTaskContext.requireDeadlineSource(
