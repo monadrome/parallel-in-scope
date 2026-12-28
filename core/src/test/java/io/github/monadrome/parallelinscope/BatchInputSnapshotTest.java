@@ -14,6 +14,7 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -87,6 +88,33 @@ class BatchInputSnapshotTest {
             assertThat(executions).hasValue(0);
             assertThat(admissions).hasSize(1);
             assertThat(admissions.get(0).cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void firstHandoffCannotChangeTheOrderOrIdentityOfRandomAccessInputs() {
+        Object first = new Object();
+        Object second = new Object();
+        Object replacement = new Object();
+        List<Object> input = new ArrayList<>(Arrays.asList(first, first, second));
+        SettleSignallingExecutor executor = new SettleSignallingExecutor(MoreExecutors.newDirectExecutorService(), 3);
+        executor.beforeEachHandoff(() -> Collections.fill(input, replacement));
+        ParId id = ParId.of("worker");
+        try (ParRuntime runtime = ParRuntime.builder().register(id, executor).build()) {
+            List<Object> values = runtime.par(id)
+                    .batch("snapshot", Duration.ofSeconds(5))
+                    .parallelism(1)
+                    .map(input, value -> value)
+                    .runAll()
+                    .valuesOrThrow();
+
+            assertThat(input).containsExactly(replacement, replacement, replacement);
+            assertThat(values).hasSize(3);
+            assertThat(values.get(0)).isSameAs(first);
+            assertThat(values.get(1)).isSameAs(first);
+            assertThat(values.get(2)).isSameAs(second);
         } finally {
             executor.shutdownNow();
         }

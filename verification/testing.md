@@ -62,3 +62,16 @@ changed lifecycles warrant it.
   reproduction. Report expected and observed results, impact and source evidence.
   If a known defect would keep the suite red, document the precise reason for
   disabling the new reproduction and follow [verification integrity](verification-integrity.md).
+
+### Ordering and identity
+
+To check declaration order, make the later input settle first. A direct cancellation
+and a later scope request need a pending member so the request takes effect. For a
+race, wait for the marked command to return before allowing the next success, then
+check winner indices, winner values and input-ordered results separately.
+
+Use repeated references in an asymmetric input and replace the entries at first
+handoff. Check each result by identity. For adoption, retry the rejected slot with
+a distinct but equal source on the same draft. For a throwing fold handler, record
+every call before throwing. Seeing the original exception alone allows a retry
+to go undetected.
