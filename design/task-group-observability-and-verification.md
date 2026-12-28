@@ -210,7 +210,11 @@ sources, interrupting running tasks and shutting down services the failing admis
 actually claims. Token callbacks can fail before the future is cancelled. A successful
 future interrupt cannot erase an earlier failure of a wait window, abort hook or
 deadline release. Capture errors where they occur without retrying or changing
-propagation. Keep only a weak reference to the failing caller on each target.
+propagation. Observe only the target of the current recovery action, using a weak
+reference to the caller. On failure, follow the existing cancellation parents to
+find that action. This includes a nested scope's abort when the outer caller runs
+it synchronously. Scanning only the immediate members would miss this error.
+Remove the observer when the action returns or throws.
 If close wins during admission, retirement of the reserved services is recovery.
 When startup succeeded, the first error leaving admission is the primary `STARTUP`
 error. Only later cleanup errors count as recovery failures. Exclude earlier

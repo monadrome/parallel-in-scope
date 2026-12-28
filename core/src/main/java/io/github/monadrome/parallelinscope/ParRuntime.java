@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.MustBeClosed;
+import io.github.monadrome.parallelinscope.CancellationTarget.Recovery;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Attempt;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -434,6 +435,7 @@ public final class ParRuntime implements AutoCloseable {
     /** The submitting thread can transfer one partial handoff out of the admission interval. */
     static final class Admission {
         private @Nullable Runnable cleanup;
+        private @Nullable Recovery cancellationRecovery;
         final @Nullable Attempt attempt;
 
         Admission() {
@@ -460,14 +462,39 @@ public final class ParRuntime implements AutoCloseable {
             suppressCleanupFailure(failure, secondary);
         }
 
+        /** Observe only this action, including synchronous calls on descendant tokens. */
+        void observeCancellation(CancellationTarget target, Runnable action) {
+            if (attempt == null || attempt.recoveryFailed) {
+                action.run();
+                return;
+            }
+            if (cancellationRecovery == null) {
+                try {
+                    cancellationRecovery = new Recovery();
+                } catch (Throwable ignored) {
+                    // Capturing the caller must never prevent the actual cancellation.
+                    action.run();
+                    return;
+                }
+            }
+            Recovery observer = cancellationRecovery;
+            try {
+                target.observeCancellation(observer, action);
+            } finally {
+                if (observer.failed) {
+                    attempt.recoveryFailed = true;
+                }
+            }
+        }
+
+        void recover(Throwable failure, CancellationTarget target, Runnable action) {
+            recover(failure, () -> observeCancellation(target, action));
+        }
+
         /** Retire the timer even if terminating the failed admission throws. */
         void retireStartup(CancellationToken token, Throwable failure) {
-            if (attempt != null) {
-                token.beginRecovery();
-            }
-            recover(failure, token::cancel);
-            recover(failure, token::releaseDeadline);
-            recordCancellationFailure(token);
+            recover(failure, token, token::cancel);
+            recover(failure, token, token::releaseDeadline);
         }
 
         /** Cancel the prefix in order and preserve each independent failure on the startup error. */
@@ -478,15 +505,7 @@ public final class ParRuntime implements AutoCloseable {
         }
 
         void cancelPrepared(FailurePreservingFuture<?> task, Throwable failure) {
-            recover(failure, () -> task.cancel(true));
-            recordCancellationFailure(task);
-        }
-
-        /** Check the caller's own cancellation, including an earlier inline token cascade. */
-        void recordCancellationFailure(CancellationTarget target) {
-            if (attempt != null && target.cancellationFailedOnCaller()) {
-                attempt.recoveryFailed = true;
-            }
+            recover(failure, task, () -> task.cancel(true));
         }
 
         void afterFailure(Runnable cleanup) {
