@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -215,6 +216,12 @@ class MavenCentralConsumerTest {
         } finally {
             runtime.close();
             executor.shutdownNow();
+        }
+        // The publication probe needs the test JVM's version, even when Maven uses a different JDK.
+        String report = System.getProperty("parallel-in-scope.runtimeReport");
+        if (report != null) {
+            String version = System.getProperty("java.specification.version");
+            Files.write(Paths.get(report), version.getBytes(StandardCharsets.UTF_8));
         }
     }
 

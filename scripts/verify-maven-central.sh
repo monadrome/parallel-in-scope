@@ -37,14 +37,20 @@ settings="$tmp_repo/settings.xml"
 printf '%s\n' '<settings/>' > "$settings"
 
 for attempt in $(seq 1 12); do
+  # A previous failed build can have run the test before failing later.
+  report="$tmp_repo/consumer-java-$attempt"
   if MAVEN_SKIP_RC=true MAVEN_ARGS= mvn -B -ntp -U \
       --global-settings "$settings" --settings "$settings" \
       -f "$consumer_dir/pom.xml" \
-      -Dparallel-in-scope.publishedSnapshots=true \
+      -Dparallel-in-scope.publishedSnapshots=true -Dparallel-in-scope.runtimeReport="$report" \
       -Dmaven.repo.local="$tmp_repo" -Dmaven.repo.local.head= -Dmaven.repo.local.tail= \
       -Dparallel-in-scope.version="$version" \
       -Dtest=MavenCentralConsumerTest#publishedArtifactCanBeResolvedAndUsed \
       clean verify; then
+    if [ ! -f "$report" ] || [ "$(cat "$report")" != 1.8 ]; then
+      echo "error: the consumer did not confirm Java 8. Set JAVA_HOME to a JDK 8 installation." >&2
+      exit 1
+    fi
     exit 0
   fi
 

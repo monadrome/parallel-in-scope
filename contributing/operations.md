@@ -39,6 +39,10 @@ Read only the section matching the operation. This is not authorization to relea
 - For published artifacts, `scripts/verify-maven-central.sh` uses an empty
   cache and empty user and global Maven settings so a private mirror
   cannot supply the artifact. Run it where Central is directly reachable.
+  Set `JAVA_HOME` to JDK 8 before running the script. It skips Maven
+  startup files, including `~/.mavenrc`, to keep local overrides out.
+  The successful attempt must report Java 8 from the consumer test itself.
+  A successful Maven exit alone can hide skipped tests or a different JVM.
   Only this probe enables the consumer POM’s Central snapshot repository
   by default. Local settings can still supply other repositories.
 - The Snapshot run's summary claims publication only from the deploy step's
