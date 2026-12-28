@@ -190,7 +190,7 @@ public final class Par {
         }
         // The admission size is only an estimate. The copied positions decide whether k is possible.
         if (k > list.size()) {
-            initialContext.cancellationToken().cancel();
+            cancelUnusedInput(initialContext, admission);
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
@@ -206,24 +206,28 @@ public final class Par {
             list = ImmutableList.copyOf(elements);
         } catch (Throwable failure) {
             // A collection implemented in another JVM language can also throw a checked exception.
-            if (admission.attempt != null) {
-                admission.attempt.recovering = true;
-            }
-            try {
-                unit.cancellationToken().cancel();
-            } catch (Throwable cancellationFailure) {
-                // This path has always propagated a failure from cancellation itself.
-                if (admission.attempt != null) {
-                    admission.attempt.recoveryFailed = true;
-                }
-                throw cancellationFailure;
-            }
+            cancelUnusedInput(unit, admission);
             throw failure;
         }
         if (list.isEmpty()) {
-            unit.cancellationToken().cancel();
+            cancelUnusedInput(unit, admission);
         }
         return list;
+    }
+
+    /** Cancellation itself can throw. Keep its original precedence over an input error. */
+    private static void cancelUnusedInput(MultiTaskContext unit, ParRuntime.Admission admission) {
+        if (admission.attempt != null) {
+            admission.attempt.recovering = true;
+        }
+        try {
+            unit.cancellationToken().cancel();
+        } catch (Throwable failure) {
+            if (admission.attempt != null) {
+                admission.attempt.recoveryFailed = true;
+            }
+            throw failure;
+        }
     }
 
     private MultiTaskContext admitUnit(UnitSpec spec, int taskCount, @Nullable MultiTaskContext parent) {

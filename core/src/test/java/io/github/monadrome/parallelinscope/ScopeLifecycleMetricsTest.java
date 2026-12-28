@@ -12,7 +12,10 @@ import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Path;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Stage;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.WaitOutcome;
 import java.time.Duration;
+import java.util.AbstractCollection;
 import java.util.AbstractList;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -178,6 +181,46 @@ class ScopeLifecycleMetricsTest {
         assertThat(counts.cleanupAttempts()).isOne();
         assertThat(counts.cleanupFailures()).isOne();
         assertNoWaits(counts);
+    }
+
+    @Test
+    void retiringTheInputTokenCountsOnlyWhenTheCallThrows() {
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, direct)
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            Par par = runtime.par(IO);
+            Collection<Integer> drained = new AbstractCollection<>() {
+                @Override
+                public int size() {
+                    return 1;
+                }
+
+                @Override
+                public Iterator<Integer> iterator() {
+                    return List.<Integer>of().iterator();
+                }
+            };
+            assertThat(par.batch("plain", LIMIT).map(drained, i -> i).runAll().results())
+                    .isEmpty();
+            assertThatThrownBy(() -> par.batch("combine", LIMIT)
+                            .map(drained, i -> i)
+                            .combine(par, List::size)
+                            .runAll())
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() ->
+                            par.batch("drained", LIMIT).map(drained, i -> i).raceK(1))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() ->
+                            par.batch("quorum", LIMIT).map(List.of(1), i -> i).raceK(2))
+                    .isInstanceOf(IllegalArgumentException.class);
+            ScopeLifecycleMetrics metrics = runtime.scopeLifecycleMetrics();
+            assertThat(metrics.scope(Kind.BATCH).cleanupAttempts()).isZero();
+            assertThat(metrics.scope(Kind.RACE).cleanupAttempts()).isEqualTo(2);
+            assertThat(metrics.scope(Kind.COMBINED_BATCH).cleanupAttempts()).isOne();
+            assertThat(metrics.scope(Kind.RACE).cleanupFailures()).isZero();
+            assertNoWaits(metrics.scope(Kind.RACE));
+        }
     }
 
     @Test
