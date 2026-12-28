@@ -24,6 +24,20 @@ Read only the section matching the operation. This is not authorization to relea
   Maintainers must sync that copy on `main` when opening a development line
   or changing the workflow. A matching `v0.7.0-SNAPSHOT` tag bypasses the
   date check. Snapshot tags never create a GitHub Release.
+- CI and Release compare the JAR loaded by the consumer with the JAR
+  built from the checkout. The installed copy can match even when Maven
+  resolves another file. Release runs an extra test from the workflow in
+  a temporary consumer copy so the check also works with older tags.
+  A tag push uses the workflow in that tag. For an earlier tag without
+  the check, maintainers must first confirm it has the required core JAR
+  layout, Java 8 consumer, demo and documentation checks. Use manual
+  Release from a trusted revision with the updated workflow and the
+  existing tag as input. Stop if any prerequisite is missing.
+- For published artifacts, `scripts/verify-maven-central.sh` uses an empty
+  cache and empty user and global Maven settings so a private mirror
+  cannot supply the artifact. Run it where Central is directly reachable.
+  Only this probe enables the consumer POM’s Central snapshot repository
+  by default. Local settings can still supply other repositories.
 - The Snapshot run's summary claims publication only from the deploy step's
   successful outcome, never from the gate decision, and distinguishes a failed
   or skipped deploy from a skipped gate. It does not claim that Central already
