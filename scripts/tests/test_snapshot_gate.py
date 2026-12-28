@@ -184,6 +184,33 @@ class SnapshotGateTest(unittest.TestCase):
                 self.check_gate(expected, body=metadata.replace("<versioning>", "<versioning>" + build))
                 self.check_gate(None, body=metadata.replace(f"<lastUpdated>{stamp}</lastUpdated>", build))
 
+    def test_snapshot_artifacts_require_unique_extension_and_classifier_pairs(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+
+        def artifact(build, extension="jar", classifier=None):
+            tag = "" if classifier is None else f"<classifier>{classifier}</classifier>"
+            return (f"<snapshotVersion>{tag}<extension>{extension}</extension>"
+                    f"<value>1.2.3-20261217.170000-{build}</value>"
+                    f"<updated>2026121717000{build}</updated></snapshotVersion>")
+
+        for second, decision in [(artifact(2), None), (artifact(2, classifier=""), None),
+                                 (artifact(2, extension=" jar ", classifier=" "), None),
+                                 (artifact(2, classifier="sources"), "yes"), (artifact(2, "pom"), "yes")]:
+            with self.subTest(second=second):
+                entries = f"<snapshotVersions>{artifact(1)}{second}</snapshotVersions>"
+                self.check_gate(decision, body=valid.replace("</versioning>", entries + "</versioning>"))
+
+    def test_snapshot_pom_cannot_be_skipped_on_an_invalid_evaluated_version(self):
+        for version in ("", "1.2.3", "null object or invalid expression"):
+            with self.subTest(version=version):
+                self.check_gate(None, version=version)
+                self.assertFalse((self.root / "requested").exists())
+
     def test_stable_version_skips_the_lookup(self):
-        self.check_gate("no", version="1.2.3")
-        self.assertFalse((self.root / "requested").exists())
+        pom = self.root / "pom.xml"
+        template = pom.read_text(encoding="utf-8")
+        for version in ("1.2.3", "1.2.3-RC1"):
+            with self.subTest(version=version):
+                pom.write_text(template.replace(VERSION, version), encoding="utf-8")
+                self.check_gate("no", version=version)
+                self.assertFalse((self.root / "requested").exists())
