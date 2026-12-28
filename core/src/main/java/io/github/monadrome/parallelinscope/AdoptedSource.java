@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.internal.InternalFutures;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,9 +48,9 @@ final class AdoptedSource {
 
     private volatile boolean connected;
 
-    // Cancellation can run inline during token retirement, before abandon reaches the mirror.
-    // Keep only the fact of a failed cancellation, never the exception or the caller's metrics.
-    private volatile boolean cancellationFailed;
+    // Token retirement cancels inline. A separate request can finish cancellation during
+    // rollback, so remember which thread actually saw the failure without retaining it.
+    private volatile @Nullable WeakReference<Thread> failedCancellationCaller;
 
     private volatile @Nullable TaskExecutionContext context;
 
@@ -109,7 +110,7 @@ final class AdoptedSource {
 
     /** Exclude any cancellation failure that preceded the group's startup rollback. */
     void beginRecovery() {
-        cancellationFailed = false;
+        failedCancellationCaller = null;
     }
 
     /** Release an unconnected source and retire its execution slot on settlement. */
@@ -119,7 +120,8 @@ final class AdoptedSource {
 
     /** Sample only at actual recovery actions. A later discard of a claimed source is a no-op. */
     void recordCancellationFailure(ParRuntime.Admission admission) {
-        if (admission.attempt != null && cancellationFailed) {
+        WeakReference<Thread> caller = failedCancellationCaller;
+        if (admission.attempt != null && caller != null && caller.get() == Thread.currentThread()) {
             admission.attempt.recoveryFailed = true;
         }
     }
@@ -196,7 +198,11 @@ final class AdoptedSource {
         try {
             source.cancel(mayInterruptIfRunning);
         } catch (Throwable listenerFailure) {
-            cancellationFailed = true;
+            try {
+                failedCancellationCaller = new WeakReference<>(Thread.currentThread());
+            } catch (Throwable ignored) {
+                // Failure to capture attribution cannot interrupt cancellation.
+            }
             warn("a listener of adopted member '{}' failed while the group cancelled it", listenerFailure);
         }
         if (connected && source.isDone()) {

@@ -210,7 +210,9 @@ sources during rollback and a service shutdown the failing admission actually cl
 If close wins during admission, retirement of the reserved services is recovery.
 When startup succeeded, the first error leaving admission is the primary `STARTUP`
 error. Only later cleanup errors count as recovery failures. Exclude earlier
-connection errors, no-op shutdown checks and timeouts alone.
+connection errors, cancellation failures on other threads, no-op shutdown checks and
+timeouts alone. An external cancellation can finish while the caller recovers. Only
+the failure of the caller's own cancellation belongs to that recovery.
 Empty error handlers add no attempt. Recovery MUST NOT reclassify the primary failure.
 
 `cleanupWaits(path, outcome)` counts completed pairs of checks on the `NORMAL` and

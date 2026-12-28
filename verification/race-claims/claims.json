@@ -350,6 +350,22 @@
       "note": "Leave a worker inside user code and require the admission to drain while the run is still pending. Close the runtime and then release the worker to exercise the prepared combine."
     },
     {
+      "id": "lifecycle-excludes-external-cancellation",
+      "protocol": "Adopted source recovery",
+      "claim": "An external cancellation that finishes during caller recovery cannot make the recovery fail.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
+      "mutations": [
+        {
+          "find": "caller != null && caller.get() == Thread.currentThread()",
+          "replace": "caller != null"
+        }
+      ],
+      "tests": "AdoptedSourceTest#cancellationAlreadyRunningOnAnotherThreadCannotFailCallerRecovery",
+      "expect": "failure",
+      "note": "Hold the winning request inside cancellation until the caller begins recovery. Dropping caller identity charges its error to the losing cancellation."
+    },
+    {
       "id": "lifecycle-retains-exit-check",
       "protocol": "Scope cleanup evidence",
       "claim": "After publication, lifecycle metrics retain the execution exit answer from the earlier check on both cleanup paths.",
