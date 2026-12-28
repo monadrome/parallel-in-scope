@@ -41,7 +41,7 @@ import org.slf4j.LoggerFactory;
  * of the requested deadline and the parent's. Before submission the strategy calls {@link #bindOutcome} to connect
  * its decision to this cancellation signal and enforce the deadline.
  */
-final class CancellationToken {
+final class CancellationToken extends CancellationTarget {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CancellationToken.class);
 
@@ -224,7 +224,13 @@ final class CancellationToken {
         ScheduledFuture<?> handle = boundDeadline;
         if (handle != null) {
             boundDeadline = null;
-            handle.cancel(false);
+            try {
+                handle.cancel(false);
+            } catch (Throwable failure) {
+                // A direct deadline listener may log and absorb the exception.
+                rememberCancellationFailure();
+                throw failure;
+            }
         }
     }
 
@@ -479,6 +485,7 @@ final class CancellationToken {
             try {
                 listener.accept(newState);
             } catch (Throwable failure) {
+                rememberCancellationFailure();
                 try {
                     LOGGER.warn("CancellationToken state listener failed", failure);
                 } catch (Throwable ignored) {

@@ -462,8 +462,12 @@ public final class ParRuntime implements AutoCloseable {
 
         /** Retire the timer even if terminating the failed admission throws. */
         void retireStartup(CancellationToken token, Throwable failure) {
+            if (attempt != null) {
+                token.beginRecovery();
+            }
             recover(failure, token::cancel);
             recover(failure, token::releaseDeadline);
+            recordCancellationFailure(token);
         }
 
         /** Cancel the prefix in order and preserve each independent failure on the startup error. */
@@ -479,8 +483,8 @@ public final class ParRuntime implements AutoCloseable {
         }
 
         /** Check the caller's own cancellation, including an earlier inline token cascade. */
-        void recordCancellationFailure(FailurePreservingFuture<?> task) {
-            if (attempt != null && task.cancellationFailedOnCaller()) {
+        void recordCancellationFailure(CancellationTarget target) {
+            if (attempt != null && target.cancellationFailedOnCaller()) {
                 attempt.recoveryFailed = true;
             }
         }

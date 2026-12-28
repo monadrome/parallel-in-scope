@@ -117,8 +117,9 @@ final class CancellationHooks {
             /* Isolated per hook: one failed delivery (Thread.interrupt() throwing SecurityException)
              * must not keep the remaining hooks of this execution from firing. */
             try {
-                hook.fire();
+                hook.fireOnCommit();
             } catch (Throwable failure) {
+                token.rememberCancellationFailure();
                 try {
                     LOGGER.warn("cancellation hook of task '{}' failed", taskName, failure);
                 } catch (Throwable ignored) {
@@ -130,9 +131,9 @@ final class CancellationHooks {
     /** One registered reaction to the execution's cancellation. */
     interface Hook {
         /** Reacts to the cancellation; at most once over the hook's lifetime, on any thread. */
-        void fire();
+        void fireOnCommit();
 
-        /** Prevents any later {@link #fire()}; called at execution exit. */
+        /** Prevents any later {@link #fireOnCommit()}; called at execution exit. */
         void disarm();
     }
 
@@ -150,7 +151,17 @@ final class CancellationHooks {
         }
 
         @Override
-        public void fire() {
+        public void fireOnCommit() {
+            fire(true);
+        }
+
+        // A task that registers after cancellation fires its own abort. That failure
+        // cannot overwrite evidence from the caller that committed the token.
+        void fire() {
+            fire(false);
+        }
+
+        private void fire(boolean onCommit) {
             if (!state.compareAndSet(ARMED, FIRED)) {
                 return;
             }
@@ -159,6 +170,9 @@ final class CancellationHooks {
             try {
                 abort.close();
             } catch (Throwable failure) {
+                if (onCommit) {
+                    token.rememberCancellationFailure();
+                }
                 try {
                     LOGGER.debug("cancellation abort of task '{}' failed", taskName, failure);
                 } catch (Throwable ignored) {
@@ -182,7 +196,7 @@ final class CancellationHooks {
      * The interrupt window of one blocking adapter call.
      *
      * <p>States: {@code WAITING → DONE} when the adapter exits first, or {@code WAITING →
-     * INTERRUPTING → INTERRUPTED} when cancellation fires first; both end states are final. {@link #fire()} interrupts
+     * INTERRUPTING → INTERRUPTED} when cancellation fires first; both end states are final. {@link #fireOnCommit()} interrupts
      * the adapter's thread only after winning {@code WAITING → INTERRUPTING}, and {@link #close()}
      * waits out {@code INTERRUPTING} before returning. So an interrupt sent through a window lands
      * on the adapter's thread before that adapter call returns, and never reaches later code or a
@@ -202,7 +216,7 @@ final class CancellationHooks {
         }
 
         @Override
-        public void fire() {
+        public void fireOnCommit() {
             if (!state.compareAndSet(WAITING, INTERRUPTING)) {
                 return;
             }
@@ -224,7 +238,7 @@ final class CancellationHooks {
         @Override
         public void close() {
             if (!state.compareAndSet(WAITING, DONE)) {
-                /* fire() won the CAS: its interrupt is between INTERRUPTING and INTERRUPTED. Waiting
+                /* fireOnCommit() won the CAS: its interrupt is between INTERRUPTING and INTERRUPTED. Waiting
                  * here is what keeps that interrupt inside this adapter call. */
                 while (state.get() == INTERRUPTING) {
                     Thread.yield();

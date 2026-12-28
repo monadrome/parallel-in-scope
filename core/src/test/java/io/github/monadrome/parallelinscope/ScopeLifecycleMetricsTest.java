@@ -30,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -195,15 +196,84 @@ class ScopeLifecycleMetricsTest {
         assertNoWaits(counts);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void tokenRetirementIncludesFailuresAbsorbedByListeners(boolean deadline) {
+        CancellationToken token = new CancellationToken(null, System.nanoTime() + TimeUnit.MINUTES.toNanos(1));
+        AtomicInteger calls = new AtomicInteger();
+        if (deadline) {
+            ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+            ScheduledFuture<?> handle = mock(ScheduledFuture.class);
+            doAnswer(call -> handle)
+                    .when(timer)
+                    .schedule(any(Runnable.class), org.mockito.ArgumentMatchers.anyLong(), any(TimeUnit.class));
+            doAnswer(call -> {
+                        calls.incrementAndGet();
+                        throw new IllegalStateException("release");
+                    })
+                    .when(handle)
+                    .cancel(false);
+            ScopeJoin.bind(token, List.of(SettableFuture.create()), SettableFuture.create(), timer);
+        } else {
+            token.addStateListener(state -> {
+                calls.incrementAndGet();
+                throw new IllegalStateException("listener");
+            });
+        }
+        try (ParRuntime runtime =
+                ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
+            var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
+            var primary = new IllegalStateException("startup");
+            new ParRuntime.Admission(attempt).retireStartup(token, primary);
+            attempt.finish(false);
+            assertThat(calls).hasValue(1);
+            assertThat(primary).hasNoSuppressedExceptions();
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isOne();
+        }
+    }
+
     @Test
-    void startupRecoveryCountsInterruptionRefusedInsideAChildTokenListener() throws Exception {
+    void aLateAbortRunsOutsideTheTokenCommit() {
+        CancellationToken token = CancellationToken.create();
+        CancellationHooks hooks = new CancellationHooks(token, "late");
+        token.cancel();
+        try {
+            hooks.addAbort(() -> {
+                        throw new IllegalStateException("late abort");
+                    })
+                    .fire();
+            assertThat(hooks.abortRan()).isTrue();
+            assertThat(token.cancellationFailedOnCaller()).isFalse();
+        } finally {
+            hooks.close();
+        }
+    }
+
+    private enum CancellationError {
+        FUTURE_INTERRUPT,
+        WAIT_WINDOW,
+        ABORT
+    }
+
+    @ParameterizedTest
+    @EnumSource(CancellationError.class)
+    void startupRecoveryCountsErrorsInsideAChildTokenListener(CancellationError error) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1) {
+            @Override
+            public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
+                // Checkpoints has armed the window by the time it enters timed await.
+                entered.countDown();
+                return super.await(timeout, unit);
+            }
+        };
         AtomicInteger refused = new AtomicInteger();
         ExecutorService worker = Executors.newSingleThreadExecutor(command -> new Thread(command) {
             @Override
             public void interrupt() {
-                if (release.getCount() != 0) {
+                if (error != CancellationError.ABORT && release.getCount() != 0 && refused.get() == 0) {
                     refused.incrementAndGet();
                     throw new SecurityException("interrupt denied");
                 }
@@ -238,8 +308,18 @@ class ScopeLifecycleMetricsTest {
                             runtime.par(IO),
                             TaskOptions.timeout(Duration.ofMinutes(1)),
                             () -> {
-                                entered.countDown();
-                                release.await();
+                                if (error == CancellationError.ABORT) {
+                                    Checkpoints.onCancellation(() -> {
+                                        refused.incrementAndGet();
+                                        throw new IllegalStateException("abort failed");
+                                    });
+                                }
+                                if (error == CancellationError.WAIT_WINDOW) {
+                                    Checkpoints.checkAwait(release);
+                                } else {
+                                    entered.countDown();
+                                    release.await();
+                                }
                                 return 1;
                             })
                     .par(TaskKey.<Integer>named("reject"), runtime.par(later), () -> 2);
