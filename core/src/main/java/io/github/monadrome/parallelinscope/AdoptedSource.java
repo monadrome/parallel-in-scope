@@ -117,18 +117,14 @@ final class AdoptedSource {
         abandon(startup, new ParRuntime.Admission());
     }
 
-    void abandon(Throwable startup, ParRuntime.Admission admission) {
-        try {
-            abandonUnconnected(startup, admission);
-        } finally {
-            // An already connected source can also fail cancellation during token retirement.
-            if (admission.attempt != null && cancellationFailed) {
-                admission.attempt.recoveryFailed = true;
-            }
+    /** Sample only at actual recovery actions. A later discard of a claimed source is a no-op. */
+    void recordCancellationFailure(ParRuntime.Admission admission) {
+        if (admission.attempt != null && cancellationFailed) {
+            admission.attempt.recoveryFailed = true;
         }
     }
 
-    private void abandonUnconnected(Throwable startup, ParRuntime.Admission admission) {
+    void abandon(Throwable startup, ParRuntime.Admission admission) {
         if (!claimed.compareAndSet(false, true)) {
             return;
         }
@@ -139,6 +135,7 @@ final class AdoptedSource {
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
+        recordCancellationFailure(admission);
         if (record != null) {
             try {
                 releaseWhenSettled(record::exited);

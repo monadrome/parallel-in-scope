@@ -485,7 +485,7 @@ public final class ParRuntime implements AutoCloseable {
 
     <T> T whileOpen(Admission admission, Function<Admission, T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
         checkNotNull(action, "action cannot be null");
-        enterAdmission();
+        enterAdmission(admission.attempt);
         T result;
         try {
             if (admission.attempt != null) {
@@ -506,7 +506,8 @@ public final class ParRuntime implements AutoCloseable {
             throw failure;
         }
         if (activeAdmissions.decrementAndGet() == 0 && closed.get()) {
-            shutdownServicesWhenAdmissionsComplete(false, () -> finishUndelivered.accept(result, this), null);
+            shutdownServicesWhenAdmissionsComplete(
+                    false, () -> finishUndelivered.accept(result, this), admission.attempt);
         }
         return result;
     }
@@ -561,13 +562,13 @@ public final class ParRuntime implements AutoCloseable {
                 pending));
     }
 
-    private void enterAdmission() {
+    private void enterAdmission(@Nullable Attempt attempt) {
         if (!closed.get()) {
             activeAdmissions.incrementAndGet();
             if (!closed.get()) return;
             // Close won between the two reads. The runtime cannot reopen after rollback.
             if (activeAdmissions.decrementAndGet() == 0) {
-                shutdownServicesWhenAdmissionsComplete();
+                shutdownServicesWhenAdmissionsComplete(false, null, attempt);
             }
         }
         throw new IllegalStateException("ParRuntime is closed");
@@ -578,19 +579,21 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     private void shutdownServicesWhenAdmissionsComplete(
-            boolean fromListener, @Nullable Runnable undelivered, @Nullable Attempt recovery) {
+            boolean fromListener, @Nullable Runnable undelivered, @Nullable Attempt attempt) {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
                 && shutdownClaimed.compareAndSet(false, true)) {
-            if (recovery != null) {
-                recovery.recovering = true;
+            // A successful start hands us a run. Its first shutdown error is the primary
+            // STARTUP failure. Without a run the admission is already rolling back.
+            if (attempt != null && undelivered == null) {
+                attempt.recovering = true;
             }
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             boolean deadlinesStopped = false;
             try {
-                shutdownDeadlineServices();
+                shutdownDeadlineServices(attempt);
                 deadlinesStopped = true;
                 announcements.close();
                 quiescenceMonitor.enter();
@@ -600,16 +603,19 @@ public final class ParRuntime implements AutoCloseable {
                     quiescenceMonitor.leave();
                 }
             } catch (Throwable failure) {
+                if (attempt != null && undelivered == null) {
+                    attempt.recoveryFailed = true;
+                }
                 // The last admission has no result to deliver. Give its cleanup warning a
                 // chance to reach the worker before retiring the diagnostic service.
                 if (undelivered != null) {
-                    cleanupAfterFailure(failure, undelivered);
+                    cleanupAfterFailure(failure, undelivered, attempt);
                 }
                 if (!deadlinesStopped) {
                     if (fromListener) {
                         warnShutdownFailure(failure);
                     }
-                    cleanupAfterFailure(failure, announcements::close);
+                    cleanupAfterFailure(failure, announcements::close, attempt);
                     if (fromListener) {
                         return;
                     }
@@ -619,11 +625,11 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    private void shutdownDeadlineServices() {
+    private void shutdownDeadlineServices(@Nullable Attempt attempt) {
         try {
             timerService.shutdown();
         } catch (Throwable failure) {
-            cleanupAfterFailure(failure, timeoutActionPool::shutdown);
+            cleanupAfterFailure(failure, timeoutActionPool::shutdown, attempt);
             throw failure;
         }
         timeoutActionPool.shutdown();

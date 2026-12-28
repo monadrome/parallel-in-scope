@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -16,6 +17,7 @@ import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Counts;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Path;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.Stage;
 import io.github.monadrome.parallelinscope.ScopeLifecycleMetrics.WaitOutcome;
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.AbstractCollection;
 import java.util.AbstractList;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -237,6 +240,113 @@ class ScopeLifecycleMetricsTest {
             assertStage(counts, Stage.STARTUP);
             assertThat(counts.cleanupAttempts()).isOne();
             assertThat(counts.cleanupFailures()).isEqualTo(earlierCancellation ? 0L : 1L);
+        }
+    }
+
+    @Test
+    void aConnectionErrorBeforeThePrimaryShutdownFailureIsNotARecoveryError() throws Exception {
+        ExecutorService pool = mock(ExecutorService.class);
+        SecurityException shutdown = new SecurityException("shutdown");
+        doThrow(shutdown).when(pool).shutdown();
+        try (ParRuntime runtime =
+                        ParRuntime.builder().recordScopeLifecycleMetrics().build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", pool)) {
+            AbstractFuture<Integer> source = new AbstractFuture<>() {
+                @Override
+                public void addListener(Runnable listener, Executor executor) {
+                    runtime.close();
+                    throw new IllegalStateException("connection");
+                }
+
+                @Override
+                public boolean cancel(boolean interrupt) {
+                    super.cancel(interrupt);
+                    throw new IllegalStateException("during connection");
+                }
+            };
+            assertThatThrownBy(() -> runtime.group("closing", LIMIT)
+                            .adopt(TaskKey.<Integer>named("source"), source)
+                            .runAll())
+                    .isSameAs(shutdown)
+                    .hasNoSuppressedExceptions();
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.GROUP);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void admissionRollbackCountsOnlyActualServiceRetirement(boolean shutdownFails) throws Exception {
+        ExecutorService pool = mock(ExecutorService.class);
+        SecurityException shutdown = new SecurityException("shutdown");
+        if (shutdownFails) doThrow(shutdown).when(pool).shutdown();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(IO, direct)
+                        .recordScopeLifecycleMetrics()
+                        .build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", pool)) {
+            Field field = ParRuntime.class.getDeclaredField("activeAdmissions");
+            field.setAccessible(true);
+            AtomicInteger admissions = spy((AtomicInteger) field.get(runtime));
+            field.set(runtime, admissions);
+            doAnswer(call -> {
+                        int reserved = (int) call.callRealMethod();
+                        runtime.close();
+                        return reserved;
+                    })
+                    .when(admissions)
+                    .incrementAndGet();
+            var batch = runtime.par(IO).batch("closed", LIMIT).map(List.of(1), i -> i);
+            if (shutdownFails) {
+                assertThatThrownBy(batch::runAll).isSameAs(shutdown);
+            } else {
+                assertThatThrownBy(batch::runAll).isInstanceOf(IllegalStateException.class);
+            }
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
+            assertStage(counts, Stage.ADMISSION);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isEqualTo(shutdownFails ? 1L : 0L);
+            assertNoWaits(counts);
+        }
+    }
+
+    @Test
+    void aSecondShutdownErrorDuringRecoveryCountsWithoutChangingThePrimary() throws Exception {
+        ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+        ExecutorService pool = mock(ExecutorService.class);
+        SecurityException first = new SecurityException("timer");
+        SecurityException second = new SecurityException("actions");
+        doThrow(first).when(timer).shutdown();
+        doThrow(second).when(pool).shutdown();
+        try (ParRuntime runtime =
+                        ParRuntime.builder().recordScopeLifecycleMetrics().build();
+                AutoCloseable timerCleanup = PreparedStates.replaceRuntimeService(runtime, "timerService", timer);
+                AutoCloseable actionsCleanup =
+                        PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", pool)) {
+            AbstractScope<Integer, Integer> scope = new AbstractScope<>(runtime, "last", Kind.GROUP) {
+                @Override
+                ScopeExit<Integer, Integer> start(ParRuntime.Admission admission) {
+                    runtime.close();
+                    return new ScopeExit<>(
+                            "last",
+                            null,
+                            Duration.ZERO,
+                            ExecutionExitTracker.empty(),
+                            new BindingLifetime(),
+                            () -> 1,
+                            (budget, start) -> true,
+                            Function.identity());
+                }
+            };
+            assertThatThrownBy(() -> scope.run((counts, value, timing) -> {}))
+                    .isSameAs(first)
+                    .hasSuppressedException(second);
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.GROUP);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isOne();
         }
     }
 
