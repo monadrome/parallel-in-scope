@@ -25,7 +25,8 @@ for arg in "$@"; do
       report="${arg#*=}"
       if [ -n "${FAKE_RETRY:-}" ] && [ -e "$FAKE_RETRY" ]; then exit 0; fi
       if [ "${FAKE_JAVA:-1.8}" != missing ]; then
-        printf '%s\n' "${FAKE_JAVA:-1.8}" > "$report"
+        # Surefire starts in the consumer module, even for a caller elsewhere.
+        (cd "$MAVEN_BASEDIR" && printf '%s\n' "${FAKE_JAVA:-1.8}" > "$report") || exit 1
       fi
       if [ -n "${FAKE_RETRY:-}" ]; then touch "$FAKE_RETRY"; exit 1; fi ;;
   esac
@@ -67,6 +68,7 @@ chmod +x "$fakebin/mvn" "$fakebin/sleep"
 export FAKE_MVN_LOG="$work/mvn.log"
 export TMPDIR="$work/tmpdir"
 mkdir -p "$TMPDIR"
+physical_tmp="$(cd "$TMPDIR" && pwd -P)"
 export PATH="$fakebin:$PATH"
 
 failures=0
@@ -117,12 +119,21 @@ elif ! grep -qF -- "MAVEN_BASEDIR=$consumer_dir" "$FAKE_MVN_LOG"; then
   fail "happy path: MAVEN_BASEDIR does not point at the consumer project"
 elif ! grep -qF -- "-Dparallel-in-scope.version=0.3.0-SNAPSHOT" "$FAKE_MVN_LOG"; then
   fail "happy path: version not passed through to the consumer build"
-elif ! grep -qE -- "-Dmaven\.repo\.local=$TMPDIR/verify-maven-central\.[^ ]*" "$FAKE_MVN_LOG"; then
+elif ! grep -qF -- "-Dmaven.repo.local=$physical_tmp/verify-maven-central." "$FAKE_MVN_LOG"; then
   fail "happy path: mvn did not resolve into a throwaway repository under TMPDIR"
 elif [ -n "$(leftover_repos)" ]; then
   fail "happy path: throwaway repository leaked past exit"
 else
   pass "valid version resolves once from a throwaway repository and cleans it up"
+fi
+
+# Temporary paths must resolve to the same place from the caller and the consumer.
+: > "$FAKE_MVN_LOG"
+if (cd "$work" && TMPDIR=./tmpdir bash "$target") > "$work/out" 2>&1 &&
+    [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -eq 1 ] && [ -z "$(leftover_repos)" ]; then
+  pass "relative TMPDIR works across the consumer working-directory change"
+else
+  fail "relative TMPDIR did not produce a readable, disposable report"
 fi
 
 # A successful Maven exit alone cannot prove a consumer ran on Java 8.

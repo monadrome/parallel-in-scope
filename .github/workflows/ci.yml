@@ -350,11 +350,19 @@ jobs:
           # needs on the build JDK; JDK 8 rejects them at JVM creation. MAVEN_BASEDIR points
           # Maven's jvm.config lookup at the consumer project, which has no .mvn directory.
           MAVEN_BASEDIR: ${{ github.workspace }}/verification/maven-central-consumer
-        run: >-
-          mvn -B -ntp
-          -Dparallel-in-scope.expectedJar="$GITHUB_WORKSPACE/core/target/parallel-in-scope-$LIBRARY_VERSION.jar"
-          -Dparallel-in-scope.version="$LIBRARY_VERSION"
-          clean test
+        run: |
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          mvn -B -ntp \
+            -Dparallel-in-scope.expectedJar="$GITHUB_WORKSPACE/core/target/parallel-in-scope-$LIBRARY_VERSION.jar" \
+            -Dparallel-in-scope.runtimeReport="$report" \
+            -Dparallel-in-scope.version="$LIBRARY_VERSION" clean test
+          expected="${{ matrix.java-version }}"
+          if [ "$expected" = 8 ]; then expected=1.8; fi
+          if [ "$(cat "$report")" != "$expected" ]; then
+            echo "::error::The consumer did not confirm the requested Java runtime."
+            exit 1
+          fi
 
       - name: Run the demo on Java ${{ matrix.java-version }}
         working-directory: demo

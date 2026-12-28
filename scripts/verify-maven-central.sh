@@ -22,7 +22,9 @@ export MAVEN_BASEDIR="$consumer_dir"
 # installed copy must not satisfy the dependency — this check exists to prove Maven Central
 # serves the artifact — and the cleanup below must never reach outside the artifact
 # directory; an empty per-run repository gives both guarantees by construction.
-tmp_repo="$(mktemp -d "${TMPDIR:-/tmp}/verify-maven-central.XXXXXX")"
+# The test JVM resolves its report from the consumer module.
+tmp_root="$(CDPATH= cd -P -- "${TMPDIR:-/tmp}" && pwd)"
+tmp_repo="$(mktemp -d "$tmp_root/verify-maven-central.XXXXXX")"
 # Clean up on every exit path. The signal traps exit with the conventional 128+signal
 # code, which runs the EXIT trap; this makes cleanup and the exit code explicit rather
 # than relying on the shell running the EXIT trap by itself when it dies from a signal.
