@@ -20,9 +20,13 @@ import io.github.monadrome.parallelinscope.ScopeLocal;
 import io.github.monadrome.parallelinscope.ScopeStart;
 import io.github.monadrome.parallelinscope.ScopeTermination;
 import io.github.monadrome.parallelinscope.TaskOptions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +48,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MavenCentralConsumerTest {
 
     private static final ParId CONSUMER = ParId.of("consumer-pool");
+
+    @BeforeAll
+    static void verifyBuiltArtifact() throws Exception {
+        String expectedJar = System.getProperty("parallel-in-scope.expectedJar");
+        if (expectedJar != null) {
+            Path loadedJar = Paths.get(Par.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            assertTrue(Arrays.equals(Files.readAllBytes(Paths.get(expectedJar)), Files.readAllBytes(loadedJar)),
+                    "Consumer loaded different library bytes from " + loadedJar);
+        }
+    }
 
     @Test
     void artifactExposesTypedKeysToAJava8Consumer() throws Exception {
