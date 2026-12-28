@@ -503,6 +503,7 @@ final class TaskGroup<R> implements AutoCloseable {
         if (admission.attempt != null) {
             // Retiring the group token can cancel any member inline.
             for (MemberState member : membersAndTerminal) {
+                member.context.multiTaskContext().cancellationToken().beginRecovery();
                 member.future.beginRecovery();
             }
         }
@@ -513,6 +514,7 @@ final class TaskGroup<R> implements AutoCloseable {
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
             admission.recover(failure, token::commitAncestorCancellation);
             admission.recover(failure, token::releaseDeadline);
+            admission.recordCancellationFailure(token);
             admission.cancelPrepared(member.future, failure);
             AdoptedSource source = member.adopted;
             if (source != null) {

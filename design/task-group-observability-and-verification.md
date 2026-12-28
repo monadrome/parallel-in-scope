@@ -207,14 +207,18 @@ exceptional exit, even if it only cancels an adopted future after refused admiss
 Count `cleanupFailures()` once if recovery encounters a thrown failure, even when
 suppression is disabled or several actions fail. Include errors cancelling connected
 sources, interrupting running tasks and shutting down services the failing admission
-actually claims. A direct listener can log an interruption failure before the token
-cascade returns. Capture it at cancellation without retrying or changing propagation.
+actually claims. Token callbacks can fail before the future is cancelled. A successful
+future interrupt cannot erase an earlier failure of a wait window, abort hook or
+deadline release. Capture errors where they occur without retrying or changing
+propagation. Keep only a weak reference to the failing caller on each target.
 If close wins during admission, retirement of the reserved services is recovery.
 When startup succeeded, the first error leaving admission is the primary `STARTUP`
 error. Only later cleanup errors count as recovery failures. Exclude earlier
 connection errors, cancellation failures on other threads, no-op shutdown checks and
 timeouts alone. An external cancellation can finish while the caller recovers. Only
-the failure of the caller's own cancellation belongs to that recovery.
+the failure of the caller's own cancellation belongs to that recovery. An abort
+registered after cancellation runs on the registering task and cannot overwrite
+the caller's evidence.
 Empty error handlers add no attempt. Recovery MUST NOT reclassify the primary failure.
 
 `cleanupWaits(path, outcome)` counts completed pairs of checks on the `NORMAL` and
@@ -235,6 +239,9 @@ exit totals estimates outstanding calls without maintaining another live counter
 `ParRuntimeMetrics` retains its own meter set. Either binder may be used alone.
 Allow one binding of each family for the same runtime and name in either order.
 Apply the registry lifetime and composite reservation rules in §10.3 across both families.
+A composite forwards its meters to children. A family bound directly to a child
+does not create meters in the parent. Reserving a different family at the parent
+for that same owner leaves both families visible in the child.
 
 ## 11. Executor dependencies <a id="group-waits"></a>
 
