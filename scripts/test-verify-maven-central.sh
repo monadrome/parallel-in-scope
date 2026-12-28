@@ -18,6 +18,18 @@ cat > "$fakebin/mvn" <<'EOF'
 #!/usr/bin/env bash
 echo "MAVEN_BASEDIR=${MAVEN_BASEDIR:-}" >> "$FAKE_MVN_LOG"
 echo "args:$*" >> "$FAKE_MVN_LOG"
+# Simulate the version written by the selected consumer test in its own JVM.
+for arg in "$@"; do
+  case "$arg" in
+    -Dparallel-in-scope.runtimeReport=*)
+      report="${arg#*=}"
+      if [ -n "${FAKE_RETRY:-}" ] && [ -e "$FAKE_RETRY" ]; then exit 0; fi
+      if [ "${FAKE_JAVA:-1.8}" != missing ]; then
+        printf '%s\n' "${FAKE_JAVA:-1.8}" > "$report"
+      fi
+      if [ -n "${FAKE_RETRY:-}" ]; then touch "$FAKE_RETRY"; exit 1; fi ;;
+  esac
+done
 # Only an inherited mirror has the private build in this scenario.
 if [ -n "${FAKE_PRIVATE_MIRROR:-}" ]; then
   user_settings=
@@ -111,6 +123,28 @@ elif [ -n "$(leftover_repos)" ]; then
   fail "happy path: throwaway repository leaked past exit"
 else
   pass "valid version resolves once from a throwaway repository and cleans it up"
+fi
+
+# A successful Maven exit alone cannot prove a consumer ran on Java 8.
+for runtime in 25 missing; do
+  : > "$FAKE_MVN_LOG"
+  if FAKE_JAVA="$runtime" bash "$target" "0.6.0" > "$work/out" 2>&1; then
+    fail "consumer runtime '$runtime' accepted"
+  elif [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -ne 1 ] || ! grep -q "Java 8" "$work/out"; then
+    fail "wrong or missing runtime should stop immediately with a Java 8 diagnostic"
+  else
+    pass "consumer runtime '$runtime' rejected"
+  fi
+done
+
+# A failed first build left evidence, but the next build ran no tests.
+: > "$FAKE_MVN_LOG"
+if FAKE_RETRY="$work/retry" bash "$target" "0.7.0-SNAPSHOT" > "$work/out" 2>&1; then
+  fail "a failed attempt supplied the next build's runtime evidence"
+elif [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -ne 2 ] || ! grep -q "Java 8" "$work/out"; then
+  fail "expected a retry followed by missing runtime evidence"
+else
+  pass "each successful attempt needs its own runtime evidence"
 fi
 
 # The default applies to a missing or empty argument.

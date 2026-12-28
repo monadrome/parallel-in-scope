@@ -1,4 +1,4 @@
-"""Exercise just the Java 8 release verification step with a pre-check tag consumer."""
+"""Exercise Java 8 consumer checks for release tags and the public repository offline."""
 
 import hashlib
 import os
@@ -16,6 +16,11 @@ BLOCK = re.compile(r"^      - name: Verify Java 8 consumers\n        run: \|\n((
 
 
 class ReleaseConsumerTest(unittest.TestCase):
+    def test_published_consumer_probe(self):
+        probe = Path(__file__).resolve().parents[1] / "test-verify-maven-central.sh"
+        result = subprocess.run(["bash", str(probe)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_original_checksum_cannot_approve_a_different_or_missing_loaded_jar(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
