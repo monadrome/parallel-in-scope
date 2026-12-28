@@ -35,6 +35,9 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
    A throwable alone cannot establish either outcome. When an adapter loses this information,
    explain what remains observable and how to preserve the original result.
    The application decides which cancellations warrant an alert.
+7. **Keep complexity proportional to the benefit.** Avoid introducing a complex mechanism
+   for a marginal gain. A shared scope lifecycle can justify substantial internal complexity
+   because callers learn one set of rules for cancellation and cleanup.
 
 ## 2. Derived core decisions
 
@@ -96,6 +99,10 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
   and shut business pools down after the runtime drains.
 
 ## 4. Criteria for evaluating new requirements <a id="evaluation-criteria"></a>
+
+Before choosing a mechanism, compare it with the simplest alternative that preserves
+existing guarantees. What would callers or maintainers gain, and who would bear the
+added complexity?
 
 Ask in order; any "no" means redesign or reject:
 
