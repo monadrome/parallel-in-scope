@@ -138,13 +138,17 @@ fi
 # Exhausted retries: mvn fails all 12 attempts and the script gives up.
 : > "$FAKE_MVN_LOG"
 set +e
-FAKE_MVN_EXIT=1 bash "$target" "0.3.0-SNAPSHOT" > "$work/out" 2>&1
+MAVEN_OPTS="-Dmaven.repo.local.head=/private/head -Dmaven.repo.local.tail=/private/tail" \
+  FAKE_MVN_EXIT=1 bash "$target" "0.3.0-SNAPSHOT" > "$work/out" 2>&1
 code=$?
 set -e
 if [ "$code" -ne 1 ]; then
   fail "failing mvn: expected exit 1, got $code"
 elif [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -ne 12 ]; then
   fail "failing mvn: expected 12 mvn invocations"
+elif [ "$(grep -cE '^args:.* -Dmaven[.]repo[.]local[.]head=( |$)' "$FAKE_MVN_LOG")" -ne 12 ] ||
+     [ "$(grep -cE '^args:.* -Dmaven[.]repo[.]local[.]tail=( |$)' "$FAKE_MVN_LOG")" -ne 12 ]; then
+  fail "every retry must clear inherited local repository chains"
 elif [ -n "$(leftover_repos)" ]; then
   fail "failing mvn: throwaway repository leaked past exit"
 else
