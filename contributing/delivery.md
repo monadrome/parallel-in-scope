@@ -196,7 +196,12 @@ challenge the invariants, interleavings and contract claims against the implemen
 If a different reviewer family is unavailable, use an authorized fallback within its approved
 scope without asking again. Each fallback reviewer needs a fresh read-only session and a
 model distinct from the author's and every other reviewer's.
-Preserve reviewer count, strength and coverage. Block failed, timed-out or unreadable reviews.
+Keep completed eligible reviews and fill only the missing seats. Count each
+verified model once across aliases and retries. Record the fallback reason,
+actual models, shared families and commit range each reviewed. A second
+invocation of one model cannot supply an independent opinion.
+Preserve reviewer count, strength and coverage. Block failed, timed-out,
+unverified or unreadable reviews.
 Fix confirmed findings in follow-up commits and re-review. At the review
 limit, follow [blocked delivery](#blocked-delivery) for any remaining blocker.
 
