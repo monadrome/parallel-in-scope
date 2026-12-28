@@ -157,12 +157,13 @@ public final class ScopeLifecycleMetrics {
         void finish(boolean delivered) {
             if (!delivered) {
                 counts.undeliveredDuration(stage).record(timing.elapsedSoFar());
-            }
-            if (recovering) {
-                counts.attempts.increment();
-            }
-            if (recoveryFailed) {
-                counts.failures.increment();
+                // A plain batch can retire its token and still deliver an empty result.
+                if (recovering) {
+                    counts.attempts.increment();
+                }
+                if (recoveryFailed) {
+                    counts.failures.increment();
+                }
             }
             if (normal != null) {
                 counts.bucket(Path.NORMAL, normal).increment();
