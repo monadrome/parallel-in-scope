@@ -441,12 +441,16 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     void start(ParRuntime global, TaskGroupDefinition definition) {
+        start(global, definition, new ParRuntime.Admission());
+    }
+
+    void start(ParRuntime global, TaskGroupDefinition definition, ParRuntime.Admission admission) {
         if (memberStates.isEmpty() && terminal == null) {
             completeEmpty();
             return;
         }
         registerCompletionObservers();
-        bindTokens(global, definition);
+        bindTokens(global, definition, admission);
     }
 
     /** Registers completion observers before any bind can cancel a member. */
@@ -461,7 +465,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** Admits cancellation and binds the group and every tighter member deadline before submission. */
     @SuppressWarnings("FutureReturnValueIgnored")
-    private void bindTokens(ParRuntime global, TaskGroupDefinition definition) {
+    private void bindTokens(ParRuntime global, TaskGroupDefinition definition, ParRuntime.Admission admission) {
         CancellationToken.RequestCancellationLink cancellation = null;
         try {
             cancellation = definition.admitCancellation(groupToken);
@@ -473,7 +477,7 @@ final class TaskGroup<R> implements AutoCloseable {
             if (cancellation != null) {
                 cancellation.sever();
             }
-            abandonStartup(failure);
+            abandonStartup(failure, admission);
             bindingLifetime.close();
             throw failure;
         }
@@ -495,19 +499,19 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** Retire every prepared member, including any suffix that was never submitted. */
-    private void abandonStartup(Throwable failure) {
-        ParRuntime.retireStartup(groupToken, failure);
+    private void abandonStartup(Throwable failure, ParRuntime.Admission admission) {
+        admission.retireStartup(groupToken, failure);
         for (MemberState member : membersAndTerminal) {
             // One broken cancellation listener can interrupt the parent cascade. Signal the
             // task's abort hooks independently before falling back to future cancellation.
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
-            ParRuntime.cleanupAfterFailure(failure, token::commitAncestorCancellation);
-            ParRuntime.cleanupAfterFailure(failure, token::releaseDeadline);
-            ParRuntime.cleanupAfterFailure(failure, () -> member.future.cancel(true));
+            admission.recover(failure, token::commitAncestorCancellation);
+            admission.recover(failure, token::releaseDeadline);
+            admission.recover(failure, () -> member.future.cancel(true));
             AdoptedSource source = member.adopted;
             if (source != null) {
                 // An unconnected mirror cannot release its exit slot by cancellation alone.
-                ParRuntime.cleanupAfterFailure(failure, () -> source.abandon(failure));
+                admission.recover(failure, () -> source.abandon(failure, admission));
             }
         }
     }
@@ -529,8 +533,8 @@ final class TaskGroup<R> implements AutoCloseable {
                 submitTerminalOnce();
             }
         } catch (Throwable failure) {
-            abandonStartup(failure);
-            admission.afterFailure(() -> finishUndelivered(runtime));
+            abandonStartup(failure, admission);
+            admission.afterFailure(() -> exit().abort(runtime, admission));
             throw failure;
         }
     }

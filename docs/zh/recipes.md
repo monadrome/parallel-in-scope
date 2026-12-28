@@ -226,6 +226,29 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 判断是否排队还需查看线程池指标。两个计时器统计同一批有最终观测的执行器任务。
 接管的外部 Future 不经过执行器，仅计入 `waitDuration()` 和 `executionDuration()`。
 
+**排查迟迟没有结果的调用**时，在上面的构建器中加上 `recordScopeLifecycleMetrics()`。
+它会同时开启结果计数和计时。生命周期指标按作用域类型汇总所有操作名，运行时关闭后仍能读取。
+未开启时读取会抛出 `IllegalStateException`。
+
+```java
+ScopeLifecycleMetrics.Counts calls = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.BATCH);
+long refused = calls.undelivered(ScopeLifecycleMetrics.Stage.ADMISSION);
+long recoveredWithErrors = calls.cleanupFailures();
+long outstanding = calls.started() - calls.delivered();
+for (ScopeLifecycleMetrics.Stage stage : ScopeLifecycleMetrics.Stage.values()) {
+    outstanding -= calls.undelivered(stage);
+}
+```
+
+若开始次数持续增长，两个出口的计数却都停滞，调用可能卡住了。
+`outstanding` 只是估算，并发读取时可能短暂为负。返回失败或取消结果也算已交付。
+若调用直接抛错，`undeliveredDuration(stage)` 统计包含异常回收的调用总耗时。
+单纯清理超时不算回收失败。用 `cleanupWaits(path, outcome)` 区分检查时尚未确认执行退出、
+观测发布或两者。若执行随后退出，冻结结果里仍可能看到它已退出。
+
+需要导出时，使用同一适配器包里的 `new ScopeLifecycleMetricsBinder(runtime).bindTo(registry)`。
+两个绑定器可以单独使用，也可以用同一运行时和名称分别绑定一次。
+
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 
 ```java

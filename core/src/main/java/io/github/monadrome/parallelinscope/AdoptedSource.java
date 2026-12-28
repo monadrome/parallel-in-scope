@@ -47,6 +47,10 @@ final class AdoptedSource {
 
     private volatile boolean connected;
 
+    // Cancellation can run inline during token retirement, before abandon reaches the mirror.
+    // Keep only the fact of a failed cancellation, never the exception or the caller's metrics.
+    private volatile boolean cancellationFailed;
+
     private volatile @Nullable TaskExecutionContext context;
 
     AdoptedSource(String name, ListenableFuture<?> source) {
@@ -108,6 +112,10 @@ final class AdoptedSource {
      * execution slot when the source settles. A no-op once connected.
      */
     void abandon(Throwable startup) {
+        abandon(startup, new ParRuntime.Admission());
+    }
+
+    void abandon(Throwable startup, ParRuntime.Admission admission) {
         if (!claimed.compareAndSet(false, true)) {
             return;
         }
@@ -118,6 +126,9 @@ final class AdoptedSource {
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
+        if (admission.attempt != null && cancellationFailed) {
+            admission.attempt.recoveryFailed = true;
+        }
         if (record != null) {
             try {
                 releaseWhenSettled(record::exited);
@@ -126,8 +137,8 @@ final class AdoptedSource {
                 // registration may have retained the callback. Only one can release the slot.
                 // Attach both failures to the original. A shared callback may throw startup
                 // again on the retry, which must never create a suppression cycle.
-                ParRuntime.suppressCleanupFailure(startup, failure);
-                ParRuntime.cleanupAfterFailure(startup, () -> releaseWhenSettled(record::exited));
+                admission.recoveryFailed(startup, failure);
+                admission.recover(startup, () -> releaseWhenSettled(record::exited));
             }
         }
     }
@@ -178,6 +189,7 @@ final class AdoptedSource {
         try {
             source.cancel(mayInterruptIfRunning);
         } catch (Throwable listenerFailure) {
+            cancellationFailed = true;
             warn("a listener of adopted member '{}' failed while the group cancelled it", listenerFailure);
         }
         if (connected && source.isDone()) {

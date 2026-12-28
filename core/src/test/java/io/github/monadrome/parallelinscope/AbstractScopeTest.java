@@ -85,7 +85,7 @@ class AbstractScopeTest {
                         }
 
                         @Override
-                        void abort(Throwable failure) {
+                        void abort(Throwable failure, ParRuntime.Admission admission) {
                             calls.add("inputs");
                             assertThat(failure).isSameAs(startup);
                             throw discard;

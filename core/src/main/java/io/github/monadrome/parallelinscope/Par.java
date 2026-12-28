@@ -143,16 +143,16 @@ public final class Par {
             throw emptyCombineInput();
         }
         MultiTaskContext initialContext = admitUnit(options.spec(), elements.size(), parent);
-        ImmutableList<T> list = snapshotInputs(elements, initialContext);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext, admission);
         if (list.isEmpty()) {
             throw emptyCombineInput();
         }
-        PreparedBatch<R> batch = prepareBatch(list, mapping.function, initialContext, options, true);
+        PreparedBatch<R> batch = prepareBatch(list, mapping.function, initialContext, options, true, admission);
         PreparedCombine<R, C> terminal;
         try {
             terminal = batch.prepareCombine(combinePar, combiner);
         } catch (Throwable failure) {
-            discardPrepared(initialContext, batch.bindingLifetime, batch.tasks, failure);
+            discardPrepared(initialContext, batch.bindingLifetime, batch.tasks, failure, admission);
             throw failure;
         }
         return batch.start(terminal, admission).combinedExit(terminal.view);
@@ -184,7 +184,7 @@ public final class Par {
             throw new IllegalArgumentException(emptyInput);
         }
         MultiTaskContext initialContext = admitUnit(options.spec(), elements.size(), parent);
-        ImmutableList<T> list = snapshotInputs(elements, initialContext);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext, admission);
         if (list.isEmpty()) {
             throw new IllegalArgumentException(emptyInput);
         }
@@ -194,18 +194,30 @@ public final class Par {
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        return this.<T, R>prepareBatch(list, mapping.function, initialContext, options, false)
+        return this.<T, R>prepareBatch(list, mapping.function, initialContext, options, false, admission)
                 .race(k, admission);
     }
 
     /** Releases the admitted token if copying fails or leaves no work to bind. */
-    private static <T> ImmutableList<T> snapshotInputs(Collection<T> elements, MultiTaskContext unit) {
+    private static <T> ImmutableList<T> snapshotInputs(
+            Collection<T> elements, MultiTaskContext unit, ParRuntime.Admission admission) {
         ImmutableList<T> list;
         try {
             list = ImmutableList.copyOf(elements);
         } catch (Throwable failure) {
             // A collection implemented in another JVM language can also throw a checked exception.
-            unit.cancellationToken().cancel();
+            if (admission.attempt != null) {
+                admission.attempt.recovering = true;
+            }
+            try {
+                unit.cancellationToken().cancel();
+            } catch (Throwable cancellationFailure) {
+                // This path has always propagated a failure from cancellation itself.
+                if (admission.attempt != null) {
+                    admission.attempt.recoveryFailed = true;
+                }
+                throw cancellationFailure;
+            }
             throw failure;
         }
         if (list.isEmpty()) {
@@ -228,7 +240,8 @@ public final class Par {
             Function<? super T, ? extends @Nullable R> function,
             MultiTaskContext initialContext,
             BatchOptions options,
-            boolean withCombine) {
+            boolean withCombine,
+            ParRuntime.Admission admission) {
         MultiTaskContext unit = initialContext.forSnapshot(list.size());
         BindingLifetime bindingLifetime = options.openBindings();
         ImmutableList.Builder<ExecutionPhaseHintFuture<R>> tasks = ImmutableList.builderWithExpectedSize(list.size());
@@ -248,7 +261,7 @@ public final class Par {
             }
             return new PreparedBatch<>(unit, options, inputs, bindingLifetime, executionExit, tasks.build());
         } catch (Throwable failure) {
-            discardPrepared(unit, bindingLifetime, tasks.build(), failure);
+            discardPrepared(unit, bindingLifetime, tasks.build(), failure, admission);
             throw failure;
         }
     }
@@ -258,9 +271,10 @@ public final class Par {
             MultiTaskContext unit,
             BindingLifetime bindings,
             Iterable<? extends ListenableFuture<?>> prefix,
-            Throwable failure) {
-        ParRuntime.retireStartup(unit.cancellationToken(), failure);
-        ParRuntime.cancelPrepared(prefix, failure);
+            Throwable failure,
+            ParRuntime.Admission admission) {
+        admission.retireStartup(unit.cancellationToken(), failure);
+        admission.cancelPrepared(prefix, failure);
         bindings.close();
     }
 
@@ -368,9 +382,9 @@ public final class Par {
                 }
                 // Token termination severs the parent link. An escaping callback
                 // may interrupt the cascade, leaving individual tasks or the submit signal pending.
-                ParRuntime.retireStartup(token, failure);
-                ParRuntime.cancelPrepared(bound, failure);
-                ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
+                admission.retireStartup(token, failure);
+                admission.cancelPrepared(bound, failure);
+                admission.recover(failure, () -> submitCanceller.cancel(true));
                 admission.afterFailure(() -> ScopeExit.abort(
                         runtime,
                         unit.name(),
@@ -379,7 +393,8 @@ public final class Par {
                         options.closeGrace().orElse(null),
                         bindingLifetime,
                         (budget, start) ->
-                                ScopeExit.awaitObservations(bound, budget, start, "batch observation signal")));
+                                ScopeExit.awaitObservations(bound, budget, start, "batch observation signal"),
+                        admission));
                 throw failure;
             }
         }
@@ -524,9 +539,9 @@ public final class Par {
         MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
         MultiTaskContext initialContext = admitUnit(options.spec(), taskCount, parent);
-        ImmutableList<T> list = snapshotInputs(elements, initialContext);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext, admission);
         if (list.isEmpty()) return emptyBatchResult();
-        return this.<T, R>prepareBatch(list, function, initialContext, options, false)
+        return this.<T, R>prepareBatch(list, function, initialContext, options, false, admission)
                 .start(null, admission);
     }
 

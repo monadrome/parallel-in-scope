@@ -247,6 +247,31 @@ dispatch and context setup. Check pool metrics before attributing this time to q
 Both timers count the same observed executor tasks. Adopted futures have no handoff
 and contribute only to `waitDuration()` and `executionDuration()`.
 
+**When calls stop returning results**, enable `recordScopeLifecycleMetrics()` on the
+builder above. It includes counts and timings. Read the live totals by kind across all
+operation names, even after closing the runtime. Reading them without this option throws
+`IllegalStateException`.
+
+```java
+ScopeLifecycleMetrics.Counts calls = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.BATCH);
+long refused = calls.undelivered(ScopeLifecycleMetrics.Stage.ADMISSION);
+long recoveredWithErrors = calls.cleanupFailures();
+long outstanding = calls.started() - calls.delivered();
+for (ScopeLifecycleMetrics.Stage stage : ScopeLifecycleMetrics.Stage.values()) {
+    outstanding -= calls.undelivered(stage);
+}
+```
+
+Rising starts with flat exit counts can signal a stall. The estimate can briefly be
+negative during concurrent updates. A failed or cancelled result counts as delivered.
+For a thrown exception, `undeliveredDuration(stage)` measures the whole call including
+recovery. A cleanup timeout alone adds no recovery failure. Check
+`cleanupWaits(path, outcome)` to see whether execution exit or observation publication
+was still pending at its check. A later exit can be visible in the frozen result.
+
+For Micrometer, bind `new ScopeLifecycleMetricsBinder(runtime).bindTo(registry)` from
+the same adapter package. Each binder can be used alone or both can share a runtime and name.
+
 For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
 on the caller. Keep task names bounded.
 

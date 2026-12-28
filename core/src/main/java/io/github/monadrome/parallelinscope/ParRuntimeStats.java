@@ -128,6 +128,15 @@ public final class ParRuntimeStats {
         return sum(c -> c.confirmed.total() + c.unconfirmed.total());
     }
 
+    long completedScopes(Kind kind) {
+        long total = 0;
+        for (ImmutableMap<Kind, Counts> kinds : operations.values()) {
+            Counts counts = verifyNotNull(kinds.get(kind));
+            total += counts.confirmed.total() + counts.unconfirmed.total();
+        }
+        return total;
+    }
+
     /** Returns the number of successful scopes, including winning races. */
     public long successfulScopes() {
         return sum(c -> c.confirmed.successful() + c.unconfirmed.successful());
@@ -209,7 +218,7 @@ public final class ParRuntimeStats {
         /**
          * Returns live duration measurements for this operation and kind.
          *
-         * @throws IllegalStateException if the runtime was built without {@link ParRuntime.Builder#recordTimings()}
+         * @throws IllegalStateException if neither timing nor lifecycle metrics were enabled
          */
         public Timings timings() {
             checkState(timings != null, "timings disabled");
@@ -442,7 +451,7 @@ public final class ParRuntimeStats {
         private final LongAdder count = new LongAdder();
         private final DoubleAdder totalNanos = new DoubleAdder();
 
-        private Timer() {}
+        Timer() {}
 
         /** Number of samples, including genuine zero durations. */
         public long count() {
@@ -454,7 +463,7 @@ public final class ParRuntimeStats {
             return totalNanos.sum();
         }
 
-        private void record(long nanos) {
+        void record(long nanos) {
             totalNanos.add((double) nanos);
             count.increment();
         }
