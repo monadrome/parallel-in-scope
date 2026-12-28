@@ -111,7 +111,7 @@ gauges. With the default binder, `recordStats()` exports 73 series and
 `recordStats("quote", "replica").recordTimings()` exports 459. These figures use the
 [example Prometheus registry](../e2e/README.en.md) without filters.
 
-## Scope lifecycle
+## Scope lifecycle <a id="scope-lifecycle"></a>
 
 Enable `recordScopeLifecycleMetrics()` on the runtime builder. This includes result
 statistics and timings. To export lifecycle meters, import
