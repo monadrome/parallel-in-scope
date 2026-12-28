@@ -24,10 +24,13 @@ import java.util.AbstractList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -190,6 +193,67 @@ class ScopeLifecycleMetricsTest {
         assertThat(counts.cleanupAttempts()).isOne();
         assertThat(counts.cleanupFailures()).isOne();
         assertNoWaits(counts);
+    }
+
+    @Test
+    void startupRecoveryCountsInterruptionRefusedInsideAChildTokenListener() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger refused = new AtomicInteger();
+        ExecutorService worker = Executors.newSingleThreadExecutor(command -> new Thread(command) {
+            @Override
+            public void interrupt() {
+                if (release.getCount() != 0) {
+                    refused.incrementAndGet();
+                    throw new SecurityException("interrupt denied");
+                }
+                super.interrupt();
+            }
+        });
+        AssertionError primary = new AssertionError("submission");
+        ExecutorService rejecting = mock(ExecutorService.class);
+        doAnswer(call -> {
+                    assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                    ListenableFuture<?> command = call.getArgument(0);
+                    command.addListener(
+                            () -> {
+                                throw primary;
+                            },
+                            MoreExecutors.directExecutor());
+                    throw new RejectedExecutionException();
+                })
+                .when(rejecting)
+                .execute(any());
+        ParId later = ParId.of("later");
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, worker)
+                .register(later, rejecting)
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            var group = runtime.group("rollback", Duration.ofMinutes(5))
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .closeGrace(Duration.ZERO)
+                    .par(
+                            TaskKey.<Integer>named("hold"),
+                            runtime.par(IO),
+                            TaskOptions.timeout(Duration.ofMinutes(1)),
+                            () -> {
+                                entered.countDown();
+                                release.await();
+                                return 1;
+                            })
+                    .par(TaskKey.<Integer>named("reject"), runtime.par(later), () -> 2);
+            assertThatThrownBy(group::runAll).isSameAs(primary).hasNoSuppressedExceptions();
+            assertThat(refused).hasValue(1);
+            Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.GROUP);
+            assertStage(counts, Stage.STARTUP);
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isOne();
+        } finally {
+            release.countDown();
+            worker.shutdown();
+            assertThat(worker.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @ParameterizedTest

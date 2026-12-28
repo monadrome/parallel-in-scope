@@ -501,11 +501,9 @@ final class TaskGroup<R> implements AutoCloseable {
     /** Retire every prepared member, including any suffix that was never submitted. */
     private void abandonStartup(Throwable failure, ParRuntime.Admission admission) {
         if (admission.attempt != null) {
-            // Retiring the group token can cancel every connected source inline.
-            for (MemberState member : memberStates) {
-                if (member.adopted != null) {
-                    member.adopted.beginRecovery();
-                }
+            // Retiring the group token can cancel any member inline.
+            for (MemberState member : membersAndTerminal) {
+                member.future.beginRecovery();
             }
         }
         admission.retireStartup(groupToken, failure);
@@ -515,10 +513,9 @@ final class TaskGroup<R> implements AutoCloseable {
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
             admission.recover(failure, token::commitAncestorCancellation);
             admission.recover(failure, token::releaseDeadline);
-            admission.recover(failure, () -> member.future.cancel(true));
+            admission.cancelPrepared(member.future, failure);
             AdoptedSource source = member.adopted;
             if (source != null) {
-                source.recordCancellationFailure(admission);
                 // An unconnected mirror cannot release its exit slot by cancellation alone.
                 admission.recover(failure, () -> source.abandon(failure, admission));
             }
@@ -927,7 +924,7 @@ final class TaskGroup<R> implements AutoCloseable {
          * The engine object, never handed to the caller: the prepared task future submitted to the
          * executor, or an adopted member's mirror of its source.
          */
-        final ListenableFuture<Object> future;
+        final FailurePreservingFuture<Object> future;
 
         /** The caller-facing view of {@link #future}; carries the member name and the member token. */
         final Task<Object> view;
@@ -970,7 +967,7 @@ final class TaskGroup<R> implements AutoCloseable {
         private MemberState(
                 TaskKey<?> key,
                 TaskExecutionContext context,
-                ListenableFuture<Object> future,
+                FailurePreservingFuture<Object> future,
                 Task<Object> view,
                 @Nullable ExecutionPhaseHintFuture<Object> prepared,
                 @Nullable Executor executor,
@@ -997,7 +994,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
         /** A member whose result is an adopted source, mirrored into the future the group binds. */
         static MemberState adopted(TaskKey<?> key, TaskExecutionContext context, AdoptedSource adopted) {
-            ListenableFuture<Object> mirror = adopted.mirror();
+            FailurePreservingFuture<Object> mirror = adopted.mirror();
             Task<Object> view = Task.of(
                     key.name(),
                     context.multiTaskContext().cancellationToken(),

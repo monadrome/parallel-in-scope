@@ -102,12 +102,12 @@ class AdoptedSourceTest {
             var counts = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.GROUP);
             var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
             var admission = new ParRuntime.Admission(attempt);
-            adopted.beginRecovery();
+            adopted.mirror().beginRecovery();
             resume.complete(null);
             assertThat(pending.get(3, TimeUnit.SECONDS)).isTrue();
             var primary = new IllegalStateException("startup");
             admission.recover(primary, () -> adopted.mirror().cancel(true));
-            adopted.recordCancellationFailure(admission);
+            admission.recordCancellationFailure(adopted.mirror());
             attempt.finish(false);
             assertThat(counts.cleanupAttempts()).isOne();
             assertThat(counts.cleanupFailures()).isZero();

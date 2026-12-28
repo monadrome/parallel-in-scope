@@ -467,9 +467,21 @@ public final class ParRuntime implements AutoCloseable {
         }
 
         /** Cancel the prefix in order and preserve each independent failure on the startup error. */
-        void cancelPrepared(Iterable<? extends ListenableFuture<?>> tasks, Throwable failure) {
-            for (ListenableFuture<?> task : tasks) {
-                recover(failure, () -> task.cancel(true));
+        void cancelPrepared(Iterable<? extends FailurePreservingFuture<?>> tasks, Throwable failure) {
+            for (FailurePreservingFuture<?> task : tasks) {
+                cancelPrepared(task, failure);
+            }
+        }
+
+        void cancelPrepared(FailurePreservingFuture<?> task, Throwable failure) {
+            recover(failure, () -> task.cancel(true));
+            recordCancellationFailure(task);
+        }
+
+        /** Check the caller's own cancellation, including an earlier inline token cascade. */
+        void recordCancellationFailure(FailurePreservingFuture<?> task) {
+            if (attempt != null && task.cancellationFailedOnCaller()) {
+                attempt.recoveryFailed = true;
             }
         }
 

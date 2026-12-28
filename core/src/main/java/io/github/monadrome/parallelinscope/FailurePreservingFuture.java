@@ -6,6 +6,7 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -15,6 +16,28 @@ import org.jspecify.annotations.Nullable;
 /** A task, adopted mirror or submission signal that preserves the exact failure without rendering it. */
 abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
     private final Completion completion = new Completion();
+
+    // A token may cancel inline through a Guava listener that logs a runtime exception
+    // instead of propagating it to the caller. Never retain the thread or the exception.
+    private volatile @Nullable WeakReference<Thread> failedCancellationCaller;
+
+    /** Exclude cancellation failures that preceded startup recovery. */
+    final void beginRecovery() {
+        failedCancellationCaller = null;
+    }
+
+    final void rememberCancellationFailure() {
+        try {
+            failedCancellationCaller = new WeakReference<>(Thread.currentThread());
+        } catch (Throwable ignored) {
+            // Failure to capture attribution cannot interrupt cancellation.
+        }
+    }
+
+    final boolean cancellationFailedOnCaller() {
+        WeakReference<Thread> caller = failedCancellationCaller;
+        return caller != null && caller.get() == Thread.currentThread();
+    }
 
     /*
      * Keep the value or original failure in Guava's single atomic settlement. A side field
@@ -29,6 +52,17 @@ abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
 
         boolean interruptionRequested() {
             return super.wasInterrupted();
+        }
+
+        // An aggregate cancels this completion directly through outcomeSignal().
+        @Override
+        public boolean cancel(boolean interrupt) {
+            try {
+                return super.cancel(interrupt);
+            } catch (Throwable failure) {
+                rememberCancellationFailure();
+                throw failure;
+            }
         }
 
         @Override
