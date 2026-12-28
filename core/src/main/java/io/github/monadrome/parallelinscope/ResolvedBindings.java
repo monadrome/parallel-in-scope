@@ -12,25 +12,25 @@ import org.jspecify.annotations.Nullable;
  * Inheritance projects both maps together, including expired grants, so a late child cannot
  * silently turn a revoked key into an optional missing input.
  */
-final class ActiveBindings {
-    static final ActiveBindings EMPTY = new ActiveBindings(ScopeContext.empty(), ImmutableMap.of());
+final class ResolvedBindings {
+    static final ResolvedBindings EMPTY = new ResolvedBindings(ScopeContext.empty(), ImmutableMap.of());
 
     private final ScopeContext values;
     private final ImmutableMap<ScopeLocal<?>, BindingLifetime> owners;
 
-    private ActiveBindings(ScopeContext values, ImmutableMap<ScopeLocal<?>, BindingLifetime> owners) {
+    private ResolvedBindings(ScopeContext values, ImmutableMap<ScopeLocal<?>, BindingLifetime> owners) {
         this.values = values;
         this.owners = owners;
     }
 
-    static ActiveBindings of(ScopeContext values) {
-        return values == ScopeContext.empty() ? EMPTY : new ActiveBindings(values, ImmutableMap.of());
+    static ResolvedBindings of(ScopeContext values) {
+        return values == ScopeContext.empty() ? EMPTY : new ResolvedBindings(values, ImmutableMap.of());
     }
 
     /** Internal admission must inherit the grants themselves, never a public snapshot. */
-    static ActiveBindings current() {
+    static ResolvedBindings current() {
         TaskExecutionContext task = TaskExecutionContext.current();
-        return task == null ? EMPTY : task.activeBindings();
+        return task == null ? EMPTY : task.resolvedBindings();
     }
 
     <T> @Nullable T find(ScopeLocal<T> key) {
@@ -68,7 +68,7 @@ final class ActiveBindings {
     }
 
     /** The override's origin wins even if it binds exactly the same object as the parent. */
-    ActiveBindings project(Set<ScopeLocal<?>> inherited, ScopeContext explicit, BindingLifetime owner) {
+    ResolvedBindings project(Set<ScopeLocal<?>> inherited, ScopeContext explicit, BindingLifetime owner) {
         ScopeContext result = values.project(inherited, explicit);
         if (result == values && explicit.keys().isEmpty()) {
             return this;
@@ -87,6 +87,6 @@ final class ActiveBindings {
                 retained.put(key, owner);
             }
         }
-        return new ActiveBindings(result, retained.buildOrThrow());
+        return new ResolvedBindings(result, retained.buildOrThrow());
     }
 }

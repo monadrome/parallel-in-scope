@@ -47,7 +47,7 @@ public final class ScopeContext {
      * executor submissions do not acquire a context from this API.
      */
     public static ScopeContext capture() {
-        return ActiveBindings.current().snapshot();
+        return ResolvedBindings.current().snapshot();
     }
 
     /**

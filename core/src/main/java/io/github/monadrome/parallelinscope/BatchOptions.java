@@ -211,7 +211,7 @@ public final class BatchOptions {
     }
 
     /** Resolves the declaration against the enclosing task at admission. */
-    ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
+    ResolvedBindings resolveContext(ResolvedBindings parent, BindingLifetime owner) {
         return settings.resolveContext(parent, owner);
     }
 

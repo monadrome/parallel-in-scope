@@ -233,7 +233,7 @@ public final class Par {
         BindingLifetime bindingLifetime = options.openBindings();
         ImmutableList.Builder<ExecutionPhaseHintFuture<R>> tasks = ImmutableList.builderWithExpectedSize(list.size());
         try {
-            ActiveBindings inputs = options.resolveContext(ActiveBindings.current(), bindingLifetime);
+            ResolvedBindings inputs = options.resolveContext(ResolvedBindings.current(), bindingLifetime);
             if (!withCombine) {
                 runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
             }
@@ -268,7 +268,7 @@ public final class Par {
     private final class PreparedBatch<R> {
         private final MultiTaskContext unit;
         private final BatchOptions options;
-        private final ActiveBindings inputs;
+        private final ResolvedBindings inputs;
         private final BindingLifetime bindingLifetime;
         private final ExecutionExitTracker executionExit;
         private final ImmutableList<ExecutionPhaseHintFuture<R>> tasks;
@@ -279,7 +279,7 @@ public final class Par {
         PreparedBatch(
                 MultiTaskContext unit,
                 BatchOptions options,
-                ActiveBindings inputs,
+                ResolvedBindings inputs,
                 BindingLifetime bindingLifetime,
                 ExecutionExitTracker executionExit,
                 ImmutableList<ExecutionPhaseHintFuture<R>> tasks) {
@@ -397,7 +397,7 @@ public final class Par {
         PreparedCombine(
                 ImmutableList<Task<R>> views,
                 TaskExecutionContext context,
-                ActiveBindings inputs,
+                ResolvedBindings inputs,
                 CancellationToken batchToken,
                 ExecutorRuntime target,
                 Combiner<List<@Nullable R>, C> combiner) {
@@ -506,7 +506,7 @@ public final class Par {
         TaskExecutionContext taskContext =
                 new TaskExecutionContext(unit, 0, System.nanoTime(), executionExit.register(unit));
         ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(
-                taskContext, options.resolveContext(ActiveBindings.current(), BindingLifetime.DEFAULT), task);
+                taskContext, options.resolveContext(ResolvedBindings.current(), BindingLifetime.DEFAULT), task);
         Task<T> view = Task.of(unit.name(), unit.cancellationToken(), future);
         ListenableFuture<?> completion = ScopeJoin.bind(
                 unit.cancellationToken(), Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());

@@ -405,7 +405,7 @@
       "protocol": "Binding ownership",
       "claim": "A snapshot cannot retain a binding that closed before a different binding omitted from the same snapshot.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ActiveBindings.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ResolvedBindings.java",
       "mutations": [
         {
           "find": "        } while (expired.size() != previous);",

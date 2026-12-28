@@ -71,8 +71,8 @@ final class TaskGroupDefinition {
     }
 
     /** Resolves the shared group inputs once on the admitting thread. */
-    ActiveBindings resolveContext(BindingLifetime owner) {
-        return settings.resolveContext(ActiveBindings.current(), owner);
+    ResolvedBindings resolveContext(BindingLifetime owner) {
+        return settings.resolveContext(ResolvedBindings.current(), owner);
     }
 
     /** The plain members in declaration order. */

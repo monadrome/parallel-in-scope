@@ -26,16 +26,16 @@ final class ScopedCallable<V> implements Callable<V> {
     private final TaskExecutionContext taskContext;
 
     // A skipped future releases this wrapper but its observation retains the task context.
-    private ActiveBindings inputs;
+    private ResolvedBindings inputs;
     private volatile @Nullable Callable<V> delegate;
 
     /** Creates a task wrapper from the batch context owned by one ParRuntime execution. */
     ScopedCallable(TaskExecutionContext taskContext, Callable<V> delegate) {
-        this(taskContext, ActiveBindings.EMPTY, delegate);
+        this(taskContext, ResolvedBindings.EMPTY, delegate);
     }
 
     /** Holds the resolved inputs with the user code until execution or cancellation before entry. */
-    ScopedCallable(TaskExecutionContext taskContext, ActiveBindings inputs, Callable<V> delegate) {
+    ScopedCallable(TaskExecutionContext taskContext, ResolvedBindings inputs, Callable<V> delegate) {
         this.taskContext = checkNotNull(taskContext, "taskContext cannot be null");
         this.inputs = checkNotNull(inputs, "inputs cannot be null");
         this.delegate = checkNotNull(delegate, "delegate cannot be null");
@@ -66,14 +66,14 @@ final class ScopedCallable<V> implements Callable<V> {
      * Also runs when the entry checkpoint prevents execution.
      */
     private void releaseDelegate() {
-        inputs = ActiveBindings.EMPTY;
+        inputs = ResolvedBindings.EMPTY;
         delegate = null;
     }
 
     /** Read the volatile delegate first to observe release of both the code and its inputs. */
     @VisibleForTesting
     boolean delegateReleased() {
-        return delegate == null && inputs == ActiveBindings.EMPTY;
+        return delegate == null && inputs == ResolvedBindings.EMPTY;
     }
 
     /**

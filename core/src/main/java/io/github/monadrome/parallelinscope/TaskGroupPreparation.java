@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 final class TaskGroupPreparation {
     private final RunBindings payloads;
     private final @Nullable MultiTaskContext structuralParent;
-    private final ActiveBindings groupContext;
+    private final ResolvedBindings groupContext;
     private final BindingLifetime bindingLifetime;
     private final CancellationToken groupToken;
     private final long groupDeadline;
@@ -35,7 +35,7 @@ final class TaskGroupPreparation {
     private TaskGroupPreparation(
             RunBindings payloads,
             @Nullable MultiTaskContext structuralParent,
-            ActiveBindings groupContext,
+            ResolvedBindings groupContext,
             BindingLifetime bindingLifetime,
             CancellationToken groupToken,
             long groupDeadline,

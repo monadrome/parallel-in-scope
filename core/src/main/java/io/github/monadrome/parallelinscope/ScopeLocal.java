@@ -65,7 +65,7 @@ public final class ScopeLocal<T> {
      * @throws IllegalStateException if the owning scope has revoked this binding
      */
     public T get() {
-        return requireValue(ActiveBindings.current().find(this));
+        return requireValue(ResolvedBindings.current().find(this));
     }
 
     /**
@@ -74,6 +74,6 @@ public final class ScopeLocal<T> {
      * @throws IllegalStateException if the owning scope has revoked this binding
      */
     public Optional<T> find() {
-        return Optional.ofNullable(ActiveBindings.current().find(this));
+        return Optional.ofNullable(ResolvedBindings.current().find(this));
     }
 }

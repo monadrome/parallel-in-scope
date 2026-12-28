@@ -25,13 +25,13 @@ import org.jspecify.annotations.Nullable;
  */
 @CheckReturnValue
 public final class TaskOptions {
-    private static final TaskOptions INHERITED = new TaskOptions(null, ScopeBindings.INHERIT);
+    private static final TaskOptions INHERITED = new TaskOptions(null, BindingSpec.INHERIT);
 
     private final @Nullable Duration timeout;
 
-    private final ScopeBindings bindings;
+    private final BindingSpec bindings;
 
-    private TaskOptions(@Nullable Duration timeout, ScopeBindings bindings) {
+    private TaskOptions(@Nullable Duration timeout, BindingSpec bindings) {
         this.bindings = bindings;
         this.timeout = timeout;
     }
@@ -52,7 +52,7 @@ public final class TaskOptions {
      * @throws IllegalArgumentException if {@code timeout} is negative or zero
      */
     public static TaskOptions timeout(Duration timeout) {
-        return new TaskOptions(Validation.requirePositive(timeout, "timeout"), ScopeBindings.INHERIT);
+        return new TaskOptions(Validation.requirePositive(timeout, "timeout"), BindingSpec.INHERIT);
     }
 
     /**
@@ -118,7 +118,7 @@ public final class TaskOptions {
     }
 
     /** Resolves the declaration against the group at admission. */
-    ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
+    ResolvedBindings resolveContext(ResolvedBindings parent, BindingLifetime owner) {
         return bindings.resolveContext(parent, owner);
     }
 

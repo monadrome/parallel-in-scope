@@ -14,19 +14,19 @@ import org.jspecify.annotations.Nullable;
 @CheckReturnValue
 final class ScopeSettings {
     static final ScopeSettings DEFAULTS =
-            new ScopeSettings(null, null, JoinPolicy.FAIL_FAST, ScopeBindings.INHERIT, false);
+            new ScopeSettings(null, null, JoinPolicy.FAIL_FAST, BindingSpec.INHERIT, false);
 
     final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
     final JoinPolicy joinPolicy;
-    private final ScopeBindings bindings;
+    private final BindingSpec bindings;
     private final boolean revokeOnClose;
 
     private ScopeSettings(
             @Nullable Duration closeGrace,
             @Nullable ListenableFuture<?> cancellationSignal,
             JoinPolicy joinPolicy,
-            ScopeBindings bindings,
+            BindingSpec bindings,
             boolean revokeOnClose) {
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
@@ -86,7 +86,7 @@ final class ScopeSettings {
         return new ScopeSettings(closeGrace, cancellationSignal, joinPolicy, bindings, true);
     }
 
-    private ScopeSettings withBindings(ScopeBindings next) {
+    private ScopeSettings withBindings(BindingSpec next) {
         return new ScopeSettings(closeGrace, cancellationSignal, joinPolicy, next, revokeOnClose);
     }
 
@@ -94,7 +94,7 @@ final class ScopeSettings {
         return revokeOnClose ? new BindingLifetime() : BindingLifetime.DEFAULT;
     }
 
-    ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
+    ResolvedBindings resolveContext(ResolvedBindings parent, BindingLifetime owner) {
         return bindings.resolveContext(parent, owner);
     }
 

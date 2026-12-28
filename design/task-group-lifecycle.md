@@ -143,7 +143,9 @@ revocation as absence would silently switch a running task to its default or rev
 shadowed parent value.
 
 **Declarations.** A `ScopeStart`, `BatchOptions` or `TaskOptions` stores one choice
-of input source and independent explicit bindings. The last source choice wins.
+of input source and independent explicit bindings in a `BindingSpec`. Resolving the
+specification produces `ResolvedBindings`, which carries the values and their
+access restrictions into the task. The last source choice wins.
 `binding(key, value)` replaces only that key's explicit value. Resolve the source
 first, then overlay every explicit binding, regardless of call order.
 
