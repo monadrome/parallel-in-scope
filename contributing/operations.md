@@ -13,12 +13,15 @@ Read only the section matching the operation. This is not authorization to relea
   every-three-days scheduled Snapshot run, and manual Snapshot runs consult
   Central metadata and publish only when no snapshot exists or the branch tip's
   UTC date is later than the last publication's UTC date. Check the evaluated
-  Maven coordinates against the root POM before requesting the metadata.
+  Maven coordinates against the root POM before skipping a stable version
+  or requesting metadata. An empty or mismatched version fails the run.
   Only a completed HTTP 404 at that path establishes absence. A 200 must
   match all three coordinates and supply a single valid UTC
   `versioning/lastUpdated`. Snapshot filenames and build timestamps can
-  differ from the publication date. Fail the check on transport errors,
-  malformed records and other status codes.
+  differ from the publication date. Each extension and classifier pair
+  may occur only once. A missing classifier and an empty one identify
+  the same artifact. Fail on transport errors, malformed records and
+  other status codes.
   Verify the library and demo before deploying. GitHub runs the schedule
   from the default branch's copy of `.github/workflows/snapshot.yml`.
   Maintainers must sync that copy on `main` when opening a development line

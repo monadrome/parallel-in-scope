@@ -94,15 +94,6 @@ jobs:
           group_id="$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.groupId)"
           artifact_id="$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.artifactId)"
 
-          case "$version" in
-            *-SNAPSHOT) ;;
-            *)
-              echo "publish=no" >> "$GITHUB_OUTPUT"
-              echo "::notice::$version is not a snapshot version, so there is no snapshot line to publish."
-              exit 0
-              ;;
-          esac
-
           # Even a completed 404 proves nothing if the evaluator produced the wrong URL.
           python3 - "$group_id" "$artifact_id" "$version" <<'PYTHON'
           import re
@@ -111,16 +102,26 @@ jobs:
 
           group, artifact, version = sys.argv[1:]
           root = ET.parse("pom.xml").getroot()
+          version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT" if version.endswith("-SNAPSHOT") else r"\S+"
           for field, value, pattern in (
               ("groupId", group, r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"),
               ("artifactId", artifact, r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"),
-              ("version", version, r"[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT"),
+              ("version", version, version_pattern),
           ):
               entries = root.findall("{http://maven.apache.org/POM/4.0.0}" + field)
               if (len(entries) != 1 or (entries[0].text or "").strip() != value
                       or not re.fullmatch(pattern, value)):
                   raise SystemExit(f"::error::Unverified Maven project {field}.")
           PYTHON
+
+          case "$version" in
+            *-SNAPSHOT) ;;
+            *)
+              echo "publish=no" >> "$GITHUB_OUTPUT"
+              echo "::notice::$version is not a snapshot version, so there is no snapshot line to publish."
+              exit 0
+              ;;
+          esac
 
           group_path="$(printf '%s' "$group_id" | tr '.' '/')"
           metadata_url="https://central.sonatype.com/repository/maven-snapshots/${group_path}/${artifact_id}/${version}/maven-metadata.xml"
@@ -191,6 +192,16 @@ jobs:
                   datetime.datetime.strptime(value, "%Y%m%d.%H%M%S" if dotted else "%Y%m%d%H%M%S")
               if (node.tag in lists or node.tag in fields) and value:
                   sys.exit("::error::Unexpected text in a Maven metadata record.")
+
+          # Maven lists only the latest build of each artifact. An absent
+          # classifier and an empty classifier both denote the main artifact.
+          artifacts = set()
+          for entry in root.findall("versioning/snapshotVersions/snapshotVersion"):
+              extension = entry.findtext("extension", "").strip(whitespace)
+              classifier = entry.findtext("classifier", "").strip(whitespace)
+              if (extension, classifier) in artifacts:
+                  sys.exit("::error::Duplicate Maven snapshot artifact.")
+              artifacts.add((extension, classifier))
 
           def scalar(parent, name):
               elements = parent.findall(name)
