@@ -136,9 +136,16 @@ class SnapshotGateTest(unittest.TestCase):
                    "<snapshotVersions>" + artifact.format("pom") + artifact.format("jar") + "</snapshotVersions>")
         self.check_gate("yes", body=valid.replace("</versioning>", details + "</versioning>"))
 
+    def test_explicit_positive_build_number_preserves_the_utc_day_decision(self):
+        for stamp, decision in [("20261217235959", "yes"), ("20261218000000", "no")]:
+            valid = METADATA.format(stamp=stamp, version=VERSION)
+            build = "<snapshot><buildNumber>+1</buildNumber></snapshot>"
+            self.check_gate(decision, body=valid.replace("</versioning>", build + "</versioning>"))
+
     def test_malformed_build_fields_cannot_authorize_another_publication(self):
         valid = METADATA.format(stamp="20261217235959", version=VERSION)
         for field in ("<buildNumber>unknown</buildNumber>", "<buildNumber>2147483648</buildNumber>",
+                      "<buildNumber>+2147483648</buildNumber>", "<buildNumber>-1</buildNumber>",
                       "<timestamp>20260230.120000</timestamp>", "<timestamp>20261217.240000</timestamp>",
                       "<localCopy>unknown</localCopy>"):
             with self.subTest(field=field):

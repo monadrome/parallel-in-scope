@@ -180,7 +180,9 @@ jobs:
               elif len(set(children)) != len(children) or set(children) - fields.get(node.tag, set()):
                   sys.exit(f"::error::Duplicate or misplaced Maven field in {node.tag}.")
               value = (node.text or "").strip(whitespace)
-              if node.tag == "buildNumber" and (not re.fullmatch(r"[0-9]+", value) or int(value) > 2147483647):
+              if node.tag == "buildNumber" and (
+                      not re.fullmatch(r"[+-]?[0-9]+", value) or not 0 <= int(value) <= 2147483647
+              ):
                   sys.exit("::error::Invalid Maven snapshot build number.")
               if node.tag == "localCopy" and value not in ("true", "false", "0", "1"):
                   sys.exit("::error::Invalid Maven snapshot localCopy.")
