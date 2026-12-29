@@ -222,6 +222,12 @@ final class CancellationToken extends CancellationTarget {
     private void retireIfSettled() {
         ListenableFuture<?> work = boundWork;
         if (work != null && work.isDone() && (state() == COMPLETED || delivery.get() == Delivery.FINISHED)) {
+            if (state() == COMPLETED) {
+                if (parent != null) {
+                    parent.children.remove(this);
+                }
+                severRequest();
+            }
             runListener(this::releaseDeadline);
         }
     }
@@ -292,7 +298,17 @@ final class CancellationToken extends CancellationTarget {
      * with interruption.
      */
     void cancel() {
-        transitionTo(CANCELLED);
+        if (!transitionTo(CANCELLED)) {
+            cancelPendingSubmission();
+        }
+    }
+
+    /** The decision is immutable. Only the submission signal can still be outstanding. */
+    private void cancelPendingSubmission() {
+        ListenableFuture<?> work = boundWork;
+        if (work != null && state() == COMPLETED) {
+            runListener(() -> work.cancel(true));
+        }
     }
 
     /** Cancels this token from a caller-owned request source. */
@@ -442,11 +458,7 @@ final class CancellationToken extends CancellationTarget {
         }
         deliver(affected);
         for (CancellationToken token : participants) {
-            ListenableFuture<?> work = token.boundWork;
-            if (work != null && token.state() == COMPLETED) {
-                // Even a completed business outcome can still have a blocked submitter.
-                work.cancel(true);
-            }
+            token.cancelPendingSubmission();
         }
     }
 
@@ -487,17 +499,25 @@ final class CancellationToken extends CancellationTarget {
         if (!state.compareAndSet(RUNNING, terminal)) {
             return false;
         }
+        // Keep both cancellation inputs until the last submission settles.
+        if (terminal == COMPLETED) {
+            return true;
+        }
         // A checkpoint cannot run aborts. An enclosing cancellation can still
         // interrupt this execution inline before its own alarm takes delivery.
         if (parent != null && terminal != PROPAGATED_CANCELLED && terminal != TIMEOUT) {
             parent.children.remove(this);
         }
+        severRequest();
+        return true;
+    }
+
+    private void severRequest() {
         RequestCancellationLink cancellation = requestCancellationLink;
         if (cancellation != null) {
             cancellation.sever();
             requestCancellationLink = null;
         }
-        return true;
     }
 
     private boolean transitionTo(State terminal) {
@@ -536,7 +556,6 @@ final class CancellationToken extends CancellationTarget {
                     affected.add(child);
                 }
             }
-            node.children.clear();
         }
         if (parent != null) {
             parent.children.remove(this);
@@ -566,6 +585,12 @@ final class CancellationToken extends CancellationTarget {
     }
 
     private void finishDelivery() {
+        // Completion cuts off propagation to descendants. Its own final handoff
+        // can still need a cancellation after all live aborts have been notified.
+        for (CancellationToken child : children) {
+            child.cancelPendingSubmission();
+        }
+        children.clear();
         delivery.set(Delivery.DRAINABLE);
         State committed = state();
         // A deciding aggregate (including a race) has its own completion-before-drain order.

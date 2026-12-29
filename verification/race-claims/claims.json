@@ -972,7 +972,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "if (work != null && token.state() == COMPLETED) {",
+          "find": "if (work != null && state() == COMPLETED) {",
           "replace": "if (work != null) {"
         }
       ],
@@ -1164,13 +1164,45 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT;",
-          "replace": "boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT && node.state() == TIMEOUT;"
+          "find": "child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT",
+          "replace": "child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT && node.state() == TIMEOUT"
         }
       ],
       "tests": "SharedDeadlineTest#requestCancellationAbortsTheTimedOutMemberBeforeInterruptingIt",
       "expect": "failure",
       "note": "The timeout publisher is held after the member decision. The interruptible task records the number of aborts already delivered at interruption."
+    },
+    {
+      "id": "inline-timeout-before-outer-interrupt",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "An enclosing cancellation can deliver a pending independent timeout before interrupting the shared inline worker.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "terminal != PROPAGATED_CANCELLED && terminal != TIMEOUT",
+          "replace": "terminal != PROPAGATED_CANCELLED && !(terminal == TIMEOUT && escalateMemberTimeout)"
+        }
+      ],
+      "tests": "InlineDeadlineDeliveryTest",
+      "expect": "failure",
+      "note": "A checkpoint wins the tighter cutoff. The enclosing request arrives before the alarm. Both policies must observe one abort before the interrupt wakes the mapper."
+    },
+    {
+      "id": "completed-child-retains-submission-inputs",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "Request and parent cancellation can still stop a completed batch's last handoff without replacing its results.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        if (terminal == COMPLETED) {\n            return true;\n        }",
+          "replace": ""
+        }
+      ],
+      "tests": "SharedDeadlineSubmissionTest",
+      "expect": "failure",
+      "note": "The executor stays in its final handoff after all values are readable. An independent child also stays live across the enclosing cancellation."
     },
     {
       "id": "skipped-combine-stops-refill",
