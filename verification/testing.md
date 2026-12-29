@@ -111,6 +111,8 @@ changed lifecycles warrant it.
 - Bound waits for safety. Use latches, captured commands and release gates to prove
   preconditions before observing a real timer. Never use sleep to create a race
   or a transient `Thread.State` as the sole oracle.
+  After joining a worker, check that its future has settled before reading the
+  result. An unbounded `get()` can hide a missing result even after a bounded join.
 - Race tests must use a controlled simultaneous start. Assert that the outcome
   belongs to the allowed set and check the invariants for every possible winner.
   Observe interruption at a controlled cooperative or interruptible point and
