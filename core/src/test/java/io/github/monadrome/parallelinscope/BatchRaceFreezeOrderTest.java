@@ -115,9 +115,9 @@ class BatchRaceFreezeOrderTest {
     }
 
     /**
-     * A caller cancellation that commits first but is held before it cancels the token future must
-     * not leave the losers running when a candidate then decides the race: the race's completion
-     * makes that later future cancel a no-op, so the race cancels the losers itself.
+     * A caller cancellation that has notified all listeners can stall before it reaches the race.
+     * A candidate deciding the race in this window still has to cancel the outstanding losers.
+     * Once the race completes, cancelling it through the bridge has no effect.
      */
     @Test
     void aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers() throws Exception {
@@ -128,11 +128,9 @@ class BatchRaceFreezeOrderTest {
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer);
         CountDownLatch cancellationCommitted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        token.addStateListener(state -> {
-            if (state == CancellationToken.State.CANCELLED) {
-                cancellationCommitted.countDown();
-                SettleSignallingExecutor.await(release);
-            }
+        TokenPublicationGate.beforeDelegateCancellation(token, () -> {
+            cancellationCommitted.countDown();
+            SettleSignallingExecutor.await(release);
         });
 
         Thread canceller = new Thread(token::cancel, "canceller");

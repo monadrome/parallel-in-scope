@@ -509,7 +509,7 @@ public class CancellationTokenTest {
         InterruptRecordingFuture submission = new InterruptRecordingFuture();
         ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(trigger, victim), submission, TIMER);
         // The business failure fires inside the CANCELLED listener window, before the winner's own
-        // cascade runs: the losing fail-fast callback must still cascade unconditionally.
+        // cascade runs. The winner still owes the drain after the listener returns.
         token.addStateListener(state -> {
             if (state == CancellationToken.State.CANCELLED) {
                 trigger.setException(new RuntimeException("listener failure"));

@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
@@ -10,9 +11,18 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Suspend a winning publisher before it can visit any children or invoke any listener. */
+/** Pause a winning publisher on either side of the listener pass. */
 final class TokenPublicationGate {
     private TokenPublicationGate() {}
+
+    /** Pause bridge completion after the abort pass but before cancellation reaches its delegate. */
+    static void beforeDelegateCancellation(CancellationToken token, Runnable pause)
+            throws ReflectiveOperationException {
+        Field field = CancellationToken.class.getDeclaredField("futureToken");
+        field.setAccessible(true);
+        SettableFuture<?> bridge = (SettableFuture<?>) com.google.common.base.Verify.verifyNotNull(field.get(token));
+        bridge.addListener(pause, Runnable::run);
+    }
 
     static void pauseAfterCommit(
             CancellationToken.State terminal,
@@ -25,10 +35,7 @@ final class TokenPublicationGate {
             field.setAccessible(true);
             CancellationToken.RequestCancellationLink original =
                     (CancellationToken.RequestCancellationLink) field.get(token);
-            var link = spy(
-                    original == null
-                            ? token.cancelOn(com.google.common.util.concurrent.SettableFuture.create())
-                            : original);
+            var link = spy(original == null ? token.cancelOn(SettableFuture.create()) : original);
             var paused = new AtomicBoolean();
             // Publication detaches the request before any listener or propagation. Recovery
             // can still detach the original request independently while its publisher is paused.
