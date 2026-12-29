@@ -80,7 +80,9 @@ Both policies share the commit, cascade, interruption, attribution and freeze st
 - MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
   member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
   scope token (`failFastCancel`), which cancels the never-submitted combine and
-  any pending submission signal. The combine reads `ABORTED_BY_FAIL_FAST`.
+  any pending submission signal. The last mapper may have returned while the
+  executor is still inside `execute`. Cancelling only the business outcome
+  would strand the caller there. The combine reads `ABORTED_BY_FAIL_FAST`.
   A group calls this after the settling member's
   success count is published, before that member is counted by the convergence barrier, so
   convergence never waits for a combine nothing would settle.
@@ -274,10 +276,11 @@ Expiry alone says nothing about which [local decisions](#token-commit) have comm
 
 **Registration and release.** Each nonempty scope registers independently before
 handoff if it still needs deadline notification. Bind checks expiry synchronously.
-If it waits for timer installation or retirement, it MUST recheck the remaining
-budget before admitting the scope, even if a business result is already available.
-If already expired it resolves the cancellation path and cancels the bound work
-before returning, without arming a timer. A registration racing expiry MUST either
+If expiry precedes registration, bind resolves the cancellation path and
+cancels the bound work before returning, without arming a timer. Both the
+thread installing the timer and any thread waiting for installation or
+retirement MUST recheck the budget before admitting a ready result. If expiry
+wins during installation, release the handle when notification duties finish. A registration racing expiry MUST either
 participate in the broadcast or observe expiry itself. The first registration for a
 live finite deadline arms its timer. At most one timer per deadline may be effective
 at a time. Independent timers would duplicate scheduling and let notification order
@@ -473,7 +476,13 @@ aborts, then request cancellation of the affected futures with interruption.
 Include queued work that may never reach a checkpoint. A blocking abort can
 delay another abort and future cancellation on that thread. It cannot delay
 publication on another branch of the same traversal. Siblings have no fixed
-order. A concurrent [new registration](interruption-contract.md#checkpoint-waits)
+order. A group and a member with a tighter deadline both bind the member's
+future. If the group wins a competing cancellation after the member has
+committed `TIMEOUT`, the group MUST include that member in its listener pass.
+The member keeps its timeout and the group keeps its own cause. Its shorter
+timer cannot start a competing delivery through the same future.
+
+A concurrent [new registration](interruption-contract.md#checkpoint-waits)
 can respond once its own path is confirmed.
 
 The delivery path MUST check for unfinished work separately from the decision.
