@@ -52,8 +52,9 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 **Executor dependencies.** Use `adopt(key, producerPar, future)` only if that executor completes
 the future. At admission, a nested group adds the declared producer to the
 [executor dependency report](reference/diagnostics.md#observe-nested-work).
-If the caller and producer share the same pool, the graph shows a self-loop even when
-the future is already complete. Omitting the producer leaves this dependency unrecorded.
+If the caller and producer use the same executor object, the graph shows a self-loop
+even for a completed future. Multiple IDs for that object share a node. A wrapper and
+its delegate are separate nodes. Omitting the producer leaves this dependency unrecorded.
 
 ## Direct callbacks with context propagation <a id="callbacks"></a>
 

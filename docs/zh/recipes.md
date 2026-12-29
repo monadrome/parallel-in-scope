@@ -45,8 +45,8 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 
 **执行器依赖**　只有确定哪个执行器完成该 future 时才用 `adopt(key, producerPar, future)`。
 嵌套组在准入时把对所声明生产者的依赖记入[执行器依赖报告](reference/diagnostics.md#nested-observation)。
-如果调用方和生产者使用同一个池，即使 future 已经完成，图中也会出现自环。
-不声明生产者就不记录这条依赖。
+如果调用方和生产者使用同一个执行器对象，即便注册的 ID 不同、future 已经完成，图中也会出现自环。
+包装器和底层执行器各占一个节点。不声明生产者就不记录这条依赖。
 
 ## 让直接回调携带上下文 <a id="callbacks"></a>
 
