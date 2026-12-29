@@ -129,13 +129,17 @@ Use `valuesOrThrow()` when you need every value. To display partial quotes, read
 By default, a mapper failure cancels unfinished siblings with `ABORTED_BY_FAIL_FAST`.
 This includes both running tasks and inputs still waiting for a submission slot.
 `AWAIT_ALL` keeps submitting after a mapper failure.
-Returning a fallback from a broad `catch` counts as success.
+Returning a fallback for a mapper error can hide the failure as a success.
+A late return cannot replace a cancellation that has already settled the task.
 
-If the executor rejects the second of six submissions, inputs two through six all fail with
-`SUBMISSION_REJECTED`. Only two submissions were attempted. The first lookup can finish under
-`AWAIT_ALL`. The default `FAIL_FAST` requests cancellation if it is still pending. Deadlines and
-external cancellation still apply. Check each outcome before retrying. Use `FailureCause.kind()`
-to identify rejection. The internal wrapper `SubmissionException` is package-private.
+Suppose the executor rejects the second of six lookups. Submission stops after two attempts.
+Without competing cancellation, inputs two through six all fail with `SUBMISSION_REJECTED`.
+The first lookup can finish under `AWAIT_ALL`. The default `FAIL_FAST` requests cancellation
+if it is still pending.
+
+A deadline or request cancellation can win while the executor is handling the submission.
+Each input already cancelled stays cancelled. Check each outcome before retrying. Use
+`FailureCause.kind()` to identify rejection. The wrapper `SubmissionException` is package-private.
 
 ### Take the first k successes <a id="race-k"></a>
 

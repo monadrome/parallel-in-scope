@@ -123,11 +123,15 @@ Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 
 如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。
 映射函数失败时，默认策略会取消其余未完成项。正在运行的任务和仍在等待提交的任务都会记为
-`ABORTED_BY_FAIL_FAST`。`AWAIT_ALL` 则会继续提交。捕获所有异常并返回兜底值会被记成成功。
+`ABORTED_BY_FAIL_FAST`。`AWAIT_ALL` 则会继续提交。捕获映射异常后返回兜底值可能把失败记为成功。
+如果任务已经取消，随后返回的值无法改变取消结果。
 
-例如，六项查询中，执行器在第二次提交时拒绝接收任务。批次只尝试了两次提交，第二至第六项都记为
-`SUBMISSION_REJECTED`。如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
-截止时间和外部取消仍然有效。重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
+例如，六项查询中，执行器在第二次提交时拒绝接收任务，批次随即停止提交。
+没有并发取消时，第二至第六项都记为 `SUBMISSION_REJECTED`。
+如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
+
+执行器处理提交时可能先发生超时或请求取消。先被取消的项仍然保留取消结果。
+重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
 内部包装异常 `SubmissionException` 仅在包内可见。
 
 ### 取前 k 个成功 <a id="race-k"></a>

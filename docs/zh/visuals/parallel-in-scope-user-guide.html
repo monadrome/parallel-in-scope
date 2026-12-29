@@ -439,8 +439,8 @@ List&lt;Reply&gt; replies = race.winnerValuesOrThrow();</code></pre></div>
   若没有失败，组的取消原因是 <code>CANCELLED_BY_MEMBER</code>。</p>
   <p>对于每个 SKU 独立报价的场景，可以选 <code>AWAIT_ALL</code>。映射函数失败后仍继续提交，
   组成员失败或被直接取消也不影响其他成员。全部成员结束后，只要有成员未成功，汇总就会因
-  <code>ABORTED_BY_FAIL_FAST</code> 被取消。捕获异常并返回兜底值会把失败记成成功，也可能吞掉取消信号。</p>
-  <p>两种策略下，执行器拒绝提交都会使批次停止提交，被拒绝项及后续各项均记为 <code>SUBMISSION_REJECTED</code>。
+  <code>ABORTED_BY_FAIL_FAST</code> 被取消。捕获映射异常后返回兜底值可能把失败记成成功。如果任务已经取消，随后返回的值无法改变取消结果。</p>
+  <p>两种策略下，执行器拒绝提交都会使批次停止提交，被拒绝项及后续各项中，先被取消的项保留取消结果，其余项记为 <code>SUBMISSION_REJECTED</code>。
   截止时间、<code>cancelOn</code> 和外层取消仍可中止未完成的工作。每个作用域单独选择策略，嵌套调用不会继承。
   任务组在 <code>GroupStart</code> 上、声明首个成员之前调用 <code>joinPolicy</code>。</p>
   <div class="tablist" role="tablist" aria-label="汇合策略对比">
@@ -623,7 +623,7 @@ TaskGroupResult&lt;Page&gt; result = runtime
       <tr><td><code>FAILED</code></td><td>失败，携带 <code>FailureCause</code></td></tr>
       <tr><td><code>CANCELLED</code></td><td>取消，携带 <code>CancellationReason</code></td></tr>
       <tr><td rowspan="2"><code>FailureCause.Kind</code></td><td><code>USER_CODE_FAILURE</code></td><td>任务代码自己抛出的异常</td></tr>
-      <tr><td><code>SUBMISSION_REJECTED</code></td><td>提交失败，例如批次中被执行器拒绝的任务及其后续各项</td></tr>
+      <tr><td><code>SUBMISSION_REJECTED</code></td><td>提交失败，例如执行器拒绝提交后未能启动的任务</td></tr>
       <tr><td rowspan="6"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>作用域由 <code>cancelOn</code> 取消，或成员本身被直接取消</td></tr>
       <tr><td><code>CANCELLED_BY_PARENT_SCOPE</code></td><td>任务被所属作用域取消，或收到外层传播的非超时取消</td></tr>
       <tr><td><code>DEADLINE_EXCEEDED</code></td><td>deadline 到期</td></tr>
