@@ -22,6 +22,18 @@ Changing the runner or moving tests to a separate module cannot make Java 8 load
 JUnit 6 classes, which need Java 17. Compiling to Java 8 alone misses runtime
 incompatibilities. Reconsider the split only with a decision to drop Java 8 verification.
 
+## Deadline arithmetic
+
+Deadline resolution combines clock readings, enclosing deadlines and timeouts.
+A small Cartesian product fits in two deterministic JUnit loops. Each failure
+reports the inputs directly. The independent `BigInteger` calculation bounds
+the duration before adding it to the clock. Negative readings expose a change
+in that order. Checking inheritance separately covers the no-deadline sentinel
+even when the clock has reached the last finite deadline.
+
+These checks cover arithmetic only. Timer binding, cancellation and execution
+exit still need controlled observations.
+
 ## Concurrency cases <a id="concurrency-cases"></a>
 
 Collect independent evidence for every observation a claim requires. A future
