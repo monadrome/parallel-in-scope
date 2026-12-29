@@ -210,7 +210,6 @@ final class CancellationToken extends CancellationTarget {
         this.lateDeadline = lateDeadline;
         boundWork = allFutures;
         if (deadlineExpired() || !deadline.register(this, checkNotNull(timer))) {
-            deadline.confirm();
             confirmDeadline();
             if (state() == TIMEOUT) {
                 deliverExpiry(Collections.singletonList(this));

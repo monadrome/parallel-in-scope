@@ -274,6 +274,8 @@ Expiry alone says nothing about which [local decisions](#token-commit) have comm
 
 **Registration and release.** Each nonempty scope registers independently before
 handoff if it still needs deadline notification. Bind checks expiry synchronously.
+If it waits for timer installation or retirement, it MUST recheck the remaining
+budget before admitting the scope, even if a business result is already available.
 If already expired it resolves the cancellation path and cancels the bound work
 before returning, without arming a timer. A registration racing expiry MUST either
 participate in the broadcast or observe expiry itself. The first registration for a

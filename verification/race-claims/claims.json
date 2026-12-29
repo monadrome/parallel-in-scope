@@ -1107,6 +1107,22 @@
       "tests": "TaskGroupAdoptedFutureTest#adoptedExitConfirmationCanPrecedeExternalProducerExit",
       "expect": "failure",
       "note": "A latch holds the producer past group cancellation. Omitting the release for cancelled sources leaves exit unconfirmed while the test separately observes that the producer is still running."
+    },
+    {
+      "id": "registration-rechecks-elapsed-budget",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A binding delayed by retirement of the previous timer observes expiry before accepting an already successful business outcome.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "if (expired || (due != Long.MAX_VALUE && elapsed())) {",
+          "replace": "if (expired) {"
+        }
+      ],
+      "tests": "CancellationPropagationDeadlinePropertyTest#aChildBindingDuringLastReleaseMustObserveExpiryBeforeAcceptingSuccess",
+      "expect": "failure",
+      "note": "The child is parked waiting for membership when the clock passes the cutoff. No alarm has published expiry."
     }
   ]
 }

@@ -2,7 +2,13 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Collections2;
 import com.google.common.collect.ImmutableList;
@@ -15,11 +21,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.LockSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -329,6 +339,46 @@ class CancellationPropagationDeadlinePropertyTest {
         assertTrue(all.isDone());
         assertEquals(State.COMPLETED, parent.state());
         assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
+    void aChildBindingDuringLastReleaseMustObserveExpiryBeforeAcceptingSuccess() throws Exception {
+        ManualClock clock = new ManualClock();
+        ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> handle = mock(ScheduledFuture.class);
+        when(timer.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                .thenAnswer(ignored -> handle);
+        CancellationToken parent = new CancellationToken(null, 1, clock.ticker(), timer);
+        CancellationToken child = new CancellationToken(parent);
+        SettableFuture<Void> parentWork = SettableFuture.create();
+        SettableFuture<Void> submission = SettableFuture.create();
+        var binding = new FutureTask<>(
+                () -> ScopeJoin.bind(child, List.of(Futures.immediateVoidFuture()), submission, timer));
+        Thread binder = new Thread(binding, "child-binder");
+        binder.setDaemon(true);
+        when(handle.cancel(false)).thenAnswer(ignored -> {
+            binder.start();
+            // Registration is the only condition wait in this bind. Its first clock read
+            // must see a live budget before the parent's last release crosses the cutoff.
+            await().atMost(5, TimeUnit.SECONDS).until(() -> LockSupport.getBlocker(binder) instanceof Condition);
+            clock.advanceWithoutFiring(Duration.ofNanos(1));
+            return true;
+        });
+        assertFalse(ScopeJoin.bind(parent, List.of(parentWork), Futures.immediateVoidFuture(), timer)
+                .isDone());
+        try {
+            assertTrue(parentWork.set(null));
+            var all = binding.get(5, TimeUnit.SECONDS);
+            assertEquals(1, clock.read());
+            assertEquals(State.COMPLETED, parent.state());
+            assertAll(
+                    () -> assertEquals(State.TIMEOUT, child.state()),
+                    () -> assertTrue(submission.isCancelled()),
+                    () -> assertTrue(all.isCancelled()),
+                    () -> verify(timer).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)));
+        } finally {
+            binding.cancel(true);
+        }
     }
 
     /** Records the handoff without starting any scheduler threads. */

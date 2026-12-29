@@ -58,7 +58,8 @@ final class Deadline {
         Alarm alarm;
         membership.enterWhenUninterruptibly(stable);
         try {
-            if (expired) {
+            // A previous alarm may have taken the last of the budget to install or retire.
+            if (expired || (due != Long.MAX_VALUE && elapsed())) {
                 return false;
             }
             if (token.state() != CancellationToken.State.RUNNING || due == Long.MAX_VALUE) {
