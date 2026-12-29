@@ -1059,6 +1059,38 @@
       "tests": "CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink",
       "expect": "failure",
       "note": "Without the re-read, a cancel() that commits before cancelOn leaves the link armed, and the later signal reports the token as cancelled by its caller."
+    },
+    {
+      "id": "cancelled-refill-keeps-claimed-execution",
+      "protocol": "Sliding window and execution exit",
+      "claim": "Cancelling a handed-off element during context replay returns one window slot. Its execution remains outstanding until the worker exits, even if every element future has settled.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "            skipExecutionIfPending();",
+          "replace": "            releaseExecution();\n            skipExecutionIfPending();"
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#cancelledRefillReturnsCapacityBeforeTheClaimedExecutionExits",
+      "expect": "failure",
+      "note": "The second execution pauses during replay after claiming its record. A third command finishes while the mapper is still held. Publishing exit on cancellation makes the zero-budget exit check succeed too early."
+    },
+    {
+      "id": "adopted-exit-on-source-cancellation",
+      "protocol": "Adopted future settlement",
+      "claim": "A cancelled source releases its adopted execution record on settlement even when the external producer has not exited.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
+      "mutations": [
+        {
+          "find": "            verifyNotNull(prepared.executionRecord()).exited();",
+          "replace": "            if (!source.isCancelled()) {\n                verifyNotNull(prepared.executionRecord()).exited();\n            }"
+        }
+      ],
+      "tests": "TaskGroupAdoptedFutureTest#adoptedExitConfirmationCanPrecedeExternalProducerExit",
+      "expect": "failure",
+      "note": "A latch holds the producer past group cancellation. Omitting the release for cancelled sources leaves exit unconfirmed while the test separately observes that the producer is still running."
     }
   ]
 }
