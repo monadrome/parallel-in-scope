@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class GroupAndBatchOptionsPropertyTest {
     private static final ScopeLocal<Object> INPUT = ScopeLocal.named("input");
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     @SuppressWarnings("NullAway")

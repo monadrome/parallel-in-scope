@@ -21,6 +21,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -41,6 +42,7 @@ class GroupLifecycleContextPropertyTest {
         return runs;
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @MethodSource("batchRuns")
     void refillAndTerminalUseTheAdmissionInputsOnAnUnrelatedCompletingTask(String mode, int size, int winners)
@@ -119,6 +121,7 @@ class GroupLifecycleContextPropertyTest {
         }
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @ValueSource(strings = {"inherit", "shadow", "omit"})
     void aNestedFailureAndAnExpiredEntryBothRestoreTheOuterStack(String input) throws Exception {
@@ -205,6 +208,7 @@ class GroupLifecycleContextPropertyTest {
         CHILD_FAILURE
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @EnumSource(Origin.class)
     void filteringInputsCannotChangeTheStructuralParentOrAncestorCancellation(Origin origin) {

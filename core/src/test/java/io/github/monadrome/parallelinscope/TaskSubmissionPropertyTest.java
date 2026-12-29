@@ -260,6 +260,7 @@ class TaskSubmissionPropertyTest {
         }
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3})
     void failedDeadlineRegistrationRollsBackBeforeAnyHandoff(int timer) throws Exception {

@@ -259,6 +259,16 @@ mvn -pl core test-compile surefire:test@default-test '-Dtest=TaskGraphPropertyTe
 
 [`CancellationPropagationDeadlinePropertyTest`](../core/src/test/java/io/github/monadrome/parallelinscope/CancellationPropagationDeadlinePropertyTest.java) · [`CancellationPropagationPolicyPropertyTest`](../core/src/test/java/io/github/monadrome/parallelinscope/CancellationPropagationPolicyPropertyTest.java) · [`CancellationPropagationSignalPropertyTest`](../core/src/test/java/io/github/monadrome/parallelinscope/CancellationPropagationSignalPropertyTest.java)
 
+The earlier [DeadlinesPropertyTest](../core/src/test/java/io/github/monadrome/parallelinscope/DeadlinesPropertyTest.java)
+also runs under the property suite selector. It uses boundary values and seeded pairs
+to check the [clock domain](../design/cancellation-propagation.md#deadline-clock-domain)
+against integer arithmetic. Its four existing selectors are listed separately.
+
+- `DeadlinesPropertyTest#remainingMatchesIntegerArithmetic` checks the sentinel and clamps elapsed differences to zero.
+- `DeadlinesPropertyTest#afterSaturatesEveryPositiveOverflow` checks that nonnegative offsets saturate at `Long.MAX_VALUE` on overflow.
+- `DeadlinesPropertyTest#afterKeepsRepresentableNegativeDurations` checks nonpositive offsets from a nonnegative clock.
+- `DeadlinesPropertyTest#saturatedNanosConvertsOrSaturatesWithoutOverflow` checks signed second and nanosecond pairs against the long limits.
+
 | Varied inputs | Invariant | JUnit selector |
 |---|---|---|
 | Ordinary join and quorum race requiring one to three successes | A losing timer stops ordinary submission immediately but leaves race cancellation to the winner. | [`CancellationPropagationDeadlinePropertyTest#aTimerDispatchedInsideNotificationFollowsItsBindingPolicy`](../design/cancellation-propagation.md#token-commit) |

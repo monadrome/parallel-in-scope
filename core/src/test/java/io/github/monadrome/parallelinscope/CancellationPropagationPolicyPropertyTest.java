@@ -328,6 +328,7 @@ class CancellationPropagationPolicyPropertyTest {
         }
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void theChildSelectsItsOwnJoinPolicyEvenWhenTheParentAwaitsAll(JoinPolicy outer) {

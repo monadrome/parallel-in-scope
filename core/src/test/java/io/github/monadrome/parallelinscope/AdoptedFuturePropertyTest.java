@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -510,6 +511,7 @@ class AdoptedFuturePropertyTest {
         }
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @ValueSource(strings = {"append", "combine", "submit", "retry"})
     void periodicityIsCheckedOnlyAfterValidationAndCannotReviveAnOldStage(String action) {
@@ -565,6 +567,7 @@ class AdoptedFuturePropertyTest {
         }
     }
 
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3})
     void preparationRollbackOnlyWaitsForTheAttachedPrefix(int prefix) throws Exception {
