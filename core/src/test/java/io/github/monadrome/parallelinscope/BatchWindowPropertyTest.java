@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Verify.verifyNotNull;
+import static io.github.monadrome.parallelinscope.CancellationReason.Kind.ABORTED_BY_FAIL_FAST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -14,11 +15,69 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+/** Properties of {@code design/sliding-window-refill.md}. */
 class BatchWindowPropertyTest {
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void everyHandoffFailureOwnsTheEntireRejectedSuffix(JoinPolicy policy) throws Exception {
+        try (BatchQueueFixture fixture = new BatchQueueFixture()) {
+            for (Throwable rejection :
+                    ImmutableList.of(new RejectedExecutionException(), new Exception(), new AssertionError())) {
+                for (int rejectAt = 0; rejectAt < BatchQueueFixture.INPUT.size(); rejectAt++) {
+                    String input = "rejectAt=" + rejectAt + ", cause="
+                            + rejection.getClass().getSimpleName();
+                    fixture.queue.reset();
+                    fixture.queue.rejectAt = rejectAt;
+                    fixture.queue.rejection = rejection;
+                    List<Integer> entered = new ArrayList<>();
+                    TaskBatch<Integer> batch = fixture.par.submitBatch(
+                            BatchQueueFixture.INPUT,
+                            i -> {
+                                entered.add(i);
+                                return i;
+                            },
+                            BatchQueueFixture.OPTIONS.joinPolicy(policy).parallelism(2));
+                    for (int i = 0; i < rejectAt; i++) {
+                        fixture.queue.accepted.get(i).run();
+                    }
+                    assertEquals(rejectAt + 1, fixture.queue.attempts, input);
+                    assertEquals(rejectAt, fixture.queue.accepted.size(), input);
+                    assertTrue(batch.submitCanceller().isDone(), input);
+                    assertTrue(batch.awaitExecutionExit(Duration.ZERO), input);
+                    TaskBatchResult<Integer> frozen = batch.finish();
+                    int completed = policy == JoinPolicy.AWAIT_ALL ? rejectAt : Math.max(0, rejectAt - 1);
+                    assertEquals(BatchQueueFixture.INPUT.subList(0, completed), entered, input);
+                    for (int i = 0; i < BatchQueueFixture.INPUT.size(); i++) {
+                        ImmediateResult<Integer> item = frozen.results().get(i);
+                        TaskExitObservation<Integer> observation =
+                                frozen.completions().get(i);
+                        assertSame(item.termination(), observation.termination(), input);
+                        if (i >= rejectAt) {
+                            TerminationAssertions.assertSubmissionFailure(item.termination());
+                            assertSame(
+                                    rejection, verifyNotNull(item.throwable()).getCause(), input);
+                            assertSame(item.throwable(), observation.failure(), input);
+                            assertEquals(0L, observation.startTimeNanos(), input);
+                            assertEquals(0L, observation.endTimeNanos(), input);
+                        } else if (i < completed) {
+                            assertEquals(i, item.termination().value(), input);
+                        } else {
+                            TerminationAssertions.assertCancelled(item.termination(), ABORTED_BY_FAIL_FAST);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static final int SIZE = 5;
 
     @ParameterizedTest
