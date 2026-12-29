@@ -228,9 +228,45 @@ class SlidingWindowSubmitterTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             await().atMost(2, TimeUnit.SECONDS).until(batch.results().get(2)::isDone);
             assertThat(batch.results().get(2).isCancelled()).isTrue();
+            assertThat(batch.submitCanceller().get(2, TimeUnit.SECONDS)).isEqualTo(0);
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    void cancellationAfterRefillHandoffSkipsCallableAndReleasesOnlyItsOwnSlot() throws Exception {
+        MultiTaskContext unit = PreparedStates.windowUnit("refill", 1, 4);
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(4);
+        AtomicInteger calls = new AtomicInteger();
+        List<ExecutionPhaseHintFuture<Integer>> tasks = List.of(
+                ExecutionPhaseHintFuture.create(() -> 1, tracker.register(unit)),
+                ExecutionPhaseHintFuture.create(calls::incrementAndGet, tracker.register(unit)),
+                ExecutionPhaseHintFuture.create(() -> 3, tracker.register(unit)),
+                ExecutionPhaseHintFuture.create(() -> 4, tracker.register(unit)));
+        ArrayDeque<Runnable> queued = new ArrayDeque<>();
+        SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(queued::add, unit, tracker, null);
+        TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
+
+        queued.remove().run();
+        assertThat(queued).containsExactly(tasks.get(1));
+        assertThat(batch.results().get(1).cancel(true)).isTrue();
+        assertThat(tracker.unexitedExecutionSummary())
+                .containsOnlyKeys("refill")
+                .containsEntry("refill", 2);
+        assertThat(queued).containsExactly(tasks.get(1), tasks.get(2));
+
+        queued.remove().run();
+        assertThat(calls).hasValue(0);
+        assertThat(queued).containsExactly(tasks.get(2));
+        assertThat(batch.submitCanceller().isDone()).isFalse();
+        queued.remove().run();
+        assertThat(batch.submitCanceller().get(2, TimeUnit.SECONDS)).isEqualTo(3);
+        assertThat(tracker.isDone()).isFalse();
+        queued.remove().run();
+        assertThat(batch.results().get(2).get(2, TimeUnit.SECONDS)).isEqualTo(3);
+        assertThat(batch.results().get(3).get(2, TimeUnit.SECONDS)).isEqualTo(4);
+        assertThat(tracker.isDone()).isTrue();
     }
 
     private enum WindowStop {
