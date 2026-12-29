@@ -73,13 +73,16 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-A regression gates the cancellation point after the claimed element's `execute()` has returned
-(handoff complete, execution not yet running) and requires: when cancellation lands inside the
-refill window, claimed elements execute as usual and present their real results externally,
-while unclaimed elements are abandoned as `FAILED` with `SUBMISSION_REJECTED`; a repeated submit-and-cancel
-hammer over many rounds never reports a ran task as unsubmitted. The TOCTOU window between the
-`settled` check and `execute()` is outside that gating, but behavior in the window follows the
-same semantics (claimed elements run as usual).
+Cancelling the submission signal abandons unclaimed elements as `FAILED` with
+`SUBMISSION_REJECTED`. It leaves an element already handed to the executor eligible
+to run. This also holds when cancellation lands between the settlement check
+and `execute()`. A task that ran keeps its actual outcome.
+
+Cancelling an individual element before its refill turn stops the refill when
+the driver encounters that terminal element. It cancels the remaining suffix
+and completes the submission signal. Once the executor has accepted the element,
+cancelling its view before execution prevents entry and returns one window slot.
+The driver can refill that slot if submission remains open and the batch token is running.
 
 ## Residuals
 
