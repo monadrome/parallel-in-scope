@@ -489,12 +489,11 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         var statement = getCurrentPath().getParentPath();
         if (!(statement.getLeaf() instanceof ExpressionStatementTree)) return;
         var scope = statementScope(statement);
-        if (statements(scope.getLeaf()) == null) return;
-        joinEnclosingBlocks.add(scope.getLeaf());
-        var parent = scope.getParentPath();
-        if (parent.getLeaf() instanceof TryTree attempt && attempt.getFinallyBlock() == scope.getLeaf()) {
-            var outer = statementScope(parent).getLeaf();
-            if (statements(outer) != null) joinEnclosingBlocks.add(outer);
+        while (statements(scope.getLeaf()) != null) {
+            joinEnclosingBlocks.add(scope.getLeaf());
+            var parent = scope.getParentPath();
+            if (!(parent.getLeaf() instanceof TryTree attempt) || attempt.getFinallyBlock() != scope.getLeaf()) return;
+            scope = statementScope(parent);
         }
     }
 
@@ -569,15 +568,17 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (assertion.getMethodSelect() instanceof MemberSelectTree isTrue
                 && isTrue.getIdentifier().contentEquals("isTrue") && assertion.getArguments().isEmpty()
                 && unwrapped(isTrue.getExpression()) instanceof MethodInvocationTree factory
-                && isAssertion(factory, "org.assertj.core.api.Assertions", "assertThat")) {
+                && isAssertion(factory, "assertThat", "org.assertj.core.api.Assertions",
+                        "org.assertj.core.api.AssertionsForClassTypes")) {
             return checksDone(factory, target);
         }
-        return isAssertion(assertion, "org.junit.jupiter.api.Assertions", "assertTrue") && checksDone(assertion, target);
+        return isAssertion(assertion, "assertTrue", "org.junit.jupiter.api.Assertions") && checksDone(assertion, target);
     }
 
-    private boolean isAssertion(MethodInvocationTree call, String owner, String name) {
+    private boolean isAssertion(MethodInvocationTree call, String name, String... owners) {
         return trees.getElement(TreePath.getPath(unit(), call)) instanceof ExecutableElement method
-                && method.getSimpleName().contentEquals(name) && method.getEnclosingElement().toString().equals(owner);
+                && method.getSimpleName().contentEquals(name)
+                && List.of(owners).contains(method.getEnclosingElement().toString());
     }
 
     private boolean checksDone(MethodInvocationTree assertion, Element target) {

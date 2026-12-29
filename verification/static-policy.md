@@ -32,13 +32,15 @@ makes a missing result fail at the read instead of consuming the mutation timeou
 In core tests the compiler check MUST reject a zero-argument `future.get()` after
 a direct `worker.join(...)` statement unless the immediately preceding statement
 in the read's block asserts completion of the same local variable or parameter.
-Use AssertJ `assertThat(future.isDone()).isTrue()` or JUnit Jupiter
-`assertTrue(future.isDone())`. For other expressions use `Futures.getDone` to
+The recognized forms are AssertJ `assertThat(future.isDone()).isTrue()` from
+`Assertions` or `AssertionsForClassTypes`, and JUnit Jupiter
+`Assertions.assertTrue(future.isDone())`. For other expressions use `Futures.getDone` to
 require completion, or a timed `get` when waiting is part of the test.
 
 A direct join occupies its own statement in a block or switch group. The check
-covers later statements there and in their nested blocks. A direct join in
-`finally` also counts after the enclosing `try`. The receiver and arguments of
+covers later statements there and in their nested blocks. For a direct join
+in `finally` the rule also applies after the enclosing `try`. This repeats
+through consecutive enclosing `finally` blocks. The receiver and arguments of
 the join are evaluated first. The check resolves `Thread` and `Future` so it
 MUST NOT flag an atomic reference read or treat `CompletableFuture.join()` as a
 thread join. Text matching would confuse these calls.

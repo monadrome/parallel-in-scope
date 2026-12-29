@@ -61,6 +61,12 @@ class JavaPolicyTest(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder / "Assertions.java").write_text(
                 f"package {package}; public class Assertions {{ {methods} }}", encoding="utf-8")
+        (tests / "org/assertj/core/api/AssertionsForClassTypes.java").write_text("""
+            package org.assertj.core.api;
+            public class AssertionsForClassTypes {
+                public static Assertions assertThat(boolean done) { return null; }
+            }
+        """, encoding="utf-8")
         (tests / "WorkerTest.java").write_text("""
             import java.util.concurrent.*;
             import java.util.concurrent.atomic.AtomicReference;
@@ -102,6 +108,24 @@ class JavaPolicyTest(unittest.TestCase):
         """)
         self.assertIn("unbounded Future.get() after Thread.join()", result.stderr)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_nested_finally_join_reaches_the_outer_statement_list(self):
+        result = self.inspect_worker("""
+            try { worker.start(); } finally {
+                try { } finally { worker.join(5000); }
+            }
+            result.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unbounded Future.get() after Thread.join()", result.stderr)
+
+    def test_assertj_class_type_factory_also_checks_completion(self):
+        result = self.inspect_worker("""
+            worker.join(50);
+            org.assertj.core.api.AssertionsForClassTypes.assertThat(result.isDone()).isTrue();
+            result.get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_allows_checked_bounded_and_unrelated_reads(self):
         result = self.inspect_worker("""
