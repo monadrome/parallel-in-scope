@@ -404,10 +404,13 @@ runtime state or register listeners.
   already-completed source's synchronous callback takes effect before any inline execution. A
   preparation failure MUST NOT leave a listener behind; an admission failure after registration
   MUST sever the holder and preserve the original exception behavior.
-- Any terminal state of the execution token MUST deterministically sever the source's reference
-  to the execution. The source listener only reaches the holder of an indirect cancellation
-  action; once a terminal state clears that action, it must no longer directly retain the
-  execution token, running futures, or results. MUST NOT use `WeakReference` in place of
+- A cancelling transition MUST sever the source's reference to the execution immediately.
+  On `COMPLETED` the link MUST be severed when the last bound work settles. An ordinary batch's
+  final refill may still be inside `execute()` at business completion. Until submission settles,
+  the source can still cancel the submission signal without changing any result. Earlier
+  detachment would leave a disconnected caller waiting for the deadline.
+  Once cleared, the indirect action MUST NOT retain the execution token,
+  running futures or results. MUST NOT use `WeakReference` in place of
   explicit severing. When one source is reused across multiple executions, each admission has
   its own holder and lifecycle.
 - When source cancellation determines the primary scope outcome, the scope reports `CANCELLED_BY_CALLER`.
@@ -451,8 +454,8 @@ Each token MUST keep its first transition out of `RUNNING`. A parent's decision
 takes effect in a child when the child commits `PROPAGATED_CANCELLED`. Until
 then the child can complete, reach quorum or independently commit `FAIL_FAST`.
 After acceptance, later events cannot displace the recorded origin. The
-[request link](#explicit-request-cancellation-inputs) is severed on any terminal
-transition. `COMPLETED` propagates no cancellation.
+[request link](#explicit-request-cancellation-inputs) follows the lifetime of
+the work it can still cancel. `COMPLETED` propagates no cancellation.
 
 **Path confirmation.** A thread observing expiry or pending cancellation MUST
 confirm the current path before the framework lets task code respond. Apply
@@ -502,9 +505,12 @@ callback or overwriting a competing decision.
   it loses the transition. It MUST leave cancellation to the broadcaster until
   the listener pass finishes. Earlier interruption can let a task exit and
   disarm an abort before notification reaches it. The timer MUST reach a pending submission
-  signal even if `COMPLETED` won, including under `AWAIT_ALL`. Explicit and
-  inherited cancellation also cover submission. Cancelling only the business
-  outcome can miss it.
+  signal even if `COMPLETED` won, including under `AWAIT_ALL`. An explicit
+  cancellation, a request signal and a cancelling parent MUST also reach that
+  submission. A completed child remains linked for this purpose until the
+  handoff settles. The parent cancels only the remaining submission after its
+  listener pass. It MUST NOT notify the completed child again, replace its
+  results or propagate through it to independently running descendants.
 - [Race binding](batch-race.md#mechanism) leaves delivery to the deciding
   thread when the timer loses to quorum or a deciding miss. The timer MUST
   still deliver an expiry first confirmed on a checkpoint path.

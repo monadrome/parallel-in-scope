@@ -134,7 +134,11 @@ Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 没有并发取消时，第二至第六项都记为 `SUBMISSION_REJECTED`。
 如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
 
-执行器处理提交时可能先发生超时或请求取消。先被取消的项仍然保留取消结果。
+执行器处理提交时可能先发生超时或请求取消。如果最后一个映射函数已返回，工作线程仍阻塞在
+`execute()` 内，取消可以让等待提交的调用方继续执行。已确定的结果保持不变。
+调用方自己阻塞在 `execute()` 内时，仍需等它返回。
+
+先被取消的项仍然保留取消结果。
 重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
 内部包装异常 `SubmissionException` 仅在包内可见。
 

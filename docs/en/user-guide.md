@@ -142,6 +142,10 @@ The first lookup can finish under `AWAIT_ALL`. The default `FAIL_FAST` requests 
 if it is still pending.
 
 A deadline or request cancellation can win while the executor is handling the submission.
+If the last mapper has returned but the executor still holds a worker in `execute()`,
+cancellation can release the caller waiting for submission. The completed results
+stay intact. A caller blocked inside `execute()` itself must still wait for it to return.
+
 Each input already cancelled stays cancelled. Check each outcome before retrying. Use
 `FailureCause.kind()` to identify rejection. The wrapper `SubmissionException` is package-private.
 

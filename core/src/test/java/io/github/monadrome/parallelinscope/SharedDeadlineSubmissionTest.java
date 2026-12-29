@@ -7,7 +7,9 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +24,83 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 final class SharedDeadlineSubmissionTest {
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void aLateRequestReleasesTheHandoffWithoutChangingCompletedElements(JoinPolicy policy) throws Exception {
+        var request = SettableFuture.<Void>create();
+        var first = new CompletableFuture<Runnable>();
+        var refillBlocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var worker = Executors.newSingleThreadExecutor();
+        try (var fixture = new BatchCombineFixture()) {
+            fixture.mapper.action = command -> {
+                if (!first.complete(command)) {
+                    command.run();
+                    refillBlocked.countDown();
+                    await(release);
+                }
+            };
+            var batch = fixture.map.submitBatch(
+                    List.of(1, 2),
+                    i -> i,
+                    BatchOptions.timeout("completed", BatchCombineFixture.LIMIT)
+                            .parallelism(1)
+                            .joinPolicy(policy)
+                            .cancelOn(request));
+            var handingOff = worker.submit(first.get(5, SECONDS));
+            try {
+                await(refillBlocked);
+                assertThat(batch.results()).allSatisfy(task -> assertThat(task).isDone());
+                assertThat(batch.submitCanceller()).isNotDone();
+                request.set(null);
+                assertThat(batch.submitCanceller()).isCancelled();
+                assertThat(batch.finish().valuesOrThrow()).containsExactly(1, 2);
+                assertThat(handingOff.isDone()).isFalse();
+                assertThat(fixture.clock.pendingHandles()).isZero();
+            } finally {
+                release.countDown();
+                handingOff.get(5, SECONDS);
+            }
+        } finally {
+            worker.shutdownNow();
+            assertThat(worker.awaitTermination(5, SECONDS)).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void closeAndParentCancellationOnlyDrainTheCompletedChildSubmission(JoinPolicy policy) throws Exception {
+        for (boolean close : List.of(true, false)) {
+            var parent = CancellationToken.create();
+            var child = new CancellationToken(parent);
+            var independent = new CancellationToken(child);
+            var member = SettableFuture.<Integer>create();
+            var submission = new SettlementPromise();
+            var clock = new ManualClock();
+            var batch = PreparedStates.batchOver(child, List.of(member), Duration.ZERO, submission);
+            var nested = PreparedStates.bindSingleton(independent, Futures.immediateVoidFuture(), clock.scheduler());
+            var all = ScopeJoin.bind(child, List.of(member), submission, clock.scheduler(), policy);
+            var decisions = new java.util.ArrayList<CancellationToken.State>();
+            child.addStateListener(decisions::add);
+
+            member.set(42);
+            assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+            assertThat(submission).isNotDone();
+            if (close) {
+                batch.close();
+            } else {
+                parent.cancel();
+            }
+            assertThat(submission.wasInterrupted()).isTrue();
+            assertThat(all).isCancelled();
+            assertThat(parent.linkedChildCount()).isZero();
+            assertThat(decisions).containsExactly(CancellationToken.State.COMPLETED);
+            assertThat(batch.finish().valuesOrThrow()).containsExactly(42);
+            assertThat(nested).isNotDone();
+            nested.set(null);
+        }
+    }
+
     @Test
     void awaitAllSkipsTheCombineAndReleasesSubmissionWhileTheLastRefillIsBlocked() throws Exception {
         var failure = new IllegalStateException("first mapper");
