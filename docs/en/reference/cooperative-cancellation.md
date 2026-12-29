@@ -137,6 +137,9 @@ with the call. It can run on a deadline worker, a sibling, the thread completing
 
 - Any cancellation source can trigger each registration at most once.
   Even a successful race cancels unfinished candidates.
+- If a nested call times out first on the same thread, an enclosing cancellation
+  can deliver its pending abort before interrupting that thread. Two independent
+  deliveries can overlap.
 - If already cancelled or expired, registration runs the abort immediately on your
   thread and returns normally. Outside a task it registers nothing.
 - Closing the registration or finishing the task disarms it. An abort that already

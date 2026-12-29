@@ -487,7 +487,9 @@ final class CancellationToken extends CancellationTarget {
         if (!state.compareAndSet(RUNNING, terminal)) {
             return false;
         }
-        if (parent != null && terminal != PROPAGATED_CANCELLED && !(terminal == TIMEOUT && escalateMemberTimeout)) {
+        // A checkpoint cannot run aborts. An enclosing cancellation can still
+        // interrupt this execution inline before its own alarm takes delivery.
+        if (parent != null && terminal != PROPAGATED_CANCELLED && terminal != TIMEOUT) {
             parent.children.remove(this);
         }
         RequestCancellationLink cancellation = requestCancellationLink;
@@ -529,8 +531,7 @@ final class CancellationToken extends CancellationTarget {
             CancellationToken node = affected.get(i);
             for (CancellationToken child : node.children) {
                 child.publish(PROPAGATED_CANCELLED);
-                boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT;
-                if ((child.state() == PROPAGATED_CANCELLED || timedOutMember)
+                if ((child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT)
                         && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
                     affected.add(child);
                 }
