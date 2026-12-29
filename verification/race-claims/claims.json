@@ -1173,6 +1173,22 @@
       "note": "The timeout publisher is held after the member decision. The interruptible task records the number of aborts already delivered at interruption."
     },
     {
+      "id": "rollback-delivers-published-cancellation",
+      "protocol": "Admission recovery",
+      "claim": "Rollback delivers a pending cancellation before retiring its alarm and interrupting prepared work.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+      "mutations": [
+        {
+          "find": "recover(failure, token, token::cancelForStartupFailure);",
+          "replace": "recover(failure, token, token::cancel);"
+        }
+      ],
+      "tests": "BatchStartupFailureTest#rollbackDeliversTheCheckpointTimeoutBeforeRetiringItsAlarm,GroupRecoveryDeliveryTest#failedHandoffDeliversAnAlreadyConfirmedTimeoutBeforeInterruptingTheWorker",
+      "expect": "failure",
+      "note": "After a checkpoint confirms expiry, fail assembly or a later handoff while the first worker keeps a live abort. The event log must show the abort before interruption."
+    },
+    {
       "id": "losing-member-keeps-group-timeout",
       "protocol": "Direct member cancellation",
       "claim": "A losing direct cancellation cannot independently cancel siblings when a checkpoint has already committed the group timeout.",

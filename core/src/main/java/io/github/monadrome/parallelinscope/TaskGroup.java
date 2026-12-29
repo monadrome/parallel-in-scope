@@ -501,8 +501,7 @@ final class TaskGroup<R> implements AutoCloseable {
             // One broken cancellation listener can interrupt the parent cascade. Signal the
             // task's abort hooks independently before falling back to future cancellation.
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
-            admission.recover(failure, token, token::commitAncestorCancellation);
-            admission.recover(failure, token, token::releaseDeadline);
+            admission.retireStartup(token, failure);
             admission.cancelPrepared(member.future, failure);
             AdoptedSource source = member.adopted;
             if (source != null) {

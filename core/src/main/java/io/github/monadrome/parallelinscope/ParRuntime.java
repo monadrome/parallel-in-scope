@@ -514,7 +514,7 @@ public final class ParRuntime implements AutoCloseable {
 
         /** Retire the timer even if terminating the failed admission throws. */
         void retireStartup(CancellationToken token, Throwable failure) {
-            recover(failure, token, token::cancel);
+            recover(failure, token, token::cancelForStartupFailure);
             recover(failure, token, token::releaseDeadline);
         }
 

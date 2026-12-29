@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -13,18 +14,22 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Separate rollback before the registry is complete from cleanup after an executor accepted work. */
@@ -33,6 +38,47 @@ class BatchStartupFailureTest {
     private static final ParId POOL = ParId.of("worker");
     private static final ScopeLocal<String> KEY = ScopeLocal.named("tenant");
     private static final Duration LIMIT = Duration.ofMinutes(1);
+
+    @ParameterizedTest
+    @EnumSource(BatchAdmissionFixture.Terminal.class)
+    void rollbackDeliversTheCheckpointTimeoutBeforeRetiringItsAlarm(BatchAdmissionFixture.Terminal terminal)
+            throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        var confirmed = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var events = new ConcurrentLinkedQueue<String>();
+        var failure = new AssertionError("late assembly failure");
+        try (var fixture = new BatchCombineFixture();
+                AutoCloseable ignored = PreparedStates.failBatchAssembly(confirmed, failure)) {
+            fixture.mapper.action = worker::execute;
+            var combine = new AtomicInteger();
+            MappedBatch<Integer> batch = fixture.map
+                    .batch("assembly", LIMIT)
+                    .closeGrace(Duration.ofSeconds(2))
+                    .map(List.of(1), value -> {
+                        try (var registration = Checkpoints.onCancellation(() -> events.add("abort"))) {
+                            fixture.clock.advanceWithoutFiring(LIMIT);
+                            var timeout = assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                            confirmed.countDown();
+                            assertThrows(InterruptedException.class, () -> release.await(10, TimeUnit.SECONDS));
+                            events.add("interrupted");
+                            throw timeout;
+                        }
+                    });
+
+            assertThatThrownBy(() -> terminal.run(fixture.combine, batch, combine))
+                    .isSameAs(failure);
+            assertThat(confirmed.getCount()).isZero();
+            fixture.runtime.close();
+            assertThat(fixture.runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+            assertThat(fixture.clock.pendingHandles()).isZero();
+            assertThat(combine.get()).isZero();
+            assertThat(events).containsExactly("abort", "interrupted");
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
 
     @Test
     void incompletePreparationCancelsThePrefixAndRevokesItsInputs() throws Exception {

@@ -473,6 +473,14 @@ existing aborts, walk sibling branches or submit a broadcast. The timer remains
 responsible for expiry delivery even when a checkpoint observed expiry first.
 Other cancellation sources retain their own delivery responsibility.
 
+**Admission failure.** Rollback can remove the final timer after a checkpoint
+has committed a timeout. Before retiring the registration or cancelling prepared
+futures individually, rollback MUST claim any still-pending delivery for that
+path. This includes a shared timeout, a tighter member's own timeout and
+a request that has committed without starting its listener pass. Handling only
+propagated cancellation would skip the member's live aborts. A competing
+publisher that resumes later cannot claim the same delivery again.
+
 **Delivery.** Each propagating thread MUST first publish all decisions for
 the branches it covers, then synchronously notify listeners including live
 aborts, then request cancellation of the affected futures with interruption.
