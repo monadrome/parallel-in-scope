@@ -41,6 +41,24 @@ class BatchRaceFreezeOrderTest {
     }
 
     @Test
+    void expiryBeforeBindingClosesTheRaceWithoutAcceptingAnyCandidate() {
+        ManualClock clock = new ManualClock();
+        CancellationToken token = new CancellationToken(null, 1L, clock.ticker(), clock.scheduler());
+        SettableFuture<String> candidate = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, Collections.singletonList(candidate));
+        clock.advanceWithoutFiring(java.time.Duration.ofNanos(1));
+
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler());
+
+        assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        assertThat(candidate.isCancelled()).isTrue();
+        assertThat(race.isCancelled()).isTrue();
+        assertThat(race.winnerIndices()).isEmpty();
+        assertThat(race.decidingMiss()).isEqualTo(-1);
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
     void theFreezeWaitsForTheRaceToCommitTheToken() throws Exception {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> element = SettableFuture.create();

@@ -80,7 +80,7 @@ final class QuorumRace extends AbstractFuture<Object> {
      */
     ListenableFuture<?> bindRace(ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
         ListenableFuture<?> allFutures = ScopeJoin.allWork(candidates, submitCanceller);
-        return token.bindOutcome(allFutures, timer, commit -> {
+        ListenableFuture<?> completion = token.bindOutcome(allFutures, timer, commit -> {
             decisionCommit = won -> {
                 // A losing decision can help drain once the listener pass finishes.
                 commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
@@ -88,6 +88,12 @@ final class QuorumRace extends AbstractFuture<Object> {
             };
             return this;
         });
+        // Expired admission cancels the work without connecting a business outcome.
+        // Candidate cancellation is no longer a miss once the token has committed.
+        if (decisionCommit == null) {
+            cancel(true);
+        }
+        return completion;
     }
 
     /**

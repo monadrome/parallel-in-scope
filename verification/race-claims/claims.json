@@ -1203,6 +1203,22 @@
       "tests": "BatchRaceKTest#aSuccessAfterCheckpointExpiryKeepsItsValueButCannotJoinTheWinnerPrefix",
       "expect": "failure",
       "note": "Hold the alarm until both the first reply and the later return have settled. Only the first position can win."
+    },
+    {
+      "id": "expired-race-closes-before-handoff",
+      "protocol": "Batch race decision",
+      "claim": "A race whose deadline expired before binding closes even when no candidate can be accepted.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "        if (decisionCommit == null) {\n            cancel(true);\n        }\n",
+          "replace": ""
+        }
+      ],
+      "tests": "BatchRaceFreezeOrderTest#expiryBeforeBindingClosesTheRaceWithoutAcceptingAnyCandidate",
+      "expect": "failure",
+      "note": "Without direct closure the sole candidate is cancelled but the race remains pending, so the caller waits forever."
     }
   ]
 }
