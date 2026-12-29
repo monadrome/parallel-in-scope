@@ -244,14 +244,18 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes only.
 Calling `recordTimings()` alone enables counts under `other`. Reads during updates are approximate.
 
+The example above selects `Kind.BATCH` for a plain batch. Use `timings.tasks()` for elements,
+race candidates or group members. For a combine, select `ParRuntimeStats.Kind.COMBINED_BATCH`
+or `ParRuntimeStats.Kind.GROUP` in `scope(name, kind)` and read `timings.combine()` from that selection.
+
 | Timer | What the interval includes |
 |---|---|
 | `scopeDuration()` | From scope entry through result freezing, including cleanup. |
 | `cleanupDuration()` | Bounded waits for execution exit and publication of observations. |
-| `timings.tasks().preSubmissionDuration()` | From task preparation to the executor call, including time waiting for a batch slot. A combine can also wait for inputs. |
-| `timings.tasks().dispatchDuration()` | From the executor call to execution start, including inline dispatch and context setup. Check pool metrics before attributing this time to queueing. |
+| `TaskTimings.preSubmissionDuration()` | From preparation to the executor call. For a batch slot, read `timings.tasks().preSubmissionDuration()`. For a combine waiting on inputs, read `timings.combine().preSubmissionDuration()`. |
+| `TaskTimings.dispatchDuration()` | From the executor call to execution start, including inline dispatch and context setup. Check pool metrics before attributing this time to queueing. |
 
-The last two timers cover the same observed executor tasks. Adopted futures have no handoff
+Within each `TaskTimings` instance, the last two timers cover the same observed executor tasks. Adopted futures have no handoff
 and contribute only to `waitDuration()` and `executionDuration()`.
 
 Task wait and execution times come from started tasks observed at return. Two zero timestamps mark

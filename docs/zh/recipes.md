@@ -226,14 +226,18 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 按逻辑任务数统计作用域规模。只需计数和规模分布时可省略 `recordTimings()`。
 单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。并发更新期间读数为近似值。
 
+上例用 `Kind.BATCH` 查询普通批次。`timings.tasks()` 统计批次元素、竞速候选或任务组成员。
+要看合并任务，请在 `scope(name, kind)` 中选择 `ParRuntimeStats.Kind.COMBINED_BATCH`
+或 `ParRuntimeStats.Kind.GROUP`，再读取相应的 `timings.combine()`。
+
 | 计时器 | 统计范围 |
 |---|---|
 | `scopeDuration()` | 从进入作用域到冻结结果，包括清理阶段。 |
 | `cleanupDuration()` | 有界等待执行退出和观测发布的耗时。 |
-| `timings.tasks().preSubmissionDuration()` | 从准备任务到调用执行器，包括等待批次窗口空位的时间。合并任务还可能等候输入。 |
-| `timings.tasks().dispatchDuration()` | 从调用执行器到执行开始，包括内联调度和上下文安装。判断是否排队还需查看线程池指标。 |
+| `TaskTimings.preSubmissionDuration()` | 从准备任务到调用执行器。批次元素等待窗口空位的时间包含在 `timings.tasks().preSubmissionDuration()` 中，合并任务等候输入的时间包含在 `timings.combine().preSubmissionDuration()` 中。 |
+| `TaskTimings.dispatchDuration()` | 从调用执行器到执行开始，包括内联调度和上下文安装。判断是否排队还需查看线程池指标。 |
 
-后两个计时器统计同一批有最终观测的执行器任务。接管的外部 future 不经过执行器，
+同一个 `TaskTimings` 对象中的后两个计时器统计同一批有最终观测的执行器任务。接管的外部 future 不经过执行器，
 仅计入 `waitDuration()` 和 `executionDuration()`。
 
 只有已启动且返回时有观测的任务才贡献等待和执行耗时。开始和结束时间戳都为零时表示没有执行区间。
