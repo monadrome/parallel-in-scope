@@ -36,6 +36,7 @@ final class Deadline {
         this.scheduler = scheduler;
     }
 
+    /** Equal and later limits preserve this exact identity for timeout ownership. */
     Deadline cappedAt(long requested) {
         return requested < due ? new Deadline(requested, ticker, scheduler) : this;
     }

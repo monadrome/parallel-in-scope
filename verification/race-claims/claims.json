@@ -621,6 +621,22 @@
       "note": "The mutation makes every bind fail-fast; the token test sees FAIL_FAST and a cancelled sibling, the window test sees the unsubmitted elements abandoned, and the batch use case sees siblings cancelled."
     },
     {
+      "id": "cancel-recheck-after-child-link",
+      "protocol": "CancellationToken construction",
+      "claim": "A child linking after its parent has drained the cancellation tree must still confirm the existing decision before construction returns.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                confirmCancellation();\n                deliverCancellation();",
+          "replace": "                parent.children.remove(this);"
+        }
+      ],
+      "tests": "ParentChildResultRetentionTest#childCreatedFromAlreadyCancelledParentIsReleasedDuringConstruction",
+      "expect": "failure",
+      "note": "Use an already cancelled parent so that no later broadcast can hide a missed confirmation. The child must be PROPAGATED_CANCELLED even after its link is released."
+    },
+    {
       "id": "completed-token-does-not-propagate",
       "protocol": "CancellationToken completed-parent boundary",
       "claim": "A parent token that committed COMPLETED, including an AWAIT_ALL scope whose members failed, must not propagate cancellation to its still-running children; every cancelling state, including a FAIL_FAST or TIMEOUT parent of an AWAIT_ALL child, still does.",
