@@ -94,6 +94,12 @@ that wins `UNCLAIMED -> SKIPPED` prevents entry. If the worker has already
 claimed the execution, it can still enter the callable after cancellation.
 The record stays outstanding until that execution exits.
 
+`SlidingWindowSubmitterTest` checks both orders in a window of one. A queued
+command cancelled before its claim skips the callable. When the second command
+pauses during context replay, cancelling its view lets the third command finish
+before the second enters user code. All three futures can then be settled while
+the batch still awaits the second execution's exit.
+
 ## Residuals
 
 - Each historical (terminal) child batch still accumulates one `ParentCancellationLink` node constant on

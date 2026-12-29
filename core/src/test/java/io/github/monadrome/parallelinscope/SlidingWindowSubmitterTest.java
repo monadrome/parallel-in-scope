@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -22,11 +23,13 @@ import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -280,6 +283,63 @@ class SlidingWindowSubmitterTest {
         assertThat(tracker.isDone()).isTrue();
     }
 
+    @Test
+    void cancelledRefillReturnsCapacityBeforeTheClaimedExecutionExits() throws Exception {
+        CountDownLatch claimed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger replays = new AtomicInteger();
+        TransmittableThreadLocal<Boolean> gate = new TransmittableThreadLocal<Boolean>() {
+            @Override
+            protected void beforeExecute() {
+                // Replay follows the execution claim and precedes the mapper's entry checkpoint.
+                if (replays.incrementAndGet() == 2) {
+                    claimed.countDown();
+                    SettleSignallingExecutor.await(release);
+                }
+            }
+        };
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (BatchQueueFixture fixture = new BatchQueueFixture()) {
+            gate.set(true);
+            List<Integer> entered = new CopyOnWriteArrayList<>();
+            try (TaskBatch<Integer> batch = fixture.par.submitBatch(
+                    Arrays.asList(1, 2, 3),
+                    value -> {
+                        entered.add(value);
+                        return value;
+                    },
+                    BatchQueueFixture.OPTIONS.parallelism(1).joinPolicy(JoinPolicy.AWAIT_ALL))) {
+                List<Runnable> handed = fixture.queue.accepted;
+                assertThat(handed).hasSize(1);
+                handed.get(0).run();
+                assertThat(handed).hasSize(2);
+                Future<?> running = worker.submit(handed.get(1));
+                try {
+                    assertThat(claimed.await(5, TimeUnit.SECONDS)).isTrue();
+                    assertThat(batch.submitCanceller().isDone()).isFalse();
+                    assertThat(batch.results().get(1).cancel(false)).isTrue();
+                    assertThat(handed).hasSize(3);
+                    assertThat(batch.submitCanceller().isDone()).isTrue();
+                    assertThat(batch.submitCanceller().get(0, TimeUnit.NANOSECONDS))
+                            .isEqualTo(2);
+                    handed.get(2).run();
+                    assertThat(entered).containsExactly(1, 3);
+                    assertThat(batch.results()).allMatch(Future::isDone);
+                    assertThat(batch.awaitExecutionExit(Duration.ZERO)).isFalse();
+                } finally {
+                    release.countDown();
+                }
+                running.get(5, TimeUnit.SECONDS);
+                assertThat(entered).containsExactly(1, 3, 2);
+                assertThat(batch.results().get(1).isCancelled()).isTrue();
+                assertThat(batch.awaitExecutionExit(Duration.ZERO)).isTrue();
+            }
+        } finally {
+            gate.remove();
+            worker.shutdownNow();
+        }
+    }
+
     private enum WindowStop {
         INITIAL_REJECTION,
         REFILL_REJECTION,
@@ -424,6 +484,8 @@ class SlidingWindowSubmitterTest {
 
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
+            assertThat(batch.results()).allMatch(Future::isDone);
+            assertThat(batch.submitCanceller().isDone()).isTrue();
             assertThat(batch.results())
                     .extracting(future -> future.get(1, TimeUnit.SECONDS))
                     .containsExactly(1, 2);
