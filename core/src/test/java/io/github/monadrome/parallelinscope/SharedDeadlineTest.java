@@ -1,0 +1,246 @@
+package io.github.monadrome.parallelinscope;
+
+import static com.google.common.base.Verify.verifyNotNull;
+import static io.github.monadrome.parallelinscope.CancellationReason.Kind.ABORTED_BY_FAIL_FAST;
+import static io.github.monadrome.parallelinscope.CancellationReason.Kind.DEADLINE_EXCEEDED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
+import static io.github.monadrome.parallelinscope.GroupScheduleFixture.*;
+import static io.github.monadrome.parallelinscope.TerminationAssertions.*;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class SharedDeadlineTest {
+    @Test
+    void nestedBatchOrThrowAcknowledgesTheOuterTimeoutBeforeTheAlarmReachesSiblings() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        CompletableFuture<CancellationToken> listening = new CompletableFuture<>();
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger aborts = new AtomicInteger();
+        AtomicInteger queuedEntries = new AtomicInteger();
+        AtomicReference<TaskBatchResult<String>> inner = new AtomicReference<>();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<Void> outer = fixture.runtime
+                        .groupDraft("outer", LIMIT)
+                        .par(FIRST, fixture.queued, () -> {
+                            TaskBatchResult<String> batch = fixture.direct
+                                    .batchInheriting("inner")
+                                    .<String, String>map(List.of("item"), item -> {
+                                        assertEquals(1, fixture.clock.pendingHandles());
+                                        fixture.clock.advanceWithoutFiring(LIMIT);
+                                        CancellationException signal =
+                                                assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                                        CancellationToken token = currentToken();
+                                        assertEquals(PROPAGATED_CANCELLED, token.state());
+                                        assertEquals(
+                                                PROPAGATED_CANCELLED,
+                                                parent(token).state());
+                                        assertEquals(
+                                                TIMEOUT, parent(parent(token)).state());
+                                        throw signal;
+                                    })
+                                    .runAll();
+                            inner.set(batch);
+                            batch.orThrow();
+                            return "unexpected";
+                        })
+                        .par(SECOND, fixture.queued, () -> {
+                            try (var ignored = Checkpoints.onCancellation(aborts::incrementAndGet)) {
+                                listening.complete(currentToken());
+                                assertTrue(Uninterruptibles.awaitUninterruptibly(release, 10, SECONDS));
+                                return "late";
+                            }
+                        })
+                        .par(SOURCE, fixture.queued, () -> {
+                            queuedEntries.incrementAndGet();
+                            return "queued";
+                        })
+                        .submitAll()) {
+            Future<?> sibling = worker.submit(fixture.commands.get(1));
+            CancellationToken listeningToken = listening.get(5, SECONDS);
+            fixture.commands.get(0).run();
+            TaskBatchResult<String> batch = verifyNotNull(inner.get());
+            assertScopeCancelled(batch.termination(), DEADLINE_EXCEEDED);
+            assertCancelled(batch.results().get(0).termination(), DEADLINE_EXCEEDED);
+            assertCancelled(outer.findMember(FIRST.name()).orElseThrow().termination(), DEADLINE_EXCEEDED);
+            assertEquals(RUNNING, listeningToken.state());
+            assertEquals(0, aborts.get());
+            assertFalse(outer.findMember(SOURCE.name()).orElseThrow().isDone());
+
+            fixture.clock.advance(Duration.ZERO);
+            assertTrue(outer.convergenceFuture().isDone());
+            assertEquals(PROPAGATED_CANCELLED, listeningToken.state());
+            assertEquals(1, aborts.get());
+            release.countDown();
+            sibling.get(5, SECONDS);
+            fixture.commands.get(2).run();
+            assertEquals(0, queuedEntries.get());
+            TaskGroupResult<Void> result = outer.finish();
+            assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED);
+            for (TaskKey<String> key : List.of(FIRST, SECOND, SOURCE)) {
+                assertCancelled(result.resultOf(key).termination(), DEADLINE_EXCEEDED);
+            }
+            assertEquals(1, aborts.get());
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void exceptionRelayedAcrossBranchesIsAUserFailureUntilTheReceivingGroupAcceptsCancellation() throws Exception {
+        CompletableFuture<CancellationException> data = new CompletableFuture<>();
+        AtomicReference<TaskGroupResult<Void>> inner = new AtomicReference<>();
+        SettableFuture<String> pending = SettableFuture.create();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<Void> outer = fixture.runtime
+                        .groupDraft("outer", LIMIT)
+                        .par(FIRST, fixture.queued, () -> {
+                            fixture.clock.advanceWithoutFiring(LIMIT);
+                            CancellationException signal =
+                                    assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                            data.complete(signal);
+                            throw signal;
+                        })
+                        .par(SECOND, fixture.queued, () -> {
+                            CancellationToken root = parent(currentToken());
+                            try (TaskGroup<Void> receiver = fixture.runtime
+                                    .groupDraftInheriting("receiver")
+                                    .adopt(SOURCE, pending)
+                                    .par(FIRST, fixture.direct, () -> {
+                                        // Run the sender after the receiver passes its entry checkpoint.
+                                        fixture.commands.get(0).run();
+                                        assertEquals(TIMEOUT, root.state());
+                                        assertEquals(
+                                                RUNNING, parent(currentToken()).state());
+                                        assertEquals(RUNNING, currentToken().state());
+                                        throw data.get(5, SECONDS);
+                                    })
+                                    .submitAll()) {
+                                assertTrue(receiver.convergenceFuture().isDone());
+                                inner.set(receiver.finish());
+                            }
+                            return "handled";
+                        })
+                        .submitAll()) {
+            fixture.commands.get(1).run();
+            assertTrue(outer.convergenceFuture().isDone());
+            TaskGroupResult<Void> receiver = verifyNotNull(inner.get());
+            assertScopeFailed(receiver.termination(), FailureCause.Kind.USER_CODE_FAILURE);
+            assertUserFailure(receiver.resultOf(FIRST).termination());
+            assertSame(data.get(5, SECONDS), receiver.resultOf(FIRST).throwable());
+            assertCancelled(receiver.resultOf(SOURCE).termination(), ABORTED_BY_FAIL_FAST);
+            assertTrue(pending.isCancelled());
+            assertScopeCancelled(outer.finish().termination(), DEADLINE_EXCEEDED);
+            fixture.clock.advance(Duration.ZERO);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aReturnAfterAcknowledgementIsDiscardedOnlyIfAnAbortStarted(boolean abort) throws Exception {
+        AtomicInteger early = new AtomicInteger();
+        AtomicInteger late = new AtomicInteger();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture()) {
+            TaskGroupResult<Void> result = fixture.runtime
+                    .group("reader", LIMIT)
+                    .par(FIRST, fixture.direct, () -> {
+                        try (var ignored = Checkpoints.onCancellation(early::incrementAndGet)) {
+                            fixture.clock.advanceWithoutFiring(LIMIT);
+                            assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                            if (abort) {
+                                Checkpoints.onCancellation(late::incrementAndGet)
+                                        .close();
+                                assertEquals(1, late.get());
+                            }
+                            return "prefix";
+                        }
+                    })
+                    .runAll();
+            fixture.clock.advance(Duration.ZERO);
+            assertEquals(0, early.get());
+            assertEquals(abort ? 1 : 0, late.get());
+            if (abort) {
+                assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED);
+                assertCancelled(result.resultOf(FIRST).termination(), DEADLINE_EXCEEDED);
+            } else {
+                assertScopeSucceeded(result.termination());
+                assertEquals("prefix", result.resultOf(FIRST).valueOrThrow());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void checkpointCompletesThePausedShorterMemberReportBeforeResponding(JoinPolicy policy) throws Exception {
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        ExecutorService timer = Executors.newSingleThreadExecutor();
+        AtomicReference<Future<?>> firing = new AtomicReference<>();
+        SettableFuture<String> pending = SettableFuture.create();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<Void> group = fixture.runtime
+                        .groupDraft("long", LIMIT)
+                        .joinPolicy(policy)
+                        .adopt(SOURCE, pending)
+                        .par(FIRST, fixture.queued, budget(30), () -> {
+                            CancellationToken member = currentToken();
+                            TokenPublicationGate.pauseAfterCommit(TIMEOUT, member, committed, release, resumed);
+                            firing.set(timer.submit(() -> fixture.clock.advance(Duration.ofNanos(30))));
+                            assertTrue(committed.await(5, SECONDS));
+                            assertEquals(TIMEOUT, member.state());
+                            assertEquals(RUNNING, parent(member).state());
+                            CancellationException signal =
+                                    assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                            assertEquals(TIMEOUT, parent(member).state());
+                            assertEquals(Duration.ofNanos(70), parent(member).remaining());
+                            throw signal;
+                        })
+                        .submitAll()) {
+            fixture.commands.get(0).run();
+            assertCancelled(group.findMember(FIRST.name()).orElseThrow().termination(), DEADLINE_EXCEEDED);
+            assertFalse(resumed.isDone());
+            assertFalse(pending.isDone());
+            release.countDown();
+            verifyNotNull(firing.get()).get(5, SECONDS);
+            assertTrue(resumed.get(5, SECONDS));
+            assertTrue(pending.isCancelled());
+            assertTrue(group.convergenceFuture().isDone());
+            TaskGroupResult<Void> result = group.finish();
+            assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED);
+            assertCancelled(result.resultOf(SOURCE).termination(), DEADLINE_EXCEEDED);
+        } finally {
+            release.countDown();
+            timer.shutdownNow();
+        }
+    }
+
+    private static CancellationToken currentToken() {
+        return verifyNotNull(TaskExecutionContext.current()).multiTaskContext().cancellationToken();
+    }
+
+    private static CancellationToken parent(CancellationToken token) {
+        return verifyNotNull(token.cancellationParent());
+    }
+}

@@ -203,27 +203,31 @@ outer `finally` — a reference for completion notification being independent of
 Task code can observe cancellation without handling interruption through
 `Checkpoints.checkpoint()`, blocking adapters and `onCancellation` aborts.
 
-Deadline (blocking adapters inside a scoped task with a finite deadline):
+On task entry, checkpoints, blocking adapters and abort registration,
+resolve [pending cancellation on this path](cancellation-propagation.md#token-commit)
+before responding. A thread can confirm inherited cancellation or expiry while
+the timer or another propagating thread is delayed. Only the current path is
+needed. Leave existing hooks and other branches to the original propagation.
+
+Blocking adapters inside a scoped task with a finite deadline follow these rules.
 
 - An adapter MUST NOT wait past the scope's deadline. It MUST read that deadline on the token's
   [own clock](cancellation-propagation.md#deadline-clock-domain) independently of timer delivery.
 - An adapter without a timeout, and `checkSleep`, MUST wait at most the remaining deadline. When
-  the deadline passes first, they MUST commit `TIMEOUT` through the existing backstop and throw the
+  the deadline passes first, they MUST confirm the timeout on this path and throw the
   cancellation acknowledgement. They have no result that can say "gave up".
 - An adapter with a timeout MUST wait at most `min(timeout, remaining deadline)` and then return
   its ordinary timeout result (`false`, `TimeoutException`, or a still-alive thread for
-  `checkJoin`) whichever term was shorter. When the deadline expired it MUST commit `TIMEOUT`
+  `checkJoin`) whichever term was shorter. When the deadline wins it MUST confirm the timeout
   before returning, so the reason stays `DEADLINE_EXCEEDED` and the next checkpoint throws. It
   MUST NOT throw a cancellation for reaching the deadline: its type already says "gave up". An
   interrupt that arrives because the deadline expired is reported the same way, with the flag
   restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
   or a propagated cancellation that originated in one): when another source committed first, the
   adapter MUST throw that cancellation even if the deadline has also passed since.
-- The deadline backstop MUST NOT record `TIMEOUT` over a decision an ancestor already committed:
-  when the nearest committed ancestor's propagation has not reached the token yet, the backstop
-  records that propagation (`PROPAGATED_CANCELLED`) instead. Each token keeps its own first
-  transition, so a token that already recorded its own `TIMEOUT` keeps it, and its descendants
-  inherit it, even if a farther ancestor committed something else earlier.
+- The backstop MUST preserve earlier decisions along the path. A child that
+  already committed its own `TIMEOUT` keeps it and passes it to its descendants,
+  even if a farther ancestor committed something else earlier.
 - When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
   clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
   token's clock counts.
@@ -248,22 +252,20 @@ Wake (any other cancellation source):
   cancellation interrupt (§2.4) is unchanged; one cancellation can therefore wake an adapter
   through both, and the user sees one exception.
 
-`Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
-listener per execution, firing only for interrupting states, each hook at most once, and every
-hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). One hook's
-failure MUST NOT keep the execution's other hooks from firing. No order between hooks is promised:
-a hook registered while a commit is in progress can run on the registering thread before an
-earlier one runs on the cancelling thread.
-An execution whose abort ran and that then returns a value or fails with an `Exception` MUST be
-attributed through the token, as the cancellation: the abort runs before the cascade cancels the
-execution future, so the guarded call's outcome can settle the future first, and that outcome is an
-artifact of the closed resource (an exception, or a value read from a truncated stream), not the
-task's result. An `Error` MUST stay a failure. Accepted residual: an unrelated `Exception` or a
-genuine value produced after the abort ran is attributed as the cancellation too; the cancellation
-committed before the abort, and the cascade alone would have recorded the same outcome. An abort
-registered on an already-cancelled or already-expired scope MUST run at once on the registering
-thread and the call MUST return normally. Abort failures MUST be logged at `DEBUG` and MUST NOT
-change results.
+`Checkpoints.onCancellation(AutoCloseable)` shares the wait window's registration
+machinery. Each hook MUST fire at most once, only for cancellation. Closing a
+registration or exiting the execution disarms pending hooks. An already cancelled
+or expired path triggers the new hook immediately on the registering thread after
+path confirmation, and registration returns normally. When registration races
+delivery, only one thread may claim that hook. There is no order between hooks.
+Log abort failures at `DEBUG` without changing results or skipping other hooks.
+
+Record **abort start** for this execution before invoking the action. A socket
+close can immediately unblock a read with a truncated value, before the abort
+returns or future cancellation arrives. Apply [settlement rules](task-group-cancellation.md#outcome-attribution-mapping)
+from that point even for an unrelated `Exception` or a genuine value, since the
+framework cannot tell them apart from effects of the abort. Mere registration,
+disarming or cancellation confirmation provides no such evidence.
 
 Polling introduces wakeups and makes responsiveness depend on the slice size.
 A timed adapter already has a timeout result. Throwing when the deadline was
@@ -306,8 +308,8 @@ translation.
 Checkpoint cancellation confirmations are marked by source and attributed by token:
 
 - `Checkpoints` MUST throw a cancellation confirmation carrying the library-origin marker only
-  when it reads a **committed** cancellation token; the deadline backstop re-reads the token
-  after committing `TIMEOUT` itself, and only a committed state counts. The marker MUST be
+  when it reads a **committed** cancellation token after confirming the path.
+  The marker MUST be
   attached by the library at construction time (the package-private final subclass
   `CheckpointCancellation`); user code MUST NOT be able to construct or subclass a marked
   instance.

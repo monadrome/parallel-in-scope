@@ -1,6 +1,5 @@
 package io.github.monadrome.parallelinscope;
 
-import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,7 +8,6 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,14 +20,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Reference-retention contract between a running parent scope and its completed child scopes: the
- * parent's cancellation listener must not keep child business results alive.
+ * parent's cancellation tree must not keep child business results alive.
  *
  * <p>A parent execution that loops over child scopes, consuming and discarding each page of results,
  * used to retain every historical child result through the parent token's listener list until the
@@ -169,24 +166,24 @@ class ParentChildResultRetentionTest {
 
     /**
      * Child-reference release is deterministic and must not wait for GC: once a child token commits
-     * any terminal state, its parent cancellation link no longer reaches the child.
+     * its own cancellation, its parent cancellation link no longer reaches the child.
      */
     @Test
     void terminalChildIsReleasedFromParentCancellationLinkDeterministically() throws Exception {
         PreparedStates.TokenPair tokens = PreparedStates.parentChild();
         CancellationToken child = tokens.child();
 
+        assertThat(tokens.parent().linkedChildCount()).isOne();
         child.cancel();
 
-        assertThat(retainedChild(child))
+        assertThat(tokens.parent().linkedChildCount())
                 .as("a terminal child token must not remain reachable from its parent cancellation link")
-                .isNull();
+                .isZero();
     }
 
     /**
-     * Construction window: a parent whose future is already terminal runs the listener inline
-     * during {@code addListener}. The holder must already be installed then, so the synchronous
-     * propagated cancellation releases the child reference instead of retaining it afterwards.
+     * A child that joins an already cancelled parent accepts cancellation during construction
+     * and releases its link even if the parent broadcast has finished.
      */
     @Test
     void childCreatedFromAlreadyCancelledParentIsReleasedDuringConstruction() throws Exception {
@@ -194,9 +191,9 @@ class ParentChildResultRetentionTest {
         CancellationToken child = tokens.child();
 
         assertThat(child.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
-        assertThat(retainedChild(child))
+        assertThat(tokens.parent().linkedChildCount())
                 .as("the inline propagated cancellation must release the child reference installed in the constructor")
-                .isNull();
+                .isZero();
     }
 
     @Test
@@ -212,7 +209,7 @@ class ParentChildResultRetentionTest {
                         CancellationToken token = java.util.Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext()
                                 .cancellationToken();
-                        int listenersBefore = parentCancellationListeners(token);
+                        int listenersBefore = token.linkedChildCount();
                         assertThat(par.batchInheriting("null-child")
                                         .map(null, value -> value)
                                         .runAll()
@@ -223,7 +220,7 @@ class ParentChildResultRetentionTest {
                                         .runAll()
                                         .valuesOrThrow())
                                 .isEmpty();
-                        assertThat(parentCancellationListeners(token)).isEqualTo(listenersBefore);
+                        assertThat(token.linkedChildCount()).isEqualTo(listenersBefore);
                         return 1;
                     },
                     TaskOptions.timeout(Duration.ofSeconds(30)));
@@ -309,62 +306,9 @@ class ParentChildResultRetentionTest {
         }
     }
 
-    private static void verifyReleasedOnlyChild(CancellationToken token) throws Exception {
+    private static void verifyReleasedOnlyChild(CancellationToken token) {
         assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
-        assertThat(parentCancellationListeners(token)).isOne();
-        Object node = verifyNotNull(firstListener(token));
-        Field task = node.getClass().getDeclaredField("task");
-        task.setAccessible(true);
-        Object listener = task.get(node);
-        // Guava keeps the callback node. Only the link's child reference must have gone away.
-        Field capture = java.util.Arrays.stream(listener.getClass().getDeclaredFields())
-                .filter(field -> field.getType().getSimpleName().equals("ParentCancellationLink"))
-                .findFirst()
-                .orElseThrow();
-        capture.setAccessible(true);
-        assertThat(linkedChild(capture.get(listener))).isNull();
-    }
-
-    private static @Nullable Object firstListener(CancellationToken token) throws Exception {
-        Field futureField = CancellationToken.class.getDeclaredField("futureToken");
-        futureField.setAccessible(true);
-        Object future = futureField.get(token);
-        Field listenersField = Class.forName("com.google.common.util.concurrent.AbstractFutureState")
-                .getDeclaredField("listenersField");
-        listenersField.setAccessible(true);
-        return listenersField.get(future);
-    }
-
-    private static int parentCancellationListeners(CancellationToken token) throws Exception {
-        Object listener = firstListener(token);
-        if (listener == null) {
-            return 0;
-        }
-        Field nextField = listener.getClass().getDeclaredField("next");
-        nextField.setAccessible(true);
-        int count = 0;
-        while (listener != null) {
-            count++;
-            listener = nextField.get(listener);
-        }
-        return count;
-    }
-
-    /** Reads the child reference retained by a token's parent cancellation link, if any. */
-    private static @Nullable CancellationToken retainedChild(CancellationToken token) throws Exception {
-        Field linkField = CancellationToken.class.getDeclaredField("parentCancellationLink");
-        linkField.setAccessible(true);
-        Object link = linkField.get(token);
-        if (link == null) {
-            return null;
-        }
-        return linkedChild(link);
-    }
-
-    private static @Nullable CancellationToken linkedChild(Object link) throws Exception {
-        Field childField = link.getClass().getDeclaredField("child");
-        childField.setAccessible(true);
-        return (CancellationToken) childField.get(link);
+        assertThat(token.linkedChildCount()).isZero();
     }
 
     private static byte[] childPage(Par child) {
@@ -397,7 +341,7 @@ class ParentChildResultRetentionTest {
             Thread.sleep(50);
         }
         assertThat(live)
-                .as("parent listener chain must not retain %s completed child payloads", live)
+                .as("parent cancellation tree must not retain %s completed child payloads", live)
                 .isZero();
     }
 

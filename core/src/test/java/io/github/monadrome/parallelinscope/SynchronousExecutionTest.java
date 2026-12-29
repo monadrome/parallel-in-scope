@@ -236,10 +236,8 @@ class SynchronousExecutionTest {
         tokenField.setAccessible(true);
         CancellationToken groupToken = (CancellationToken) Verify.verifyNotNull(tokenField.get(group));
         // Model preemption after the group commits cancellation, before member propagation.
-        groupToken.addStateListener(terminal -> {
-            committed.countDown();
-            Uninterruptibles.awaitUninterruptibly(propagate);
-        });
+        java.util.concurrent.CompletableFuture<Boolean> resumed = new java.util.concurrent.CompletableFuture<>();
+        TokenPublicationGate.pauseAfterCommit(state, groupToken, committed, propagate, resumed);
         // Hold later aggregate callbacks so the member's recorded failure stays readable.
         group.convergenceFuture()
                 .addListener(
@@ -292,6 +290,7 @@ class SynchronousExecutionTest {
             canceller.join(3000);
         }
         assertThat(canceller.isAlive()).isFalse();
+        assertThat(resumed.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @ParameterizedTest

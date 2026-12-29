@@ -276,9 +276,14 @@ class CancellationPropagationDeadlinePropertyTest {
             AtomicInteger entries = new AtomicInteger();
             ExecutionPhaseHintFuture<Integer> work = ExecutionPhaseHintFuture.create(entries::incrementAndGet);
             var all = ScopeJoin.bind(token, List.of(work), Futures.immediateVoidFuture(), clock.scheduler());
-            State expected = source.equals("parent")
-                    ? State.PROPAGATED_CANCELLED
-                    : source.equals("request") ? State.CANCELLED : now >= 2 ? State.TIMEOUT : State.RUNNING;
+            // The unbound root still owns this deadline. Only the child supplies an alarm.
+            State owner = source.equals("parent")
+                    ? State.CANCELLED
+                    : source.equals("none") && now >= 2 ? State.TIMEOUT : State.RUNNING;
+            State expected = source.equals("request")
+                    ? State.CANCELLED
+                    : owner == State.RUNNING ? State.RUNNING : State.PROPAGATED_CANCELLED;
+            assertEquals(owner, root.state(), input);
             assertEquals(expected != State.RUNNING, all.isDone(), input);
             assertEquals(expected, token.state(), input);
             assertEquals(expected != State.RUNNING, work.isCancelled(), input);
@@ -287,9 +292,43 @@ class CancellationPropagationDeadlinePropertyTest {
             assertTrue(work.isCancelled(), input);
             work.run();
             assertEquals(0, entries.get(), input);
-            assertEquals(expected == State.RUNNING ? State.TIMEOUT : expected, token.state(), input);
+            assertEquals(source.equals("none") ? State.TIMEOUT : owner, root.state(), input);
+            assertEquals(source.equals("request") ? State.CANCELLED : State.PROPAGATED_CANCELLED, token.state(), input);
+            assertEquals(source.equals("request") ? State.CANCELLED : root.state(), token.originState(), input);
             assertEquals(source.equals("request"), token.cancelledByCaller(), input);
+            assertEquals(0, clock.pendingHandles(), input);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void childEnforcesItsRemainingBudgetAfterTheParentSucceeds(boolean bindBeforeSuccess) {
+        ManualClock clock = new ManualClock();
+        CancellationToken parent = new CancellationToken(null, 3, clock.ticker());
+        SettableFuture<Object> parentWork = SettableFuture.create();
+        assertFalse(ScopeJoin.bind(parent, List.of(parentWork), Futures.immediateVoidFuture(), clock.scheduler())
+                .isDone());
+        clock.advance(Duration.ofNanos(1));
+        if (!bindBeforeSuccess) assertTrue(parentWork.set(null));
+        CancellationToken child = new CancellationToken(parent);
+        SettableFuture<Object> childWork = SettableFuture.create();
+        var all = ScopeJoin.bind(child, List.of(childWork), Futures.immediateVoidFuture(), clock.scheduler());
+        if (bindBeforeSuccess) {
+            assertEquals(1, clock.pendingHandles());
+            assertTrue(parentWork.set(null));
+        }
+        assertEquals(State.COMPLETED, parent.state());
+        assertEquals(1, clock.pendingHandles());
+        clock.advance(Duration.ofNanos(1));
+        assertEquals(State.RUNNING, child.state());
+        assertFalse(childWork.isDone());
+        assertFalse(all.isDone());
+        clock.advance(Duration.ofNanos(1));
+        assertEquals(State.TIMEOUT, child.state());
+        assertTrue(childWork.isCancelled());
+        assertTrue(all.isDone());
+        assertEquals(State.COMPLETED, parent.state());
+        assertEquals(0, clock.pendingHandles());
     }
 
     /** Records the handoff without starting any scheduler threads. */

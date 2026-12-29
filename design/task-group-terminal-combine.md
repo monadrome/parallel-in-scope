@@ -155,7 +155,7 @@ framework runs after confirming the join condition.
 1. Inside one `ParRuntime.whileOpen()`: freeze the member registry and the combine
    declaration, create the group token, all member futures, the terminal future, and the
    combine's entire runtime plumbing (token/context/TTL snapshot/structural parent), register
-   everything and publish the registry, and schedule the group deadline timer;
+   everything, publish the registry and bind the group and any tighter member deadlines.
 2. Submit the members, handling failures, rejections, timeouts, and cancellations per the
    structured rules;
 3. After all members succeed, call the target executor's `execute()` on the already-prepared
@@ -197,11 +197,13 @@ the public side reads through `terminalResult()`/`terminalValueOrThrow()`. `runA
 | combine user failure | Executes | `FAILED` (`USER_CODE_FAILURE`, original exception) | `FAILED` (`USER_CODE_FAILURE`) |
 | Executor rejection settles the future first | Submitted but rejected | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
 | Inline guard settles the future first | Combine body skipped | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
-| combine's own deadline expires first | Escalates `groupToken.timeoutCancel()` | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
+| combine's shorter timeout wins | Reports timeout to the group | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
 | group deadline expires first | Does not execute or is interrupted | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
 | ancestor cancellation | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`, or `DEADLINE_EXCEEDED` when the ancestor timed out) | `CANCELLED` with the same reason |
 | caller cancellation (`cancelOn`) | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`) | `CANCELLED` (`CANCELLED_BY_CALLER`) |
 
+The cancellation rows assume cancellation settles the combine. A value or
+failure that wins first follows [member attribution](task-group-cancellation.md#outcome-attribution-mapping).
 A registered combine always has a terminal result. Its
 [observation](synchronous-scope-exit.md#public-results) may still be absent at freeze.
 `members()` keeps containing only members. When the combine fails or is rejected,
@@ -210,10 +212,9 @@ member to avoid disguising a combine failure as a member failure.
 
 ## 8. Cancellation, deadlines, and attribution
 
-- the combine token is a child of the group token, at the same level as members; group
-  cancellation cascades to the combine through the parent listener wired at token construction —
-  an unstarted combine must not execute, and a running combine receives cooperative
-  cancellation and an interrupt request;
+- The combine token [registers as a child](cancellation-propagation.md#parent-listener-release)
+  of the group alongside the other members. Group cancellation prevents an
+  unstarted combine from running and requests interruption of a running combine.
 - the [join policy](cancellation-propagation.md#join-policy) determines which member
   completion cancels a skipped combine, including the last member under `AWAIT_ALL`;
 - apply the [member deadline rules](task-group-cancellation.md#group-deadline) to the

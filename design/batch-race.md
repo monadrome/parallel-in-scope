@@ -64,7 +64,7 @@ suffix; candidates already handed off may still supply enough successes. A rejec
 decides the race keeps the batch shape: its `FailureCause.Kind` is `SUBMISSION_REJECTED`, and its
 throwable is a `SubmissionException` whose cause is the executor's `RejectedExecutionException`.
 
-## Mechanism
+## Mechanism <a id="mechanism"></a>
 
 The race reuses the prepared batch views, [token binding](cancellation-propagation.md), the
 refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `runAll`, a nested race is an
@@ -74,23 +74,24 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
   termination before the first handoff, including an inline one. The bind installs the token
   commit on the race before submission, and the deadline and `cancelOn` share the same
-  first-wins transition. The deciding thread runs three steps in order: it commits the token,
-  completes the race (which completes the token's future and cancels child tokens), and only
-  then cancels the candidates and the submission canceller. A completed race therefore implies
-  a committed token, and a nested scope running inline in a loser reads its parent's
-  cancellation before the loser's thread is interrupted. The race needs no polling, extra
-  waiting thread or listener attached after submission.
+  first-wins transition. The deciding thread commits the token before completing
+  the race and cancelling the candidates and submission signal. Apply
+  [staged propagation](cancellation-propagation.md#token-commit) so a nested
+  scope running inline in a loser sees cancellation before that thread is
+  interrupted. The race needs no polling, extra waiting thread or listener
+  attached after submission.
 - **Window.** The refill driver claims nothing once the token has committed, so cancelling a
   running loser, whose completion runs a refill, cannot hand an unclaimed element to the
   executor ([sliding-window refill](sliding-window-refill.md)).
 - **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
   tally before cancelling the candidates, so a success whose race listener runs late does not
-  join the frozen `winnerIndices()`. A deciding race cancels its losers even when another
-  transition committed first, because a cancellation held between its commit and its cascade
-  would otherwise find the token future already completed. A deadline action that lost the
-  transition never cancels for a race, since the winner of every transition already cancels the
-  work, so it cannot interrupt a loser ahead of the child tokens; ordinary batches keep the
-  losing deadline's cascade.
+  join the frozen `winnerIndices()`. Even if a competing decision has already
+  completed the token future, cancellation must reach the outstanding work.
+  The deciding thread can request cancellation after a lost transition,
+  respecting any pending state publication and timeout delivery. A deadline action
+  that loses to quorum or a deciding miss MUST leave delivery to the deciding
+  thread. If a checkpoint confirmed timeout first, the timer still owes delivery.
+  Every cancellation path includes the submission signal.
 - **Scope termination.** The all-success derivation of an ordinary batch would read the
   cancelled losers as a cancelled scope. `TaskBatch.awaitRace` waits for the race to complete,
   then derives the race's termination from the committed token state and the race's deciding

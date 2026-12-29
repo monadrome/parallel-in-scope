@@ -487,14 +487,10 @@ final class TaskGroup<R> implements AutoCloseable {
     @SuppressWarnings("FutureReturnValueIgnored")
     private void bindMemberDeadline(MemberState member, ParRuntime global) {
         CancellationToken memberToken = member.context.multiTaskContext().cancellationToken();
-        memberToken.addStateListener(state -> {
-            if (state == CancellationToken.State.TIMEOUT) {
-                groupToken.timeoutCancel();
-            }
-        });
         if (memberToken.deadlineNanos() >= groupToken.deadlineNanos()) {
             return;
         }
+        memberToken.escalateTimeoutToGroup();
         ScopeJoin.bind(memberToken, Collections.singletonList(member.future), NO_SUBMISSION, global.timeoutScheduler());
     }
 
@@ -670,7 +666,8 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     private @Nullable CancellationReason memberCancellation(
             MemberState member, @Nullable CancellationReason whenUncommitted) {
-        if (member.context.multiTaskContext().cancellationToken().state() == CancellationToken.State.TIMEOUT) {
+        CancellationToken token = member.context.multiTaskContext().cancellationToken();
+        if (token.state() == CancellationToken.State.TIMEOUT) {
             return CancellationReason.deadlineExceeded(member.name);
         }
         return TokenOutcomes.cancellationReason(groupToken, member.name, whenUncommitted);

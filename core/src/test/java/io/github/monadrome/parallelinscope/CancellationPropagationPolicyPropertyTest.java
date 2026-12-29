@@ -11,18 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.spy;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
-import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.BatchAdmissionFixture.CountingExecutor;
 import io.github.monadrome.parallelinscope.BatchAdmissionFixture.Terminal;
-import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,7 +33,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -161,7 +156,8 @@ class CancellationPropagationPolicyPropertyTest {
                         CancellationToken token = verifyNotNull(TaskExecutionContext.current())
                                 .multiTaskContext()
                                 .cancellationToken();
-                        pauseTimeoutWinner(token, committed, release, resumed);
+                        TokenPublicationGate.pauseAfterCommit(
+                                CancellationToken.State.TIMEOUT, token, committed, release, resumed);
                         clock.advanceWithoutFiring(BatchAdmissionFixture.LIMIT);
                         Checkpoints.checkpoint();
                         return value;
@@ -184,33 +180,6 @@ class CancellationPropagationPolicyPropertyTest {
         } finally {
             release.countDown();
             worker.shutdownNow();
-        }
-    }
-
-    private static void pauseTimeoutWinner(
-            CancellationToken token,
-            CountDownLatch committed,
-            CountDownLatch release,
-            CompletableFuture<Boolean> resumed) {
-        try {
-            Field field = CancellationToken.class.getDeclaredField("state");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            AtomicReference<CancellationToken.State> state =
-                    spy((AtomicReference<CancellationToken.State>) field.get(token));
-            field.set(token, state);
-            doAnswer(call -> {
-                        boolean won = (boolean) call.callRealMethod();
-                        if (won) {
-                            committed.countDown();
-                            resumed.complete(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS));
-                        }
-                        return won;
-                    })
-                    .when(state)
-                    .compareAndSet(CancellationToken.State.RUNNING, CancellationToken.State.TIMEOUT);
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError(failure);
         }
     }
 

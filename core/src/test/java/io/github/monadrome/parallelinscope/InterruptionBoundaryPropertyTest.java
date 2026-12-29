@@ -353,44 +353,52 @@ class InterruptionBoundaryPropertyTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void nearestCommittedAncestorWinsDuringNestedNotifications(boolean nearerTimeout) {
+    void theFirstAncestorDecisionReachesTheLeafBeforeNotifications(boolean parentFirst) {
         for (State farther : List.of(State.CANCELLED, State.TIMEOUT, State.FAIL_FAST)) {
-            ManualClock clock = new ManualClock();
-            CancellationToken root = new CancellationToken(null, 1, clock.ticker());
-            CancellationToken parent = new CancellationToken(root);
-            MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
-                            BatchOptions.inheritTimeout("leaf").spec(), 1)
-                    .cancellationParent(parent)
-                    .deadlineCeilingNanos(1));
-            CancellationToken leaf = unit.cancellationToken();
-            List<State> seen = new ArrayList<>();
-            parent.addStateListener(state -> {
-                TaskExecutionContext previous = TaskExecutionContext.install(new TaskExecutionContext(unit, 0, 0));
-                try {
-                    Checkpoints.checkpoint();
-                } catch (CheckpointCancellation expected) {
-                    seen.add(leaf.ancestorCancellation());
-                    seen.add(leaf.originState());
-                } finally {
-                    TaskExecutionContext.restore(previous);
-                }
-            });
-            root.addStateListener(state -> {
-                if (nearerTimeout) parent.timeoutCancel();
-                else parent.cancel();
-            });
-            clock.advanceWithoutFiring(Duration.ofNanos(1));
-            if (farther == State.TIMEOUT) root.timeoutCancel();
-            else if (farther == State.FAIL_FAST) root.failFastCancel();
-            else root.cancel();
-            State nearest = nearerTimeout ? State.TIMEOUT : State.CANCELLED;
-            String input = "root=" + farther;
-            assertEquals(farther, root.state(), input);
-            assertEquals(nearest, parent.state(), input);
-            assertEquals(List.of(nearest, nearest), seen, input);
-            assertEquals(State.PROPAGATED_CANCELLED, leaf.state(), input);
-            assertEquals(nearest, leaf.originState(), input);
-            assertEquals(nearest, new CancellationToken(leaf).originState(), input);
+            for (State nearer : List.of(State.TIMEOUT, State.CANCELLED)) {
+                ManualClock clock = new ManualClock();
+                CancellationToken root = new CancellationToken(null, 2, clock.ticker());
+                CancellationToken parent = new CancellationToken(root, 1);
+                MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                                BatchOptions.inheritTimeout("leaf").spec(), 1)
+                        .cancellationParent(parent)
+                        .deadlineCeilingNanos(1));
+                CancellationToken leaf = unit.cancellationToken();
+                List<State> seen = new ArrayList<>();
+                parent.addStateListener(state -> {
+                    seen.add(leaf.state());
+                    TaskExecutionContext previous = TaskExecutionContext.install(new TaskExecutionContext(unit, 0, 0));
+                    try {
+                        Checkpoints.checkpoint();
+                    } catch (CheckpointCancellation expected) {
+                        seen.add(leaf.originState());
+                    } finally {
+                        TaskExecutionContext.restore(previous);
+                    }
+                });
+                Runnable decideParent = nearer == State.TIMEOUT ? parent::timeoutCancel : parent::cancel;
+                List<State> atRoot = new ArrayList<>();
+                root.addStateListener(state -> {
+                    atRoot.add(parent.state());
+                    atRoot.add(leaf.state());
+                    decideParent.run();
+                });
+                clock.advanceWithoutFiring(Duration.ofNanos(2));
+                if (parentFirst) decideParent.run();
+                if (farther == State.TIMEOUT) root.timeoutCancel();
+                else if (farther == State.FAIL_FAST) root.failFastCancel();
+                else root.cancel();
+                State expectedParent = parentFirst ? nearer : State.PROPAGATED_CANCELLED;
+                State origin = parentFirst ? nearer : farther;
+                String input = "root=" + farther + ", parent=" + nearer + ", parentFirst=" + parentFirst;
+                assertEquals(farther, root.state(), input);
+                assertEquals(expectedParent, parent.state(), input);
+                assertEquals(List.of(expectedParent, State.PROPAGATED_CANCELLED), atRoot, input);
+                assertEquals(List.of(State.PROPAGATED_CANCELLED, origin), seen, input);
+                assertEquals(State.PROPAGATED_CANCELLED, leaf.state(), input);
+                assertEquals(origin, leaf.originState(), input);
+                assertEquals(origin, new CancellationToken(leaf).originState(), input);
+            }
         }
     }
 }

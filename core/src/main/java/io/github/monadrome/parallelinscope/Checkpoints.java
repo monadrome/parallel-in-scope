@@ -148,13 +148,10 @@ public final class Checkpoints {
             return NO_REGISTRATION;
         }
         CancellationToken token = task.multiTaskContext().cancellationToken();
-        if (!token.state().shouldInterruptCurrentThread()) {
-            commitExpiredDeadline(token);
-        }
         CancellationHooks.Abort registration = task.cancellationHooks().addAbort(abort);
         /* Re-read after adding: a commit whose listener already ran cannot see this hook. The abort
          * fires at most once, so a commit racing this read is harmless. */
-        if (token.state().shouldInterruptCurrentThread()) {
+        if (token.confirmCancellation() || commitExpiredDeadline(token)) {
             registration.fire();
         }
         return registration;
@@ -758,7 +755,7 @@ public final class Checkpoints {
             }
             CancellationToken token = task.multiTaskContext().cancellationToken();
             CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();
-            if (token.state().shouldInterruptCurrentThread()) {
+            if (token.confirmCancellation()) {
                 window.close();
                 throw cancellation(token, "cancel during running", null);
             }
@@ -799,7 +796,7 @@ public final class Checkpoints {
                 }
                 throw cancellation(current, "cancel during running: deadline expired", null);
             }
-            if (current != null && current.state().shouldInterruptCurrentThread()) {
+            if (current != null && current.confirmCancellation()) {
                 throw cancellation(current, "cancel during running", null);
             }
             /* The real-time wait ended before the scope's clock reached the deadline (a scope on
@@ -849,7 +846,7 @@ public final class Checkpoints {
         if (token == null) {
             return;
         }
-        if (token.state().shouldInterruptCurrentThread()) {
+        if (token.confirmCancellation()) {
             throw cancellation(token, "cancel during running", null);
         }
         if (commitExpiredDeadline(token)) {
@@ -874,11 +871,7 @@ public final class Checkpoints {
         if (!token.deadlineExpired()) {
             return false;
         }
-        /* An ancestor that already decided wins over this token's expired deadline: record its
-         * decision, as its propagation is about to, instead of a TIMEOUT that would replace it. */
-        if (!token.commitAncestorCancellation()) {
-            token.timeoutCancel();
-        }
+        token.confirmDeadline();
         return true;
     }
 
@@ -896,7 +889,7 @@ public final class Checkpoints {
     private static LeanCancellationException interrupted(String message, @Nullable InterruptedException cause) {
         Thread.currentThread().interrupt();
         CancellationToken token = currentToken();
-        if (token != null && !token.state().shouldInterruptCurrentThread()) {
+        if (token != null && !token.confirmCancellation()) {
             commitExpiredDeadline(token);
         }
         return cancellation(token, message, cause);

@@ -405,17 +405,16 @@ class InterruptionCheckpointPropertyTest {
                         if (interrupt) assertSame(wake, cancellation.getCause(), input);
                     }
                     if (interrupt) assertTrue(Thread.currentThread().isInterrupted(), input);
-                    State expected = source.equals("expiry")
-                            ? State.TIMEOUT
-                            : source.equals("request")
-                                    ? State.CANCELLED
-                                    : source.startsWith("parent") ? State.PROPAGATED_CANCELLED : State.FAIL_FAST;
+                    State expected = source.equals("request")
+                            ? State.CANCELLED
+                            : source.equals("failFast") ? State.FAIL_FAST : State.PROPAGATED_CANCELLED;
                     assertEquals(expected, token.state(), input);
-                    if (source.startsWith("parent")) {
-                        assertEquals(
-                                source.equals("parentTimeout") ? State.TIMEOUT : State.CANCELLED,
-                                token.originState(),
-                                input);
+                    if (expected == State.PROPAGATED_CANCELLED) {
+                        State origin = source.equals("parent") ? State.CANCELLED : State.TIMEOUT;
+                        assertEquals(origin, parent.state(), input);
+                        assertEquals(origin, token.originState(), input);
+                    } else {
+                        assertEquals(State.RUNNING, parent.state(), input);
                     }
                     assertEquals(source.equals("request"), token.cancelledByCaller(), input);
                     assertEquals(1, attempts.get(), input);

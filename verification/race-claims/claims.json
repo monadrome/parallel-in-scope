@@ -107,12 +107,12 @@
     {
       "id": "cancel-commit-before-cancel",
       "protocol": "CancellationToken bind",
-      "claim": "Committing FAIL_FAST before cancelBoundWork preserves a listener's chance to fix the cause; reversing the order changes attribution.",
+      "claim": "Committing FAIL_FAST before draining bound work preserves a listener's chance to fix the cause; reversing the order changes attribution.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
       "mutations": [
         {
-          "find": "                            commit.tryCommit(FAIL_FAST);\n                            allFutures.cancel(true);",
+          "find": "                            commit.tryCommit(FAIL_FAST);\n                            token.drain(allFutures);",
           "replace": "                            allFutures.cancel(true);\n                            commit.tryCommit(FAIL_FAST);"
         }
       ],
@@ -622,14 +622,14 @@
     },
     {
       "id": "completed-token-does-not-propagate",
-      "protocol": "ParentCancellationLink parentFinished",
+      "protocol": "CancellationToken completed-parent boundary",
       "claim": "A parent token that committed COMPLETED, including an AWAIT_ALL scope whose members failed, must not propagate cancellation to its still-running children; every cancelling state, including a FAIL_FAST or TIMEOUT parent of an AWAIT_ALL child, still does.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            return this != RUNNING && this != COMPLETED;",
-          "replace": "            return this != RUNNING;"
+          "find": "            children.clear();\n            notifyStateListeners(terminal);",
+          "replace": "            deliverCancellation();\n            notifyStateListeners(terminal);"
         }
       ],
       "tests": "AwaitAllJoinPolicyTest#aCompletedAwaitAllParentDoesNotCancelItsChild,AwaitAllJoinPolicyTest#anEnclosingScopeStillCancelsAnAwaitAllChild,CancellationTokenTest",
@@ -844,7 +844,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> allFutures.cancel(true);",
+          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> token.drain(allFutures);",
           "replace": "                        allFutures.cancel(true);\n                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
         }
       ],
@@ -940,8 +940,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> allFutures.cancel(true);",
-          "replace": "                        return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> allFutures.cancel(true) : null;"
+          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> token.drain(allFutures);",
+          "replace": "                        return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> token.drain(allFutures) : null;"
         }
       ],
       "expect": "failure",
@@ -988,8 +988,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
       "mutations": [
         {
-          "find": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (token.state().shouldInterruptCurrentThread()) {",
-          "replace": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (false && token.state().shouldInterruptCurrentThread()) {"
+          "find": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (token.confirmCancellation()) {",
+          "replace": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (false && token.confirmCancellation()) {"
         }
       ],
       "tests": "CheckpointsLincheckTest#cancelRacingWaitEntryEndsTheWait",
@@ -1004,8 +1004,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
       "mutations": [
         {
-          "find": "        if (token.state().shouldInterruptCurrentThread()) {\n            registration.fire();\n        }",
-          "replace": "        if (false && token.state().shouldInterruptCurrentThread()) {\n            registration.fire();\n        }"
+          "find": "        if (token.confirmCancellation() || commitExpiredDeadline(token)) {\n            registration.fire();\n        }",
+          "replace": "        if (false && (token.confirmCancellation() || commitExpiredDeadline(token))) {\n            registration.fire();\n        }"
         }
       ],
       "tests": "CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce",

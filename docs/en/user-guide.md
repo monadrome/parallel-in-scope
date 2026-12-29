@@ -354,7 +354,18 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 
 ## Cancellation and nested batches <a id="nested"></a>
 
-Nested calls inherit cancellation and the earliest applicable deadline. A child can shorten the budget. Keep blocking parents off pools their children need.
+Nested calls inherit cancellation and the earliest applicable deadline.
+If a group has 100 ms left, a nested batch asking for 200 ms still has at most
+100 ms. Even a batch started by code still running after its outer result
+settled keeps the original cutoff. Keep blocking parents off pools their children need.
+
+Where you set a **shorter** timeout matters under both join policies.
+
+- Give a group member 30 ms with `TaskOptions.timeout` and a timeout there
+  stops the group. If the member finishes first, the others keep their budget.
+- Give a batch **inside** that member 30 ms and the member can handle the
+  batch's timeout and continue within its remaining budget.
+
 Use the [cancellation table](reference/cooperative-cancellation.md#cancellation-sources) to distinguish a request signal, an inherited deadline and a sibling failure.
 
 ### Cancel when a request completes <a id="request-cancellation"></a>
@@ -386,7 +397,10 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
         .runAll();
 ```
 
-Let inner exceptions propagate. An inner cancellation can count as a failure while the outer scope is still active. For partial results, [handle individual outcomes](#task-future-attribution).
+When an `orders` checkpoint detects the shared deadline first, `reports` already
+recognizes the timeout by the time the checkpoint throws. An exception from an
+independently cancelled inner batch can still count as a failure in `reports`.
+For partial results, [handle individual outcomes](#task-future-attribution).
 
 ## Diagnose problems <a id="diagnose"></a>
 

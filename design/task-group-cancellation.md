@@ -20,19 +20,23 @@ outer task token (nullable)
    └─ member C token
 ```
 
-Propagation runs downward only: an outer task's cancellation reaches the group and its members,
-and nothing the group or a member does cancels the outer token. A failure inside the group
-reaches the outer task only as that member's or the group's result.
+An outer task's cancellation propagates down to the group and its members.
+Inner failures and independent timeouts reach the outer task only as results.
+A checkpoint discovering [shared expiry](cancellation-propagation.md#token-commit)
+can confirm it for the whole path.
 
 ### 8.2 Direct member cancellation <a id="direct-member-cancellation"></a>
 
-A direct cancellation of a member future or token is a package-private path. When
-`memberCompleted` classifies the member as `CANCELLED_BY_CALLER`, it applies the
-[join policy](cancellation-propagation.md#join-policy). For a fail-fast cascade it cancels the
-group token **first**, then every still-unfinished member token. Siblings cancelled through
-that group decision read `CANCELLED_BY_PARENT_SCOPE`. Already settled tasks keep their
-termination. The [execution claim](task-termination-and-scope.md#execution-claim) decides
-whether task code may run. An interrupt request after the claim cannot guarantee prompt exit.
+A caller can cancel an adopted source directly. The underlying member future can
+also be cancelled within the kernel. When `memberCompleted` classifies a member
+as `CANCELLED_BY_CALLER`, the [join policy](cancellation-propagation.md#join-policy)
+applies to that direct result. Under `AWAIT_ALL` siblings continue. Under `FAIL_FAST`
+the group first attempts `CANCELLED`. If it wins, it propagates cancellation to
+unfinished siblings, which read `CANCELLED_BY_PARENT_SCOPE`. The group reports
+`CANCELLED_BY_MEMBER` subject to [primary selection](task-termination-and-scope.md#scope-termination).
+Already settled tasks keep their termination. The [execution claim](task-termination-and-scope.md#execution-claim)
+decides whether task code may run. An interrupt request after the claim cannot
+guarantee prompt exit.
 
 ### 8.3 Fail-fast
 
@@ -56,34 +60,30 @@ Before submission, `start()` proceeds in order.
 2. Attach completion observers to all member and terminal futures so every cancellation
    triggered by bind is counted.
 3. After successful preparation [register the request](cancellation-propagation.md#explicit-request-cancellation-inputs),
-   then bind the group token once for all work. This arms at most one group timer. A
-   pre-completed request or expiry at bind cancels the registered work before any callable
-   runs. If expiry wins, those tasks read `DEADLINE_EXCEEDED`.
-4. Every member and terminal token MUST register the TIMEOUT-escalation listener first, and only
-   then decide by deadline whether to skip bind. The listener calls
-   `groupToken.timeoutCancel()` synchronously after the member CAS commits and before
-   cancellation actions run.
-   **Only when `memberToken.deadlineNanos() < groupToken.deadlineNanos()`** (i.e. the member has
-   its own tighter deadline than the group) is that member token bound to its own future.
-   Members inheriting the group deadline skip bind: downward propagation is already wired by the
-   parent listener at token construction (group → member `PROPAGATED_CANCELLED`), the member
-   future's cancellation is covered by the group bind above, and a member bind would only arm
-   one redundant timer for the same instant. A member that skips bind can still have TIMEOUT
-   committed by the checkpoint backstop; omitting the duplicate timer MUST NOT also omit the
-   escalation of that real event. Such a token does not observe COMPLETED through bind; its other
-   cancellations are still attributed by parent propagation.
+   then bind the group once for all work. A pre-completed request or expiry at bind
+   cancels that work before any callable runs. Tasks cancelled by expiry read
+   `DEADLINE_EXCEEDED`.
+4. A member or terminal combine MUST register separately if its effective
+   cutoff is **strictly earlier** than the group's. All other members MUST
+   use group coverage. If one observes shared expiry first, it follows the
+   [path through the group](cancellation-propagation.md#token-commit).
 
-Escalation lets the group commit `TIMEOUT` before the member's cancellation can trigger
-fail-fast. It cannot override a [winning source](cancellation-propagation.md#token-commit).
-Historical source: `proposal:P0015`. The [P0020 decision](decision-log.md#execution-lifetime-and-diagnostics)
-keeps clock passage alone separate from committed cancellation.
+The tighter member owns its registration. If completion wins, release it.
+A delayed notification MUST NOT use that member to time out the group. If the
+member commits `TIMEOUT` first, it reports the timeout to its group under either
+join policy. The group commits `TIMEOUT` if still running and propagates to
+siblings. A prior group decision stands. Its longer deadline remains unchanged.
 
-Nested submissions have non-unique terminal states but deterministic attribution: a nested batch
-inside a member callable inherits the group deadline, gets bound itself, and arms its own timer,
-racing the propagation cascade at the same instant; its terminal state may be `TIMEOUT` (its own
-timer fired first) rather than necessarily `PROPAGATED_CANCELLED`. Both terminal states are
-attributed `DEADLINE_EXCEEDED` through `originState()`. A nested batch's own timeout appears to the outer layer only as a member
-result — whoever owns the deadline that fired reports `DEADLINE_EXCEEDED`.
+Before the member or a descendant responds to this timeout, the group MUST have
+accepted it or reached a competing decision. Another observer finding the
+member timed out with the reporting thread paused must complete that check
+itself. A listener on the member alone leaves a gap in which its acknowledgement
+can trigger fail-fast. Escalation came from `proposal:P0015`.
+
+A shorter deadline on a **nested scope** inside the member belongs to that
+scope. The member may handle its result and continue. The group applies its
+policy only to the direct member's outcome. Parent cancellation still reaches
+a running nested scope even when it has a shorter deadline.
 
 ### 8.4.1 The token → reason attribution mapping (single implementation) <a id="outcome-attribution-mapping" data-invariant></a>
 
@@ -102,21 +102,36 @@ makes the decision visible before the cascade reaches its future.
 | `PROPAGATED_CANCELLED` | `DEADLINE_EXCEEDED` when `originState()` is `TIMEOUT`, otherwise `CANCELLED_BY_PARENT_SCOPE` |
 | `RUNNING`/`COMPLETED` (no framework path committed) | the caller-supplied `whenUncommitted` |
 
-`originState()` follows `PROPAGATED_CANCELLED` links to the first non-propagated state.
-This preserves timeout attribution across multiple ancestors.
+**Settlement is local.** A batch reads its own token. A group checks for a
+direct member's own `TIMEOUT` first, then uses the group token. Classification
+MUST NOT search for pending ancestor cancellations, read the clock, commit a
+missing decision or deliver cancellation. For an already accepted
+`PROPAGATED_CANCELLED`, `originState()` can follow the confirmed links to the
+first non-propagated state. This preserves timeout attribution across levels.
 
-For a group member, `TaskGroup.memberCancellation` checks the member's own `TIMEOUT`
-first (`DEADLINE_EXCEEDED`), otherwise applying the table to the group token. A batch
-element uses the batch token. The fallback depends on how the future settled.
+Suppose one branch uses an application future to pass a checkpoint exception
+to a sibling in another nested group. If that group and its member have yet to
+accept cancellation, the exception is a user failure there and can trigger
+`FAIL_FAST`. Consulting a common ancestor would turn the same task outcome into
+a cancellation solely because a different branch observed a timeout.
 
-- A cancelled future uses `CANCELLED_BY_CALLER` when no framework cancellation committed.
-- An exceptional completion can beat the cascading `cancel(true)`. For
-  `CancellationException` or `InterruptedException`, `TokenOutcomes.causedByCancellation`
-  routes the failure through the table with a null fallback. Without a committed
-  cancellation the original failure remains `FAILED(USER_CODE_FAILURE)`, even after the
-  deadline has passed. A business `TimeoutException` alone never signals cancellation.
-- [Resource aborts](interruption-contract.md#checkpoint-waits) have a separate rule for
-  values and exceptions after the abort runs. Submission rejection retains its own cause.
+A cancelled future uses `CANCELLED_BY_CALLER` absent local cancellation.
+If the task outcome settles first, use the following rules **when local
+cancellation has committed**. [Abort start](interruption-contract.md#checkpoint-waits)
+is specific to this execution.
+
+| Task outcome | No abort started | Abort started |
+|---|---|---|
+| Value, including `null` | Success | Cancellation |
+| `CancellationException` or `InterruptedException` | Cancellation | Cancellation |
+| Other business `Exception`, including `TimeoutException` | Failure | Cancellation |
+| Business `Error` | Failure | Failure |
+
+Absent local cancellation, a thrown exception remains a user failure even
+after the cutoff. Keep the original cause on failures and the committed reason
+on cancellations. [Submission rejection](task-group-submission.md#prepared-submission)
+keeps its own attribution. If future cancellation won, a later value or throwable
+cannot replace it.
 
 [Public observations](task-termination-and-scope.md#single-attribution) use this frozen task
 result. Only [scope selection](task-termination-and-scope.md#scope-termination) consults the

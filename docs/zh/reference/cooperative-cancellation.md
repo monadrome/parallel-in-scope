@@ -29,6 +29,9 @@ for (int i = 0; i < items.size(); i++) {
 作用域取消或超时时，`Checkpoints.checkpoint()` 抛出 `LeanCancellationException`，
 作用域外不做任何事。`rawCheckpoint()` 还响应线程中断，即使在作用域外也会检查并保留中断标志。
 
+检查点可能先于定时器发现共享期限已到。等它抛出异常时，这条调用路径上的作用域已能识别取消。
+它不会等待同伴，也不会执行已有的中止操作。其他任务可能还在等通知。
+
 ## 用 `remaining()` 限制客户端超时 <a id="client-budget"></a>
 
 `Checkpoints.remaining()` 读取当前任务受各级父作用域限制后的剩余时间。
@@ -118,12 +121,17 @@ try (Statement statement = connection.createStatement();
 
 中止操作必须**让后续调用也无法启动**。取消可能恰好在 `execute()` 之前到达，
 若驱动的 `Statement.cancel()` 只能停止正在执行的查询，就会漏掉这次取消。
-中止操作要能与调用安全并发，且必须快速、非阻塞。它在取消线程上执行，
-可能占用定时器、兄弟任务、完成 `cancelOn` 的线程或竞速获胜者，拖慢其他任务的取消。
+中止操作要能与调用安全并发，且必须快速、非阻塞。它可能在处理超时的工作线程、
+同伴任务、完成 `cancelOn` 的线程或竞速获胜者上执行。缓慢的操作会拖延其他中止操作和中断。
 
-- 任何取消源都可以触发中止，最多一次。作用域成功时不会触发。
+- 任何取消源都可以触发中止，每次登记最多触发一次。即使竞速成功，未完成的候选任务也会被取消。
 - 登记时若已经取消或超时，立即在当前线程中止并正常返回。作用域外不登记。
 - 关闭登记或任务执行结束即解除登记，已开始的中止操作仍可继续。中止本身抛出的异常记为 `DEBUG`，不改变结果。
+
+例如，读取途中关闭 socket，读操作可能只返回半条响应，却没有抛出异常。
+**本次执行的中止操作一旦开始**，随后返回的值或抛出的 `Exception` 都按取消处理。
+`Error` 仍算失败。中止前普通返回值（包括 `null`）仍可先结算为成功。
+仅登记中止操作不改变结果。任务一旦结算为取消，后续结果就不能再改写它。
 
 ## 取消后的 `DEBUG` 和 `WARN` 日志 <a id="logging-after-cancellation"></a>
 
@@ -152,7 +160,7 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 |---|---|---|
 | [`cancelOn` 信号](../user-guide.md#request-cancellation)以任意方式完成，率先触发取消 | `CANCELLED_BY_CALLER` | 被作用域取消的任务记为 `CANCELLED_BY_PARENT_SCOPE`。 |
 | 父作用域因超时以外的原因取消嵌套作用域 | `CANCELLED_BY_PARENT_SCOPE` | `CANCELLED_BY_PARENT_SCOPE` |
-| 有效截止时间已到，包括继承的超时 | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
+| 作用域先确认了超时，包括继承的超时 | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
 | 调用 `runAll()` 时，`FAIL_FAST` 下映射函数或组成员失败 | `FAILED` | 该任务保留失败。因快速失败而取消的同伴记为 `ABORTED_BY_FAIL_FAST`，包括尚未提交的任务。 |
 | `FAIL_FAST` 下收养的 future 被直接取消 | `CANCELLED_BY_MEMBER` | 该成员记为 `CANCELLED_BY_CALLER`，被组取消的同伴记为 `CANCELLED_BY_PARENT_SCOPE`。 |
 | `AWAIT_ALL` 下映射函数或组成员失败，或收养的 future 被直接取消 | 有失败时为 `FAILED`，只有成员被直接取消时为 `CANCELLED_BY_MEMBER` | 该任务保留失败或直接取消的 `CANCELLED_BY_CALLER`，同伴继续执行。若最后一个成员结算时作用域仍活跃，跳过的汇总记为 `ABORTED_BY_FAIL_FAST`。 |
@@ -160,7 +168,8 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 | 竞速凑齐 `k` 个成功并胜出 | `SUCCESS` | 因胜出而取消的剩余候选记为 `QUORUM_REACHED`。 |
 | 某个候选未成功，导致凑不齐 `k` 个成功 | 该候选的失败或取消 | 因此取消的其余候选记为 `ABORTED_BY_FAIL_FAST`。 |
 
-请求取消、超时和父作用域取消以先提交的为准。普通批次和任务组[优先报告已记录的失败](../user-guide.md#scope-termination)。
+每个作用域都以自己最先确认的决定为准。父级已经超时，内层仍可能在收到通知前完成或凑齐竞速所需的成功数。
+仅仅走到截止时间不会改变结果。普通批次和任务组[优先报告已记录的失败](../user-guide.md#scope-termination)。
 没有失败但有成员被直接取消时，组按声明顺序指明第一个这样的成员。
 即使使用 `AWAIT_ALL`，[批次提交被拒绝](../user-guide.md#join-policy)也可能使后续提交停止。
 
@@ -176,6 +185,10 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
   └── C → 内层批次 [4, 5, 6]
 ```
 
-默认 `FAIL_FAST` 下，若 B 先失败，外层批次报告 B 的失败。还在运行的 A、C 记为
-`ABORTED_BY_FAIL_FAST`。取消自动传到它们的内层批次，未完成的元素记为
-`CANCELLED_BY_PARENT_SCOPE`。这些元素在检查点或可中断等待处响应取消，阻塞 I/O 仍取决于客户端。
+默认 `FAIL_FAST` 下，若 B 先失败，外层批次报告 B 的失败。A、C 若因此取消，
+记为 `ABORTED_BY_FAIL_FAST`。内层批次接受该取消时记为 `CANCELLED_BY_PARENT_SCOPE`。
+阻塞 I/O 能否及时退出仍取决于客户端。
+
+业务代码把一个任务的 `CancellationException` 或 `InterruptedException` 传给另一个任务，
+不会一并传递取消。若组成员抛出这个异常，结算时该成员和它的组都尚未确认取消，
+组就会记录业务失败，还可能触发 `FAIL_FAST`。重试前请查看 `termination()`。

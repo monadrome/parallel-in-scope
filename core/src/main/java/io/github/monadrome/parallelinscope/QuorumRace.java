@@ -26,9 +26,8 @@ import org.jspecify.annotations.Nullable;
  * miss (a failure, rejection, or cancellation) leaves fewer than {@code k} successes reachable.
  * After that single decision the winner prefix and the deciding miss are frozen; later events,
  * including the cancellation cascade the decision triggers, are ignored. The deciding thread runs
- * three steps in order: the token's commit, completing this future with {@code null} however the
- * race was decided (which completes the token's future and so cancels nested scopes), and only
- * then the cancellation of the losers. A completed race therefore implies the token has committed
+ * three steps in order: the token's commit and propagation to nested scopes, completion of
+ * this future with {@code null}, then cancellation of the losers. A completed race therefore implies the token has committed
  * its state, whichever transition won. The outcome is read from the token state, {@link
  * #winnerIndices()}, and {@link #decidingMiss()}, never from this future's value.
  *
@@ -85,10 +84,9 @@ final class QuorumRace extends AbstractFuture<Object> {
                 timer,
                 commit -> {
                     decisionCommit = won -> {
-                        // Even a losing commit must drain the window. A concurrent cancellation
-                        // can be suspended between its commit and cancelling the token future.
+                        // A losing decision can help drain once publication permits it.
                         commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
-                        return () -> allFutures.cancel(true);
+                        return () -> token.drain(allFutures);
                     };
                     return this;
                 },
@@ -139,9 +137,8 @@ final class QuorumRace extends AbstractFuture<Object> {
     }
 
     /**
-     * Runs the decision's three steps. Completing this race completes the token's future, which
-     * cancels nested scopes before the losers are interrupted, so a nested scope running inline in
-     * a loser reads its parent's cancellation rather than a bare interrupt.
+     * Publish to nested scopes before interrupting losers. An inline child can therefore
+     * identify the source even when the interrupt reaches it before its next checkpoint.
      */
     private void decide(boolean won) {
         Runnable cancelLosers = null;

@@ -491,13 +491,8 @@ class CancellationHooksTest {
         hooks.close();
     }
 
-    /**
-     * Regression: an ancestor commits a fail-fast before its decision reaches the child token.
-     * A timed adapter in the child whose own deadline has also passed must throw, not report a
-     * timeout. The ancestor's state listener holds the commit before any propagation.
-     */
     @Test
-    void aTimedAdapterThrowsForAnAncestorFailFastThatHasNotReachedItsTokenYet() throws Exception {
+    void aTimedAdapterSeesTheAncestorFailFastDuringDeliveryEvenAfterItsOwnDeadline() throws Exception {
         ManualClock clock = new ManualClock();
         CancellationToken group = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
         MultiTaskContext member = MultiTaskContext.resolve(MultiTaskContext.resolution(
@@ -505,19 +500,19 @@ class CancellationHooksTest {
                 .cancellationParent(group)
                 .ticker(clock.ticker())
                 .timeoutScheduler(clock.scheduler()));
-        AtomicReference<Thread> adapterThread = new AtomicReference<>();
+        Semaphore unavailable = new Semaphore(0);
         CancellationToken memberChild =
                 new CancellationToken(member.cancellationToken(), Long.MAX_VALUE, clock.ticker());
-        AtomicBoolean adapterFinishedInsideCommit = new AtomicBoolean();
+        List<CancellationToken.State> atDelivery = new ArrayList<>();
+        AtomicBoolean adapterFinishedInsideListener = new AtomicBoolean();
         CountDownLatch adapterDone = new CountDownLatch(1);
         AtomicReference<Boolean> result = new AtomicReference<>();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         Thread worker = new Thread(() -> {
-            adapterThread.set(Thread.currentThread());
             try {
                 runInTask(member, () -> {
                     try {
-                        result.set(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofSeconds(60)));
+                        result.set(Checkpoints.checkTryAcquire(unavailable, Duration.ofSeconds(60)));
                     } catch (Throwable failure) {
                         thrown.set(failure);
                     }
@@ -528,32 +523,41 @@ class CancellationHooksTest {
                 adapterDone.countDown();
             }
         });
-        group.addStateListener(state -> {
-            // Runs inside the group's commit, before its completion reaches the member token: the
-            // member's deadline has passed with its timer late, and the member reads RUNNING.
+        // Register before the adapter opens its wait window so we can advance the clock
+        // and wake the worker while delivery is paused. Assert the observations afterwards
+        // because the token isolates listener failures.
+        member.cancellationToken().addStateListener(state -> {
+            atDelivery.add(group.state());
+            atDelivery.add(member.cancellationToken().state());
+            atDelivery.add(memberChild.state());
             clock.advanceWithoutFiring(Duration.ofSeconds(31));
-            Verify.verify(member.cancellationToken().state() == CancellationToken.State.RUNNING);
-            Verify.verifyNotNull(adapterThread.get()).interrupt();
-            // Recorded, not thrown: the token swallows listener failures, and a late worker would
-            // otherwise see the group's own propagation instead of the path under test.
-            adapterFinishedInsideCommit.set(Uninterruptibles.awaitUninterruptibly(adapterDone, 10, TimeUnit.SECONDS));
+            worker.interrupt();
+            adapterFinishedInsideListener.set(Uninterruptibles.awaitUninterruptibly(adapterDone, 10, TimeUnit.SECONDS));
         });
         worker.start();
-        await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
-        group.failFastCancel();
-        worker.join(5000L);
-        assertThat(adapterFinishedInsideCommit)
-                .as("the adapter finished inside the group's commit")
-                .isTrue();
+        try {
+            await().atMost(5, TimeUnit.SECONDS).until(unavailable::hasQueuedThreads);
+            group.failFastCancel();
+        } finally {
+            unavailable.release();
+            worker.join(5000L);
+        }
+        assertThat(worker.isAlive()).isFalse();
+        assertThat(atDelivery)
+                .containsExactly(
+                        CancellationToken.State.FAIL_FAST,
+                        CancellationToken.State.PROPAGATED_CANCELLED,
+                        CancellationToken.State.PROPAGATED_CANCELLED);
+        assertThat(adapterFinishedInsideListener).isTrue();
         assertThat(result.get())
                 .as("timed adapter reported a timeout for the group's fail-fast")
                 .isNull();
-        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
-        // The member records the group's decision, not its own expired deadline.
+        assertThat(thrown.get())
+                .isInstanceOf(CheckpointCancellation.class)
+                .hasCauseInstanceOf(InterruptedException.class);
         assertThat(member.cancellationToken().state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(member.cancellationToken().originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
-        // Recording the decision also propagates it, as the group's own propagation would have.
-        assertThat(memberChild.state().shouldInterruptCurrentThread()).isTrue();
+        assertThat(memberChild.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(memberChild.originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
     }
 

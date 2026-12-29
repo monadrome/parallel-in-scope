@@ -45,13 +45,10 @@ the terminal outside the cancellation set.
   MUST record the nested caller's dependencies on the selected batch and combine executors
   together, even if the combine is skipped. Selecting the caller's executor creates a self-loop.
   The graph MUST NOT infer a batch → combine edge from data flow or fabricate group
-  memberships or arbitrary DAGs. The combine's child token gets no independent bind — its
-  deadline and cascade are carried by the batch token, from the same source as the rule for
-  group members whose deadline equals the group's skipping bind. For the same reason, a
-  `TIMEOUT` the combine's token commits itself (a checkpoint reaching the shared deadline before
-  the batch timer) MUST escalate to the batch token, as a group member's does
-  ([group deadline](task-group-cancellation.md#group-deadline)); otherwise the combine's
-  acknowledgement settles as a user failure.
+  memberships or arbitrary DAGs. The batch covers its combine's deadline and
+  cancellation. The combine has no separate registration. A checkpoint in the
+  combine that first discovers expiry MUST [confirm it through the batch](cancellation-propagation.md#token-commit)
+  before responding so the batch can attribute the acknowledgement.
   For example, if mapping consumes 80 ms of a 100 ms budget, the combine starts
   with 20 ms left. Time spent queued for the combine also counts against that budget.
 - MUST: the sliding-window cap, closeGrace bounded cleanup, and execution-exit tracking cover

@@ -197,18 +197,32 @@ class LateFailureLoggingTest {
     }
 
     @Test
-    void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() throws Exception {
-        ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
-        TaskBatchResult<Integer> batch = par.batch("take", Duration.ofMillis(100))
-                .closeGrace(Duration.ofSeconds(2))
-                .map(Collections.singletonList(1), i -> Checkpoints.checkTake(empty))
-                .runAll();
-
-        TerminationAssertions.assertCancelled(
-                batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
-        LogRecord record = singleRecord();
-        assertThat(record.getLevel()).isEqualTo(Level.FINE);
-        assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
+    void blockingAdapterReachingTheDeadlineItselfIsNotALateFailure() {
+        ManualClock clock = new ManualClock();
+        Duration budget = Duration.ofSeconds(1);
+        ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<Integer>(1) {
+            @Override
+            public @Nullable Integer poll(long timeout, TimeUnit unit) {
+                clock.advanceWithoutFiring(budget);
+                return null;
+            }
+        };
+        try (ParRuntime manual = ParRuntime.builder()
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .register(ParId.of("worker"), executor)
+                .build()) {
+            TaskBatchResult<Integer> batch = manual.par(ParId.of("worker"))
+                    .batch("take", budget)
+                    .closeGrace(Duration.ofSeconds(2))
+                    .map(Collections.singletonList(1), i -> Checkpoints.checkTake(empty))
+                    .runAll();
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            assertThat(records).isEmpty();
+            clock.advance(Duration.ZERO);
+            assertThat(clock.pendingHandles()).isZero();
+        }
     }
 
     @Test

@@ -335,7 +335,15 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 
 ## 取消与嵌套批次 <a id="nested"></a>
 
-嵌套调用继承取消信号并受最早截止时间约束。子任务可以缩短预算。不要让阻塞等待的父任务占满子任务所需的线程池。
+嵌套调用继承取消信号并受最早截止时间约束。任务组还剩 100 毫秒时，内层批次即使请求
+200 毫秒，也最多只能用 100 毫秒。即使外层结果已确定，仍在运行的代码此时才启动内层批次，
+原截止时间也不变。不要让阻塞等待的父任务占满子任务所需的线程池。
+
+两种等待策略下，**更短的超时设在哪里**都会影响结果。
+
+- 用 `TaskOptions.timeout` 给组成员设 30 毫秒。成员超时会停止整组。若成员先完成，其他成员保留原预算。
+- 给**成员内部调用的批次**设 30 毫秒。批次超时后，成员可以处理这个结果，在剩余预算内继续执行。
+
 要区分请求信号、继承的超时和同伴失败，请查[取消来源表](reference/cooperative-cancellation.md#cancellation-sources)。
 
 ### 用 `cancelOn` 在请求完成时取消执行 <a id="request-cancellation"></a>
@@ -367,7 +375,8 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
         .runAll();
 ```
 
-让内层异常自然传播。外层仍在运行时，内层取消在外层可能算作失败。若允许部分成功，请[逐项处理结果](#task-future-attribution)。
+如果 `orders` 的检查点最先发现共享期限已到，检查点抛出异常时，`reports` 已能识别这次超时。
+若内层批次独立取消，抛到 `reports` 的异常仍可能算作业务失败。若允许部分成功，请[逐项处理结果](#task-future-attribution)。
 
 ## 诊断问题 <a id="diagnose"></a>
 
