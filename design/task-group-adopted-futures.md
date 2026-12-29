@@ -99,7 +99,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   mirror cancelled in bind, and the mirror then cancels the source; the connection still
   attempts registration so the execution slot can be released when the source settles.
   Source outcomes MUST pass through the settle callback. It records the member's end time
-  before publishing the outcome.
+  before publishing the outcome. If an earlier direct listener throws an `Error`,
+  Guava can skip the callback even on success. The member then remains pending
+  until cancellation or the group deadline. Cancellation can confirm that the
+  source settled without delivering its value to the cancelled member.
   Only Guava's `AbstractFuture` provides a final failure accessor that cannot call
   foreign code. Prefer its stored cause. Calling an arbitrary optional accessor could
   block admission or consume a caller interrupt. For other sources or no stored cause, read
@@ -150,10 +153,12 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   MUST NOT replace the member outcome. If neither cancellation nor observation succeeds, exit
   remains unconfirmed and the runtime may never reach quiescence. A callback retained before
   either refusal can still confirm exit exactly once.
-  `executionExitConfirmed()` being true means all sources have settled; it does not wait for
-  asynchronous resource closing that ClosingFuture or other external mechanisms perform after
-  the source settles. A source ignoring cancellation appears in `unexitedExecutions()` when the
-  cleanup budget is exhausted; `awaitQuiescence` also waits for these slots. A member
+  For adopted members, a true `executionExitConfirmed()` confirms source settlement.
+  Cancellation can settle a future while its external producer is still running.
+  The group cannot confirm producer exit or the end of asynchronous resource
+  cleanup by ClosingFuture or other external mechanisms. A source ignoring cancellation
+  appears in `unexitedExecutions()` when the cleanup budget is exhausted.
+  `awaitQuiescence` also waits for these slots. A member
   observation's start time is the connection moment and its end time is the source's settle
   moment, written before the mirror settles, so a group report converging through the source
   reads the final end time. A group cancelled at admission converges before the connection, and

@@ -245,6 +245,8 @@ TaskGroupResult<Page> result = global
 
 When a valid `runAll()` consumes the draft, the group takes responsibility for cancellation, even if admission fails. Calling a stale stage or calling from the wrong thread leaves ownership unchanged. For shared work, adopt a separate `Futures.nonCancellationPropagating(shared)` wrapper per request. Otherwise one timeout can cancel another reader’s lookup. [Check producer lifetime separately](recipes.md#shared-futures).
 
+When `executionExitConfirmed()` returns true, each adopted future has settled. A cancelled future can still have a running producer. If an earlier direct listener throws an `Error`, Guava can skip delivery to the group. The group can then time out even though the source succeeded.
+
 <a id="read-task-attribution-from-a-future"></a>
 
 ## Immediate results <a id="task-future-attribution"></a>
