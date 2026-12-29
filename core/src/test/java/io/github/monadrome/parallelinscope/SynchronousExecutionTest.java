@@ -261,9 +261,10 @@ class SynchronousExecutionTest {
                     throw new AssertionError("unsupported test state: " + state);
             }
         });
-        canceller.start();
         try {
+            // Cancellation before the entry checkpoint would skip the failure under test.
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            canceller.start();
             assertThat(committed.await(2, TimeUnit.SECONDS)).isTrue();
             fail.countDown();
             assertThat(published.await(2, TimeUnit.SECONDS)).isTrue();
