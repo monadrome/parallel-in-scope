@@ -24,7 +24,10 @@ not input combinations. Small domains use enumeration. The larger dependency
 graphs use a fixed seed and report the edge list and registration order.
 
 The [property index by design document](core-properties.md) pairs each
-selector with the inputs it varies and the invariant it checks. For example,
+selector with the inputs it varies and the invariant it checks. Each Java class
+links back to one document in the [design map](../design/AGENTS.md#invariant-owners).
+Tests that share a clock or executor can use the same fixture while checking
+different contracts in separate classes. For example,
 the executor graph tests compute reachability from the input edges and
 verify the closing edge of every reported cycle. The runtime timing tests
 vary missing and never-started observations independently so that swapping
