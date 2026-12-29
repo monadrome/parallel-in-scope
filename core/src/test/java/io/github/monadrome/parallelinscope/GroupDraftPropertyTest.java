@@ -86,6 +86,19 @@ class GroupDraftPropertyTest {
         }
     }
 
+    private static Source pendingUntilObserved(Object value) {
+        // Rejected calls must leave a pending source untouched. If a broken stage guard admits
+        // the call, complete it at registration so the test can report the unexpected subscription
+        // instead of waiting for its own thread to settle the source with the manual clock stopped.
+        return new Source() {
+            @Override
+            public void addListener(Runnable action, Executor executor) {
+                if (!isDone()) succeed(value);
+                super.addListener(action, executor);
+            }
+        };
+    }
+
     enum Admission {
         SUCCESS,
         CLOSED,
@@ -97,8 +110,8 @@ class GroupDraftPropertyTest {
     @SuppressWarnings("NullAway")
     void onlyTheCurrentStageCanTransferOwnershipEvenWhenAdmissionFails(Admission admission) throws Exception {
         ExecutorService other = Executors.newSingleThreadExecutor();
-        Source first = new Source();
-        Source last = new Source();
+        Source first = pendingUntilObserved(A);
+        Source last = pendingUntilObserved(C);
         AtomicInteger calls = new AtomicInteger();
         GroupStart start =
                 admission == Admission.NO_PARENT ? runtime.groupInheriting("draft") : runtime.group("draft", LIMIT);
@@ -131,6 +144,7 @@ class GroupDraftPropertyTest {
             for (Source source : List.of(first, last)) {
                 assertEquals(0, source.listeners);
                 assertTrue(source.cancellations.isEmpty());
+                assertFalse(source.isDone());
             }
             if (admission == Admission.SUCCESS) {
                 first.succeed(A);
