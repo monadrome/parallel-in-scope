@@ -484,18 +484,22 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 && parent.getParentPath().getLeaf() instanceof BlockTree outer) joinEnclosingBlocks.add(outer);
     }
 
-    private void checkTestWait(MethodInvocationTree call, MemberSelectTree select) {
-        var name = select.getIdentifier();
-        if (name.contentEquals("join") && symbol() instanceof ExecutableElement method
-                && method.getEnclosingElement().toString().equals("java.lang.Thread")) recordJoin();
-        if (name.contentEquals("get") && call.getArguments().isEmpty()) checkFutureRead(call, select);
+    private void checkTestWait(MethodInvocationTree call, ExecutableElement method) {
+        var name = method.getSimpleName();
+        if (name.contentEquals("join") && method.getEnclosingElement().toString().equals("java.lang.Thread")) {
+            recordJoin();
+        } else if (name.contentEquals("get") && method.getParameters().isEmpty()) {
+            checkFutureRead(call, method);
+        }
     }
 
-    private void checkFutureRead(MethodInvocationTree call, MemberSelectTree select) {
-        var receiver = new TreePath(new TreePath(getCurrentPath(), select), select.getExpression());
+    private void checkFutureRead(MethodInvocationTree call, ExecutableElement method) {
+        TreePath receiver = call.getMethodSelect() instanceof MemberSelectTree select
+                ? new TreePath(new TreePath(getCurrentPath(), select), select.getExpression()) : null;
+        TypeMirror type = receiver == null ? method.getEnclosingElement().asType() : trees.getTypeMirror(receiver);
         // Erasing the receiver would discard Future in a bound such as Runnable & Future<?>.
         var future = elements.getTypeElement("java.util.concurrent.Future").asType();
-        if (!types.isSubtype(trees.getTypeMirror(receiver), types.erasure(future))) return;
+        if (!types.isSubtype(type, types.erasure(future))) return;
         Tree child = call;
         boolean innermost = true;
         for (Tree ancestor : getCurrentPath()) {
@@ -503,7 +507,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             if (ancestor instanceof BlockTree block) {
                 if (innermost) {
                     int index = block.getStatements().indexOf(child);
-                    if (index > 0 && checksCompletion(block.getStatements().get(index - 1), receiver)) return;
+                    if (receiver != null && index > 0 && checksCompletion(block.getStatements().get(index - 1), receiver)) return;
                     innermost = false;
                 }
                 if (joinEnclosingBlocks.contains(block)) {
@@ -545,7 +549,6 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     }
 
     @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void unused) {
-        if (coreTest && tree.getMethodSelect() instanceof MemberSelectTree select) checkTestWait(tree, select);
         if (core && symbol() instanceof ExecutableElement called) {
             String owner = called.getEnclosingElement().toString();
             String name = called.getSimpleName().toString();
@@ -587,7 +590,10 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || !tree.getArguments().get(1).toString().startsWith("LincheckModels."))) {
             fail("use shared LincheckModels settings");
         }
-        return super.visitMethodInvocation(tree, unused);
+        // Evaluate the receiver and arguments before recording the effect of a join.
+        super.visitMethodInvocation(tree, unused);
+        if (coreTest && symbol() instanceof ExecutableElement method) checkTestWait(tree, method);
+        return null;
     }
 
     private String enclosingMethod() {

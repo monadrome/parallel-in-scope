@@ -119,6 +119,42 @@ class JavaPolicyTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_join_operands_execute_before_that_join(self):
+        result = self.inspect_worker("", """
+            void first(Future<Thread> worker, Future<Long> timeout) throws Exception {
+                worker.get().join(timeout.get());
+            }
+            void next(Thread worker, Future<Long> timeout) throws Exception {
+                worker.join();
+                worker.join(timeout.get());
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_inherited_waits_without_explicit_receivers(self):
+        result = self.inspect_worker("", """
+            class Worker extends Thread {
+                Object read(Future<?> result) throws Exception {
+                    join(50);
+                    return result.get();
+                }
+            }
+            abstract class Job implements Future<Integer> {
+                int read(Thread worker) throws Exception {
+                    worker.join(50);
+                    return get();
+                }
+            }
+            Object get() { return null; }
+            Object unrelated(Thread worker) throws Exception {
+                worker.join();
+                return get();
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 2, result.stderr)
+
     def test_secondary_future_bound_still_requires_completion(self):
         result = self.inspect_worker("", """
             <T extends Runnable & Future<Integer>> void consume(Thread worker, T task) throws Exception {
