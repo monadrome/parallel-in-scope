@@ -9,8 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mockStatic;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
@@ -20,12 +23,15 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -198,7 +204,7 @@ class BatchExitPropertyTest {
                 Duration grace,
                 boolean confirmed,
                 Map<String, Integer> outstanding,
-                @org.jspecify.annotations.Nullable TaskExitObservation<Integer> observation) {
+                @Nullable TaskExitObservation<Integer> observation) {
             if (grace.isZero()) {
                 assertFalse(confirmed);
                 assertEquals(Collections.singletonMap("blocked", 1), outstanding);
@@ -223,16 +229,60 @@ class BatchExitPropertyTest {
         checkBlocked(terminal, Duration.ofSeconds(10));
     }
 
+    private static final class ExitWaitProbe {
+        final CountDownLatch waiting = new CountDownLatch(1);
+        final CountDownLatch retried = new CountDownLatch(1);
+        private boolean installed;
+
+        AutoCloseable observe() {
+            return mockStatic(ExecutionExitTracker.class, call -> {
+                if (installed
+                        || !call.getMethod().getName().equals("awaitSettledUninterruptibly")
+                        || !"execution-exit signal".equals(call.getArgument(3))) {
+                    return call.callRealMethod();
+                }
+                // Only wrap this wait. A later observation wait cannot count as an exit retry.
+                installed = true;
+                ListenableFuture<@Nullable Void> exit = call.getArgument(0);
+                return ExecutionExitTracker.awaitSettledUninterruptibly(
+                        watch(exit), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+            });
+        }
+
+        private ListenableFuture<@Nullable Void> watch(ListenableFuture<@Nullable Void> exit) {
+            return new SimpleForwardingListenableFuture<@Nullable Void>(exit) {
+                private boolean interrupted;
+
+                @Override
+                public @Nullable Void get(long timeout, TimeUnit unit)
+                        throws InterruptedException, ExecutionException, TimeoutException {
+                    if (interrupted && !isDone()) {
+                        retried.countDown();
+                    }
+                    waiting.countDown();
+                    try {
+                        return super.get(timeout, unit);
+                    } catch (InterruptedException observed) {
+                        interrupted = true;
+                        throw observed;
+                    }
+                }
+            };
+        }
+    }
+
     private static void checkBlocked(Terminal terminal, Duration grace) throws Exception {
         ExecutorService workers = Executors.newFixedThreadPool(2);
         ExecutorService caller = Executors.newSingleThreadExecutor();
         Blocked blocked = new Blocked();
         CompletableFuture<Thread> owner = new CompletableFuture<>();
         CompletableFuture<Integer> cleanup = new CompletableFuture<>();
+        ExitWaitProbe probe = new ExitWaitProbe();
         try (ParRuntime runtime = ParRuntime.builder().register(ID, workers).build()) {
             Future<Runnable> finished = caller.submit(() -> {
                 owner.complete(Thread.currentThread());
-                try (AutoCloseable ignored = PreparedStates.sampleAdmissionAtCleanup(runtime, cleanup)) {
+                try (AutoCloseable ignored =
+                        grace.isZero() ? PreparedStates.sampleAdmissionAtCleanup(runtime, cleanup) : probe.observe()) {
                     Runnable assertions = blocked.run(runtime.par(ID), terminal, grace);
                     assertEquals(!grace.isZero(), Thread.currentThread().isInterrupted());
                     return assertions;
@@ -244,9 +294,13 @@ class BatchExitPropertyTest {
             if (terminal != Terminal.RACE) {
                 assertTrue(blocked.stop.set(null));
             }
-            cleanup.get(5, TimeUnit.SECONDS);
-            if (!grace.isZero()) {
+            if (grace.isZero()) {
+                cleanup.get(5, TimeUnit.SECONDS);
+            } else {
+                assertTrue(probe.waiting.await(5, TimeUnit.SECONDS));
                 owner.get(5, TimeUnit.SECONDS).interrupt();
+                assertTrue(probe.retried.await(5, TimeUnit.SECONDS));
+                assertEquals(1, blocked.exited.getCount());
                 blocked.release.countDown();
             }
             Runnable verifyFrozen = finished.get(5, TimeUnit.SECONDS);
