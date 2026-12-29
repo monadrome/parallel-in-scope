@@ -311,6 +311,8 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
 
 ### 应用停机 <a id="shutdown"></a>
 
+如果嵌套作用域在另一个运行时中执行，即使设置期限的运行时先关闭，子作用域继承的期限仍然有效。
+
 如果任务组在接管外部 Future 后准备失败，运行时仍会等待该 Future 完成。外部任务若拒绝取消，运行时可能一直无法确认清理完成。
 
 关闭运行时以停止准入。只有线程池所有者负责关池。`inFlight()` 归零时任务可能还在清理，因此要等待静默。传播 `InterruptedException` 或恢复中断标志。超时或中断后仍需负责清理。
