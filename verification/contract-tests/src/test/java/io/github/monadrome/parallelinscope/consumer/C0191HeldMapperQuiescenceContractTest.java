@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,7 @@ class C0191HeldMapperQuiescenceContractTest {
         SettableFuture<Void> signal = SettableFuture.create();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean watchdogFired = new AtomicBoolean();
         CountDownLatch exited = new CountDownLatch(1);
         Future<TaskBatchResult<Integer>> run = null;
         try {
@@ -42,11 +44,16 @@ class C0191HeldMapperQuiescenceContractTest {
                             .cancelOn(signal))
                     .map(Arrays.asList(1, 2), x -> {
                         entered.countDown();
+                        // A blocking signal listener or runtime close must fail the test and free the held worker.
+                        long stop = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
                         boolean interrupted = false;
                         try {
                             for (; ; ) {
                                 try {
-                                    release.await();
+                                    long remaining = stop - System.nanoTime();
+                                    if (remaining <= 0 || !release.await(remaining, TimeUnit.NANOSECONDS)) {
+                                        watchdogFired.set(true);
+                                    }
                                     break;
                                 } catch (InterruptedException e) {
                                     interrupted = true;
@@ -90,6 +97,7 @@ class C0191HeldMapperQuiescenceContractTest {
             assertTrue(caller.awaitTermination(10, TimeUnit.SECONDS));
             assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
             assertTrue(runtime.awaitQuiescence(Duration.ofSeconds(10)));
+            assertFalse(watchdogFired.get(), "safety deadline released the held mapper");
         }
     }
 }
