@@ -3,7 +3,10 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationReason.Kind.ABORTED_BY_FAIL_FAST;
+import static io.github.monadrome.parallelinscope.CancellationReason.Kind.CANCELLED_BY_CALLER;
+import static io.github.monadrome.parallelinscope.CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE;
 import static io.github.monadrome.parallelinscope.CancellationReason.Kind.DEADLINE_EXCEEDED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.CANCELLED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
@@ -237,6 +240,68 @@ class SharedDeadlineTest {
         } finally {
             release.countDown();
             timer.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void requestCancellationAbortsTheTimedOutMemberBeforeInterruptingIt(JoinPolicy policy) throws Exception {
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        CompletableFuture<CancellationToken> listening = new CompletableFuture<>();
+        CountDownLatch releaseTask = new CountDownLatch(1);
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch releaseTimer = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        AtomicInteger aborts = new AtomicInteger();
+        AtomicInteger abortsAtInterrupt = new AtomicInteger(-1);
+        SettableFuture<Void> request = SettableFuture.create();
+        SettableFuture<String> pending = SettableFuture.create();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<Void> group = fixture.runtime
+                        .groupDraft("long", LIMIT)
+                        .joinPolicy(policy)
+                        .cancelOn(request)
+                        .adopt(SOURCE, pending)
+                        .par(FIRST, fixture.queued, budget(30), () -> {
+                            try (var ignored = Checkpoints.onCancellation(aborts::incrementAndGet)) {
+                                listening.complete(currentToken());
+                                assertTrue(releaseTask.await(10, SECONDS));
+                                return "unexpected";
+                            } catch (InterruptedException interrupted) {
+                                abortsAtInterrupt.set(aborts.get());
+                                throw interrupted;
+                            }
+                        })
+                        .submitAll()) {
+            Future<?> execution = workers.submit(fixture.commands.get(0));
+            CancellationToken member = listening.get(5, SECONDS);
+            TokenPublicationGate.pauseAfterCommit(TIMEOUT, member, committed, releaseTimer, resumed);
+            Future<?> firing = workers.submit(() -> fixture.clock.advance(Duration.ofNanos(30)));
+            assertTrue(committed.await(5, SECONDS));
+            assertEquals(TIMEOUT, member.state());
+            assertEquals(RUNNING, parent(member).state());
+            assertEquals(0, aborts.get());
+
+            assertTrue(request.set(null));
+            assertEquals(CANCELLED, parent(member).state());
+            // Let interruption close the registration before the timer can resume and mask a lost abort.
+            execution.get(5, SECONDS);
+            assertFalse(resumed.isDone());
+            releaseTimer.countDown();
+            firing.get(5, SECONDS);
+            assertTrue(resumed.get(5, SECONDS));
+            assertEquals(1, abortsAtInterrupt.get());
+            assertEquals(1, aborts.get());
+            assertTrue(pending.isCancelled());
+            assertTrue(group.convergenceFuture().isDone());
+            TaskGroupResult<Void> result = group.finish();
+            assertScopeCancelled(result.termination(), CANCELLED_BY_CALLER);
+            assertCancelled(result.resultOf(FIRST).termination(), DEADLINE_EXCEEDED);
+            assertCancelled(result.resultOf(SOURCE).termination(), CANCELLED_BY_PARENT_SCOPE);
+        } finally {
+            releaseTimer.countDown();
+            releaseTask.countDown();
+            workers.shutdownNow();
         }
     }
 

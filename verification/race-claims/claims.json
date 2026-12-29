@@ -1139,6 +1139,54 @@
       "tests": "SharedDeadlineTest#losingFailFastWaitsForLiveAbortsBeforeCancellingTheSibling",
       "expect": "failure",
       "note": "A failure during the outer abort would let the sibling exit and disarm its abort before the broadcaster reaches it."
+    },
+    {
+      "id": "first-alarm-installation-expiry",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "The first binder rechecks expiry after installation before accepting an available result.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "return !elapsed();",
+          "replace": "return true;"
+        }
+      ],
+      "tests": "CancellationPropagationDeadlinePropertyTest#expiryDuringFirstTimerInstallationBeatsAReadySuccessAndRetiresTheHandle",
+      "expect": "failure",
+      "note": "The clock passes the cutoff inside schedule before dispatch. The alarm must be retired and the submission cancelled."
+    },
+    {
+      "id": "competing-group-includes-timed-out-member",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A group that wins caller cancellation notifies even a member already committed to a tighter timeout before interrupting it.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT;",
+          "replace": "boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT && node.state() == TIMEOUT;"
+        }
+      ],
+      "tests": "SharedDeadlineTest#requestCancellationAbortsTheTimedOutMemberBeforeInterruptingIt",
+      "expect": "failure",
+      "note": "The timeout publisher is held after the member decision. The interruptible task records the number of aborts already delivered at interruption."
+    },
+    {
+      "id": "skipped-combine-stops-refill",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "Skipping a combine after the final mapper settles also cancels pending submission under AWAIT_ALL.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "if (transitionTo(FAIL_FAST)) {\n            cancelBinding();",
+          "replace": "if (transitionTo(FAIL_FAST)) {\n            futureToken.cancel(true);"
+        }
+      ],
+      "tests": "SharedDeadlineSubmissionTest#awaitAllSkipsTheCombineAndReleasesSubmissionWhileTheLastRefillIsBlocked",
+      "expect": "failure",
+      "note": "The executor holds the final refill after running its command. The caller must see the original failure before the handoff returns."
     }
   ]
 }

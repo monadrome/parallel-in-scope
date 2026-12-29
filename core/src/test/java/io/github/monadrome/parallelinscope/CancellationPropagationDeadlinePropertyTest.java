@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -339,6 +340,29 @@ class CancellationPropagationDeadlinePropertyTest {
         assertTrue(all.isDone());
         assertEquals(State.COMPLETED, parent.state());
         assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
+    void expiryDuringFirstTimerInstallationBeatsAReadySuccessAndRetiresTheHandle() {
+        ManualClock clock = new ManualClock();
+        ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> handle = mock(ScheduledFuture.class);
+        when(handle.cancel(false)).thenReturn(true);
+        when(timer.schedule(any(Runnable.class), eq(1L), eq(TimeUnit.NANOSECONDS)))
+                .thenAnswer(ignored -> {
+                    clock.advanceWithoutFiring(Duration.ofNanos(2));
+                    return handle;
+                });
+        CancellationToken token = new CancellationToken(null, 1, clock.ticker(), timer);
+        SettableFuture<Void> submission = SettableFuture.create();
+        var all = ScopeJoin.bind(token, List.of(Futures.immediateVoidFuture()), submission, timer);
+
+        assertEquals(2, clock.read());
+        assertAll(
+                () -> assertEquals(State.TIMEOUT, token.state()),
+                () -> assertTrue(submission.isCancelled()),
+                () -> assertTrue(all.isCancelled()),
+                () -> verify(handle).cancel(false));
     }
 
     @Test

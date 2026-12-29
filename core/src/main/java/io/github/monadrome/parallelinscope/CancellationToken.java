@@ -215,7 +215,7 @@ final class CancellationToken extends CancellationTarget {
                 deliverExpiry(Collections.singletonList(this));
             }
             allFutures.cancel(true);
-            boundWork = null;
+            retireIfSettled();
             return allFutures;
         }
         // Business completion and submission can arrive in either order. The last one
@@ -328,12 +328,11 @@ final class CancellationToken extends CancellationTarget {
      * <p>Intended for terminal combines under {@link JoinPolicy#AWAIT_ALL}: a group or batch whose
      * members all settled with at least one non-success skips its combine through this path. Every
      * member is already settled, so the cascade reaches only the never-submitted combine, which
-     * reads {@code ABORTED_BY_FAIL_FAST}. Member failures keep the bind's own rule and do not use
-     * this path.
+     * reads {@code ABORTED_BY_FAIL_FAST}. A final refill can still owe its submission signal.
      */
     void failFastCancel() {
         if (transitionTo(FAIL_FAST)) {
-            futureToken.cancel(true);
+            cancelBinding();
         }
     }
 
@@ -437,7 +436,14 @@ final class CancellationToken extends CancellationTarget {
             CancellationToken source = token.origin();
             if (source.state() == TIMEOUT) {
                 CancellationToken group = source.parent;
-                if (source.escalateMemberTimeout && group != null && group.state() == TIMEOUT) {
+                if (source.escalateMemberTimeout
+                        && group != null
+                        && group.state().shouldInterruptCurrentThread()) {
+                    // The group also owns this member's future. Only one traversal may
+                    // notify its hooks and then interrupt it, even if another cause won.
+                    if (group.state() != TIMEOUT) {
+                        continue;
+                    }
                     source = group;
                 }
                 source.collect(affected);
@@ -532,8 +538,8 @@ final class CancellationToken extends CancellationTarget {
             CancellationToken node = affected.get(i);
             for (CancellationToken child : node.children) {
                 child.publish(PROPAGATED_CANCELLED);
-                boolean escalated = child.escalateMemberTimeout && child.state() == TIMEOUT && node.state() == TIMEOUT;
-                if ((child.state() == PROPAGATED_CANCELLED || escalated)
+                boolean timedOutMember = child.escalateMemberTimeout && child.state() == TIMEOUT;
+                if ((child.state() == PROPAGATED_CANCELLED || timedOutMember)
                         && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
                     affected.add(child);
                 }
@@ -572,14 +578,19 @@ final class CancellationToken extends CancellationTarget {
         State committed = state();
         // A deciding aggregate (including a race) has its own completion-before-drain order.
         if (committed == PROPAGATED_CANCELLED || committed == TIMEOUT || committed == CANCELLED) {
-            runListener(() -> futureToken.cancel(true));
-            ListenableFuture<?> work = boundWork;
-            if (work != null) {
-                runListener(() -> work.cancel(true));
-            }
+            cancelBinding();
         }
         delivery.set(Delivery.FINISHED);
         retireIfSettled();
+    }
+
+    /** A settled business bridge no longer forwards cancellation to a pending refill. */
+    private void cancelBinding() {
+        runListener(() -> futureToken.cancel(true));
+        ListenableFuture<?> work = boundWork;
+        if (work != null) {
+            runListener(() -> work.cancel(true));
+        }
     }
 
     @Override

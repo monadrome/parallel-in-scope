@@ -86,7 +86,8 @@ final class Deadline {
         } finally {
             finishInstallation(alarm, handle);
         }
-        return true;
+        // schedule() itself can span the cutoff, even when the alarm has yet to run.
+        return !elapsed();
     }
 
     private void finishInstallation(Alarm alarm, @Nullable ScheduledFuture<?> handle) {
