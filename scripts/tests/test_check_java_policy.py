@@ -212,10 +212,36 @@ class JavaPolicyTest(unittest.TestCase):
             worker.join();
             assertTrue(((result).isDone()));
             ((result)).get();
-            assertThat(((other).isDone())).isTrue();
+            (assertThat(((other).isDone()))).isTrue();
             (other).get();
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_labels_preserve_statement_order_after_finally(self):
+        result = self.inspect_worker("""
+            cleanup: try { if (worker.isAlive()) break cleanup; } finally { worker.join(50); }
+            result.get();
+            checked: assertTrue(other.isDone());
+            other.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_assertion_can_check_a_catch_parameter(self):
+        result = self.inspect_worker("", """
+            abstract class Failure extends Exception implements Future<Integer> {}
+            void read(Thread worker, Failure failure) throws Exception {
+                try { throw failure; } catch (Failure caught) {
+                    worker.join(50);
+                    assertTrue(caught.isDone());
+                    caught.get();
+                    assertTrue(failure.isDone());
+                    caught.get();
+                }
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
 
     def test_secondary_future_bound_still_requires_completion(self):
         result = self.inspect_worker("", """

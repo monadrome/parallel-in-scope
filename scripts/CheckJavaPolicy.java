@@ -478,16 +478,22 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return null;
     }
 
+    private static TreePath statementScope(TreePath statement) {
+        var scope = statement.getParentPath();
+        while (scope.getLeaf() instanceof LabeledStatementTree) scope = scope.getParentPath();
+        return scope;
+    }
+
     // The scanner visits statements in order, keeping switch groups independent.
     private void recordJoin() {
         var statement = getCurrentPath().getParentPath();
         if (!(statement.getLeaf() instanceof ExpressionStatementTree)) return;
-        var scope = statement.getParentPath();
+        var scope = statementScope(statement);
         if (statements(scope.getLeaf()) == null) return;
         joinEnclosingBlocks.add(scope.getLeaf());
         var parent = scope.getParentPath();
         if (parent.getLeaf() instanceof TryTree attempt && attempt.getFinallyBlock() == scope.getLeaf()) {
-            var outer = parent.getParentPath().getLeaf();
+            var outer = statementScope(parent).getLeaf();
             if (statements(outer) != null) joinEnclosingBlocks.add(outer);
         }
     }
@@ -554,14 +560,15 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     }
 
     private boolean checksCompletion(StatementTree previous, TreePath receiver) {
+        while (previous instanceof LabeledStatementTree label) previous = label.getStatement();
         if (!(previous instanceof ExpressionStatementTree statement)
                 || !(statement.getExpression() instanceof MethodInvocationTree assertion)) return false;
         Element target = trees.getElement(receiver);
-        if (target == null || !(target.getKind() == ElementKind.LOCAL_VARIABLE
-                || target.getKind() == ElementKind.RESOURCE_VARIABLE || target.getKind() == ElementKind.PARAMETER)) return false;
+        if (target == null || !Set.of(ElementKind.LOCAL_VARIABLE, ElementKind.RESOURCE_VARIABLE,
+                ElementKind.PARAMETER, ElementKind.EXCEPTION_PARAMETER).contains(target.getKind())) return false;
         if (assertion.getMethodSelect() instanceof MemberSelectTree isTrue
                 && isTrue.getIdentifier().contentEquals("isTrue") && assertion.getArguments().isEmpty()
-                && isTrue.getExpression() instanceof MethodInvocationTree factory
+                && unwrapped(isTrue.getExpression()) instanceof MethodInvocationTree factory
                 && isAssertion(factory, "org.assertj.core.api.Assertions", "assertThat")) {
             return checksDone(factory, target);
         }
