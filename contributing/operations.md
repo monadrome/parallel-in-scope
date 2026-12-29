@@ -52,9 +52,10 @@ Read only the section matching the operation. This is not authorization to relea
   serves a byte-identical artifact.
 - GitHub reads Dependabot version updates and scheduled workflows from the
   default branch. A green development build alone cannot confirm their targets.
-  On `dev/*` branches and PRs targeting them, CI warns about differences
-  in the three files below and a conflicting `DEV_BRANCH` override. The
-  default branch can still carry the old baseline during the separate sync.
+  On pushes to the configured development branch and PRs targeting `dev/*`,
+  CI warns about differences in the three files below and a conflicting
+  `DEV_BRANCH` override. The default branch can still carry the old baseline
+  during the separate sync.
 - The Greetings workflow runs on `pull_request_target` and `issues`, which read
   `.github/workflows/greetings.yml` from the default branch, so sync that file to
   `main` as a maintainer action. GitHub blocks `pull_request_target` on public
@@ -64,7 +65,8 @@ Read only the section matching the operation. This is not authorization to relea
 ### Verify a development line change
 
 1. Update `.agents/project-baseline.json` and the branch references on the
-   development line. Run `python3 scripts/check-project-policy.py` there.
+   development line, including the push filter in `.github/workflows/ci.yml`.
+   Run `python3 scripts/check-project-policy.py` there.
 2. Check the policy on the latest `main`. If it enforces an older development
    baseline, coordinate the baseline and its dependent references with the
    maintainer before syncing. Keep the checks enabled. When policy allows,
