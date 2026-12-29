@@ -493,7 +493,9 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     private void checkFutureRead(MethodInvocationTree call, MemberSelectTree select) {
         var receiver = new TreePath(new TreePath(getCurrentPath(), select), select.getExpression());
-        if (!subtype(trees.getTypeMirror(receiver), "java.util.concurrent.Future")) return;
+        // Erasing the receiver would discard Future in a bound such as Runnable & Future<?>.
+        var future = elements.getTypeElement("java.util.concurrent.Future").asType();
+        if (!types.isSubtype(trees.getTypeMirror(receiver), types.erasure(future))) return;
         Tree child = call;
         boolean innermost = true;
         for (Tree ancestor : getCurrentPath()) {
@@ -519,7 +521,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || !(statement.getExpression() instanceof MethodInvocationTree assertion)) return false;
         Element target = trees.getElement(receiver);
         if (target == null || !(target.getKind() == ElementKind.LOCAL_VARIABLE
-                || target.getKind() == ElementKind.PARAMETER)) return false;
+                || target.getKind() == ElementKind.RESOURCE_VARIABLE || target.getKind() == ElementKind.PARAMETER)) return false;
         if (assertion.getMethodSelect() instanceof MemberSelectTree isTrue
                 && isTrue.getIdentifier().contentEquals("isTrue") && assertion.getArguments().isEmpty()
                 && isTrue.getExpression() instanceof MethodInvocationTree factory
@@ -627,8 +629,10 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         var compiler = ToolProvider.getSystemJavaCompiler();
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         try (var files = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+            var options = new ArrayList<>(List.of("-proc:none", "-classpath", cp, "-Xlint:none"));
+            if (source == Sources.CORE_TEST) options.addAll(List.of("--release", "11"));
             var task = (JavacTask) compiler.getTask(null, files, diagnostics,
-                    List.of("-proc:none", "-classpath", cp, "-Xlint:none"), null, files.getJavaFileObjectsFromPaths(sources));
+                    options, null, files.getJavaFileObjectsFromPaths(sources));
             var units = task.parse();
             if (source != Sources.OTHER) task.analyze();
             for (var diagnostic : diagnostics.getDiagnostics()) {

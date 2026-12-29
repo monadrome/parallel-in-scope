@@ -46,7 +46,7 @@ class JavaPolicyTest(unittest.TestCase):
         return subprocess.run(["java", "-cp", self.classes, "CheckJavaPolicy", self.root, self.empty, version, "-"],
                               text=True, capture_output=True)
 
-    def inspect_worker(self, body):
+    def inspect_worker(self, body, declarations=""):
         tests = self.root / "core/src/test/java"
         tests.mkdir(parents=True)
         for package, methods in (
@@ -68,6 +68,7 @@ class JavaPolicyTest(unittest.TestCase):
             import static org.assertj.core.api.Assertions.assertThat;
             class Other { static void assertTrue(boolean value) {} }
             class WorkerTest {
+        """ + declarations + """
                 void read(Thread worker, FutureTask<Integer> result, Future<?> other) throws Exception {
         """ + body + """
                 }
@@ -115,6 +116,35 @@ class JavaPolicyTest(unittest.TestCase):
             assertThat(result.isDone()).isTrue();
             int value = result.get();
             Callable<?> deferred = () -> other.get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_secondary_future_bound_still_requires_completion(self):
+        result = self.inspect_worker("", """
+            <T extends Runnable & Future<Integer>> void consume(Thread worker, T task) throws Exception {
+                worker.join();
+                task.get();
+                assertTrue(task.isDone());
+                task.get();
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_java_11_test_api_can_define_its_own_state(self):
+        result = self.inspect_worker("", "interface Job extends Future<Integer> { String state(); }")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_allows_assertion_on_resource_variable(self):
+        result = self.inspect_worker("""
+            try (Job job = open()) {
+                worker.join();
+                assertTrue(job.isDone());
+                job.get();
+            }
+        """, """
+            interface Job extends Future<Integer>, AutoCloseable {}
+            Job open() { return null; }
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
 
