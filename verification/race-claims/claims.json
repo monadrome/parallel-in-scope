@@ -1063,7 +1063,7 @@
     {
       "id": "cancelled-refill-keeps-claimed-execution",
       "protocol": "Sliding window and execution exit",
-      "claim": "Cancelling a handed-off element during context replay returns one window slot. Its execution remains outstanding until the worker exits, even if every element future has settled.",
+      "claim": "Cancelling a claimed refill during context replay lets the next element run. The paused execution still prevents exit confirmation after all three futures settle.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
@@ -1079,7 +1079,7 @@
     {
       "id": "adopted-exit-on-source-cancellation",
       "protocol": "Adopted future settlement",
-      "claim": "A cancelled source releases its adopted execution record on settlement even when the external producer has not exited.",
+      "claim": "When the group observes source cancellation during group cancellation, it releases the adopted execution record without waiting for the external producer to exit.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
       "mutations": [
