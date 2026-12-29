@@ -171,10 +171,11 @@ The last column describes tasks affected by the event. Already settled results s
 | A [`cancelOn` signal](../user-guide.md#request-cancellation) completed in any way and won | `CANCELLED_BY_CALLER` | Tasks cancelled by the scope report `CANCELLED_BY_PARENT_SCOPE`. |
 | A parent cancelled the nested scope for a reason other than timeout | `CANCELLED_BY_PARENT_SCOPE` | `CANCELLED_BY_PARENT_SCOPE` |
 | The effective deadline expired, including an inherited deadline | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
-| A mapper or group member failed under `FAIL_FAST` | `FAILED` | The task keeps its failure. Unfinished siblings cancelled by fail-fast report `ABORTED_BY_FAIL_FAST`, including those awaiting submission. |
+| A mapper or group member failed during `runAll()` under `FAIL_FAST` | `FAILED` | The task keeps its failure. Unfinished siblings cancelled by fail-fast report `ABORTED_BY_FAIL_FAST`, including those awaiting submission. |
 | An adopted future was cancelled directly under `FAIL_FAST` | `CANCELLED_BY_MEMBER` | The member reports `CANCELLED_BY_CALLER`. Siblings cancelled by the group report `CANCELLED_BY_PARENT_SCOPE`. |
 | A mapper or member failed, or an adopted future was cancelled directly, under `AWAIT_ALL` | `FAILED` for failure, `CANCELLED_BY_MEMBER` for direct member cancellation alone | The member keeps its failure or direct `CANCELLED_BY_CALLER`. Siblings continue. A skipped combine reports `ABORTED_BY_FAIL_FAST` if the scope was still active when the last member settled. |
-| A [race](../user-guide.md#race-k) won with `k` successes | `SUCCESS` | Unfinished candidates cancelled by the win report `QUORUM_REACHED`. |
+| A [race](../user-guide.md#race-k) candidate failed while `k` successes remained possible | Still undecided | The failed candidate keeps its failure. The others can still win. |
+| A race won with `k` successes | `SUCCESS` | Unfinished candidates cancelled by the win report `QUORUM_REACHED`. |
 | A miss made `k` successes impossible | The deciding candidate's failure or cancellation | Remaining candidates cancelled by that decision report `ABORTED_BY_FAIL_FAST`. |
 
 Among request, deadline and parent cancellations, the first to commit wins. In ordinary batches and

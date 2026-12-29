@@ -153,10 +153,11 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 | [`cancelOn` 信号](../user-guide.md#request-cancellation)以任意方式完成，率先触发取消 | `CANCELLED_BY_CALLER` | 被作用域取消的任务记为 `CANCELLED_BY_PARENT_SCOPE`。 |
 | 父作用域因超时以外的原因取消嵌套作用域 | `CANCELLED_BY_PARENT_SCOPE` | `CANCELLED_BY_PARENT_SCOPE` |
 | 有效截止时间已到，包括继承的超时 | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
-| `FAIL_FAST` 下映射函数或组成员失败 | `FAILED` | 该任务保留失败。因快速失败而取消的同伴记为 `ABORTED_BY_FAIL_FAST`，包括尚未提交的任务。 |
+| 调用 `runAll()` 时，`FAIL_FAST` 下映射函数或组成员失败 | `FAILED` | 该任务保留失败。因快速失败而取消的同伴记为 `ABORTED_BY_FAIL_FAST`，包括尚未提交的任务。 |
 | `FAIL_FAST` 下收养的 future 被直接取消 | `CANCELLED_BY_MEMBER` | 该成员记为 `CANCELLED_BY_CALLER`，被组取消的同伴记为 `CANCELLED_BY_PARENT_SCOPE`。 |
 | `AWAIT_ALL` 下映射函数或组成员失败，或收养的 future 被直接取消 | 有失败时为 `FAILED`，只有成员被直接取消时为 `CANCELLED_BY_MEMBER` | 该任务保留失败或直接取消的 `CANCELLED_BY_CALLER`，同伴继续执行。若最后一个成员结算时作用域仍活跃，跳过的汇总记为 `ABORTED_BY_FAIL_FAST`。 |
-| [竞速](../user-guide.md#race-k)凑齐 `k` 个成功并胜出 | `SUCCESS` | 因胜出而取消的剩余候选记为 `QUORUM_REACHED`。 |
+| [竞速](../user-guide.md#race-k)中有候选失败，但仍有可能凑齐 `k` 个成功 | 尚未决定 | 该候选保留失败，其他候选仍可胜出。 |
+| 竞速凑齐 `k` 个成功并胜出 | `SUCCESS` | 因胜出而取消的剩余候选记为 `QUORUM_REACHED`。 |
 | 某个候选未成功，导致凑不齐 `k` 个成功 | 该候选的失败或取消 | 因此取消的其余候选记为 `ABORTED_BY_FAIL_FAST`。 |
 
 请求取消、超时和父作用域取消以先提交的为准。普通批次和任务组[优先报告已记录的失败](../user-guide.md#scope-termination)。
