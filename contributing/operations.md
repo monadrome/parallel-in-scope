@@ -65,23 +65,29 @@ Read only the section matching the operation. This is not authorization to relea
 
 1. Update `.agents/project-baseline.json` and the branch references on the
    development line. Run `python3 scripts/check-project-policy.py` there.
-2. Once the development branch is available, open a separate maintainer PR
-   from the latest `main` with only the three configuration files below.
+2. Check the policy on the latest `main`. If it enforces an older development
+   baseline, coordinate the baseline and its dependent references with the
+   maintainer before syncing. Keep the checks enabled. When policy allows,
+   sync only the three files below from the new development tip in a separate
+   maintainer PR based on the latest `main`.
    Check every scheduled workflow on `main` that reads `DEV_BRANCH`, even
    when the Actions variable is unset. Include the audit and, if deployed,
    `.github/workflows/orphan-report.yml`. Point any existing override at the
    new branch. If a fallback still targets an old branch after the sync, set
    the override to the new branch until a separate sync fixes that fallback.
    Verify all fallbacks before removing the override.
-3. After the maintainer merges the sync, run the following from the development
-   checkout. Expect no differences and a zero exit status. Check the base of
-   the next Dependabot version PR against the declared development line.
+3. After the maintainer merges the sync, check out the newly opened `dev/*`
+   branch by name. Run this from the repository root. Expect no differences
+   and a zero exit status. Check that the next Dependabot version PR targets
+   that branch.
 
 ```bash
-line="$(jq -er '.developmentLine' .agents/project-baseline.json)" &&
+line="$(git branch --show-current)" && [[ "$line" == dev/* ]] &&
 git fetch --atomic --no-tags origin \
   refs/heads/main:refs/remotes/origin/main \
   "refs/heads/$line:refs/remotes/origin/$line" &&
+baseline="$(git cat-file blob "refs/remotes/origin/$line:.agents/project-baseline.json")" &&
+jq -e --arg line "$line" '.developmentLine == $line' <<< "$baseline" >/dev/null &&
 git diff --exit-code refs/remotes/origin/main "refs/remotes/origin/$line" -- \
   .github/dependabot.yml \
   .github/workflows/dependency-audit.yml .github/workflows/snapshot.yml
