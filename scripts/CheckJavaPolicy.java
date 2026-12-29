@@ -42,7 +42,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private final boolean preview;
     private final String base;
     private final Set<TypeElement> loggers = new HashSet<>();
-    private final Set<BlockTree> joinEnclosingBlocks = new HashSet<>();
+    private final Set<Tree> joinEnclosingBlocks = new HashSet<>();
     private final Set<String> mains = new TreeSet<>();
     private int failures;
 
@@ -472,16 +472,24 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return super.visitMemberSelect(tree, unused);
     }
 
-    // TreePathScanner visits block statements in order. A worker may exit without publishing a result.
+    private static List<? extends StatementTree> statements(Tree scope) {
+        if (scope instanceof BlockTree block) return block.getStatements();
+        if (scope instanceof CaseTree group) return group.getStatements();
+        return null;
+    }
+
+    // The scanner visits statements in order, keeping switch groups independent.
     private void recordJoin() {
         var statement = getCurrentPath().getParentPath();
         if (!(statement.getLeaf() instanceof ExpressionStatementTree)) return;
         var scope = statement.getParentPath();
-        if (!(scope.getLeaf() instanceof BlockTree block)) return;
-        joinEnclosingBlocks.add(block);
+        if (statements(scope.getLeaf()) == null) return;
+        joinEnclosingBlocks.add(scope.getLeaf());
         var parent = scope.getParentPath();
-        if (parent.getLeaf() instanceof TryTree attempt && attempt.getFinallyBlock() == block
-                && parent.getParentPath().getLeaf() instanceof BlockTree outer) joinEnclosingBlocks.add(outer);
+        if (parent.getLeaf() instanceof TryTree attempt && attempt.getFinallyBlock() == scope.getLeaf()) {
+            var outer = parent.getParentPath().getLeaf();
+            if (statements(outer) != null) joinEnclosingBlocks.add(outer);
+        }
     }
 
     private void checkTestWait(MethodInvocationTree call, ExecutableElement method) {
@@ -503,10 +511,25 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return method.getEnclosingElement().asType();
     }
 
+    private static ExpressionTree unwrapped(ExpressionTree expression) {
+        while (expression instanceof ParenthesizedTree parens) expression = parens.getExpression();
+        return expression;
+    }
+
+    private TypeMirror receiverType(TreePath receiver, ExecutableElement method) {
+        if (receiver == null) return implicitReceiver(method);
+        // super and Outer.super select the parent implementation on the enclosing instance.
+        if (receiver.getLeaf() instanceof IdentifierTree id && id.getName().contentEquals("super")
+                || receiver.getLeaf() instanceof MemberSelectTree member && member.getIdentifier().contentEquals("super")) {
+            return trees.getElement(receiver).getEnclosingElement().asType();
+        }
+        return trees.getTypeMirror(receiver);
+    }
+
     private void checkFutureRead(MethodInvocationTree call, ExecutableElement method) {
         TreePath receiver = call.getMethodSelect() instanceof MemberSelectTree select
                 ? new TreePath(new TreePath(getCurrentPath(), select), select.getExpression()) : null;
-        TypeMirror type = receiver == null ? implicitReceiver(method) : trees.getTypeMirror(receiver);
+        TypeMirror type = receiverType(receiver, method);
         // Erasing the receiver would discard Future in a bound such as Runnable & Future<?>.
         var future = elements.getTypeElement("java.util.concurrent.Future").asType();
         if (!types.isSubtype(type, types.erasure(future))) return;
@@ -514,13 +537,14 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         boolean innermost = true;
         for (Tree ancestor : getCurrentPath()) {
             if (ancestor instanceof LambdaExpressionTree || ancestor instanceof ClassTree || ancestor instanceof MethodTree) return;
-            if (ancestor instanceof BlockTree block) {
+            var group = statements(ancestor);
+            if (group != null) {
                 if (innermost) {
-                    int index = block.getStatements().indexOf(child);
-                    if (receiver != null && index > 0 && checksCompletion(block.getStatements().get(index - 1), receiver)) return;
+                    int index = group.indexOf(child);
+                    if (receiver != null && index > 0 && checksCompletion(group.get(index - 1), receiver)) return;
                     innermost = false;
                 }
-                if (joinEnclosingBlocks.contains(block)) {
+                if (joinEnclosingBlocks.contains(ancestor)) {
                     fail("unbounded Future.get() after Thread.join(): assert isDone() first, use Futures.getDone or a timed get");
                     return;
                 }
@@ -530,8 +554,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     }
 
     private boolean checksCompletion(StatementTree previous, TreePath receiver) {
-        if (!(receiver.getLeaf() instanceof IdentifierTree)
-                || !(previous instanceof ExpressionStatementTree statement)
+        if (!(previous instanceof ExpressionStatementTree statement)
                 || !(statement.getExpression() instanceof MethodInvocationTree assertion)) return false;
         Element target = trees.getElement(receiver);
         if (target == null || !(target.getKind() == ElementKind.LOCAL_VARIABLE
@@ -552,7 +575,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     private boolean checksDone(MethodInvocationTree assertion, Element target) {
         return !assertion.getArguments().isEmpty()
-                && assertion.getArguments().getFirst() instanceof MethodInvocationTree done
+                && unwrapped(assertion.getArguments().getFirst()) instanceof MethodInvocationTree done
                 && done.getArguments().isEmpty() && done.getMethodSelect() instanceof MemberSelectTree select
                 && select.getIdentifier().contentEquals("isDone")
                 && target.equals(trees.getElement(TreePath.getPath(unit(), select.getExpression())));

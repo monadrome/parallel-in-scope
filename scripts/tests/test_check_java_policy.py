@@ -168,23 +168,54 @@ class JavaPolicyTest(unittest.TestCase):
                     worker.join();
                     get();
                     this.get();
+                    super.get();
                 }
                 class Nested {
                     Integer read(Thread worker) throws Exception {
                         worker.join();
+                        Job.super.get();
                         return get();
                     }
                 }
                 class Unrelated extends Base {
                     Integer read(Thread worker) throws Exception {
                         worker.join();
+                        super.get();
                         return get();
                     }
                 }
             }
         """)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 3, result.stderr)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 5, result.stderr)
+
+    def test_join_and_assertions_apply_in_their_own_switch_group(self):
+        result = self.inspect_worker("""
+            switch (worker.getPriority()) {
+                case 1: worker.join(); result.get(); break;
+                case 2: other.get(); break;
+                default:
+                    try { worker.start(); } finally { worker.join(); }
+                    result.get();
+            }
+            worker.join();
+            switch (worker.getPriority()) {
+                case 1: assertTrue(result.isDone()); result.get(); break;
+                default: break;
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 2, result.stderr)
+
+    def test_parentheses_preserve_the_checked_variable(self):
+        result = self.inspect_worker("""
+            worker.join();
+            assertTrue(((result).isDone()));
+            ((result)).get();
+            assertThat(((other).isDone())).isTrue();
+            (other).get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_secondary_future_bound_still_requires_completion(self):
         result = self.inspect_worker("", """

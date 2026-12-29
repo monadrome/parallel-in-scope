@@ -36,13 +36,16 @@ Use AssertJ `assertThat(future.isDone()).isTrue()` or JUnit Jupiter
 `assertTrue(future.isDone())`. For other expressions use `Futures.getDone` to
 require completion, or a timed `get` when waiting is part of the test.
 
-The check covers later statements in the block and nested blocks. A direct join
-in a `finally` block also counts after the enclosing `try`. It resolves `Thread`
-and `Future` so it MUST NOT flag an atomic reference read or treat
-`CompletableFuture.join()` as a thread join. Text matching would confuse these
-calls. Review indirect waits, aliases, callbacks and other control flow separately.
-The check stops at lambda, method and class boundaries and cannot determine which
-worker owns a future.
+A direct join occupies its own statement in a block or switch group. The check
+covers later statements there and in their nested blocks. A direct join in
+`finally` also counts after the enclosing `try`. The receiver and arguments of
+the join are evaluated first. The check resolves `Thread` and `Future` so it
+MUST NOT flag an atomic reference read or treat `CompletableFuture.join()` as a
+thread join. Text matching would confuse these calls.
+
+The check stops at lambda, method and class boundaries. It tracks neither
+worker ownership nor data flow. Review callbacks, aliases, reassignment within
+expressions and control flow between switch groups separately.
 
 ## Internal execution dependencies
 
