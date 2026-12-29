@@ -118,7 +118,9 @@ final class CancellationToken extends CancellationTarget {
                 : parent.deadline.cappedAt(deadlineNanos);
         if (parent != null) {
             parent.children.add(this);
-            // A broadcaster that missed this insertion has already published its decision.
+            // Link before checking state. A broadcaster that missed the insertion has
+            // already published its decision. A concurrent visit and this recheck may
+            // both confirm it, but only one can claim delivery.
             if (parent.state() == COMPLETED) {
                 parent.children.remove(this);
             } else if (parent.state().shouldInterruptCurrentThread()) {
@@ -245,7 +247,11 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** A losing join must not preempt an outstanding publication or timeout broadcast. */
+    /**
+     * Cancels the aggregate, including outstanding submission, with interruption once
+     * publication permits it. A losing join leaves an unfinished timeout broadcast to
+     * the alarm so it cannot interrupt a task before that task's aborts run.
+     */
     void drain(ListenableFuture<?> allFutures) {
         Delivery phase = delivery.get();
         if (phase == Delivery.DRAINABLE || phase == Delivery.FINISHED || state() == COMPLETED) {
@@ -455,7 +461,11 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** Register before rechecking the path. Helpers can publish a decision before notification. */
+    /**
+     * Adds a synchronous listener for terminal delivery. A listener registered during
+     * or after notification can miss it. Callers needing immediate cancellation must
+     * recheck the path after registration. Listener failures are logged and isolated.
+     */
     void addStateListener(Consumer<State> listener) {
         stateListeners.add(Objects.requireNonNull(listener, "listener cannot be null"));
     }
