@@ -67,6 +67,11 @@
 
 ### Fixed
 
+- At the maximum clock reading, a checkpoint could cancel an internal task
+  with no deadline even though its remaining budget was positive. Binding
+  and checkpoints now agree. Public timeouts still resolve to finite
+  deadlines and require no migration.
+
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
   Each runtime tries to start one logging daemon at construction.
