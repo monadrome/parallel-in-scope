@@ -268,16 +268,19 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <li><strong>Window.</strong> <code>parallelism(n)</code> must be positive. Unset means
       <code>Integer.MAX_VALUE</code>, capped at the batch size. After a cancellation the window stops submitting and
       unsubmitted elements never start.</li>
-      <li><strong>FAIL_FAST</strong> (default): the first failure cancels every unfinished element, which ends
-      <code>CANCELLED</code> with <code>ABORTED_BY_FAIL_FAST</code>. <strong>AWAIT_ALL</strong>: a failure ends only its
-      element, and the window keeps going; the deadline, <code>cancelOn</code>, and an enclosing scope still cancel
-      everything. The policy is per scope and never inherited. Prefer it to catch-and-fallback in the mapper: a broad
-      <code>catch</code> also catches the cancellation a deadline or <code>cancelOn</code> delivers.</li>
+      <li><strong>Mapper failure.</strong> The default <code>FAIL_FAST</code> policy cancels unfinished
+      siblings with <code>ABORTED_BY_FAIL_FAST</code>, including elements still waiting for a slot.
+      With <code>AWAIT_ALL</code> the window keeps filling. Returning a fallback in the mapper counts as success.</li>
+      <li><strong>Executor rejection.</strong> Under either policy the rejected element and all later
+      elements fail with <code>SUBMISSION_REJECTED</code>. No more elements are submitted.
+      <code>FAIL_FAST</code> cancels unfinished earlier work. <code>AWAIT_ALL</code> lets it continue.
+      Each scope chooses its own policy. Deadlines, <code>cancelOn</code> and parent cancellation still apply.</li>
       <li><strong>Deadline.</strong> Unfinished elements end with <code>DEADLINE_EXCEEDED</code>. It is cooperative: it
       interrupts the worker but cannot abort a blocked socket read, so give every client its own connect and read
       timeouts.</li>
       <li><strong>cancelOn.</strong> Completing the source in any way cancels the whole scope, the combine included, and
-      interrupts running executions; a winning source records <code>CANCELLED_BY_CALLER</code>. The library never
+      requests interruption of running executions. When the signal decides the scope, the scope reports
+      <code>CANCELLED_BY_CALLER</code>. Tasks it cancels report <code>CANCELLED_BY_PARENT_SCOPE</code>. The library never
       completes or cancels the source. A source that is already complete prevents every execution from starting. After
       a normal return the link is severed, and the source can be reused for later executions.</li>
       <li><strong>Combine.</strong> <code>combine</code> adds a final task on a <code>Par</code>
@@ -293,9 +296,9 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       result settles, cleanup waits within <code>closeGrace</code>, or the remaining deadline when it is unset. After a
       deadline nothing remains, so the wait is zero unless <code>closeGrace</code> is set. Zero grace does not wait.
       <code>executionExitConfirmed()</code> is a frozen fact at return: gate the release of shared resources on it, and
-      keep task-local resources inside the execution (try-with-resources). A failure thrown after cancellation is
-      logged, at <code>DEBUG</code> when it only acknowledges the cancellation and at <code>WARN</code> otherwise, and
-      never changes the result.</li>
+      keep task-local resources inside the execution (try-with-resources). A
+      <a href="reference/cooperative-cancellation/#logging-after-cancellation">late exception</a>
+      cannot change the result. A suppressed exception always raises the log level to <code>WARN</code>.</li>
     </ul>
   </details>
   <p class="docs">Docs: <a href="user-guide/#batch">Execute a batch</a> · <a href="user-guide/#join-policy">Let every element finish</a> ·
@@ -396,7 +399,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <option value="rejected">FAILED: SUBMISSION_REJECTED</option>
       <option value="deadline">CANCELLED: DEADLINE_EXCEEDED while running</option>
       <option value="failFast">CANCELLED: ABORTED_BY_FAIL_FAST before start</option>
-      <option value="caller">CANCELLED: CANCELLED_BY_CALLER (cancelOn)</option>
+      <option value="caller">CANCELLED: CANCELLED_BY_PARENT_SCOPE (cancelOn)</option>
     </select></label>
     <label>Wait before start <output id="r-wait-out">120 ms</output><input type="range" id="r-wait" min="0" max="500" step="10" value="120"></label>
     <label>Execution <output id="r-exec-out">350 ms</output><input type="range" id="r-exec" min="0" max="900" step="10" value="350"></label>
@@ -1023,9 +1026,10 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     function log(s, msg) { s.log.push("t=" + fmt(s.t) + "  " + msg); }
     function settled(e) { return e.state === "success" || e.state === "failed" || e.state === "cancelled"; }
     function allSettled(s) { return s.els.every(settled) && (!s.combine || settled(s.combine)); }
-    function cancelScope(s, reason, why) {
+    function cancelScope(s, scopeReason, why) {
       if (s.cancel) { return; }
-      s.cancel = { reason: reason, t: s.t };
+      var reason = scopeReason === "CANCELLED_BY_CALLER" ? "CANCELLED_BY_PARENT_SCOPE" : scopeReason;
+      s.cancel = { reason: scopeReason, taskReason: reason };
       var running = 0, queued = 0;
       s.els.forEach(function (e) {
         if (e.state === "prepared") {
@@ -1038,7 +1042,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       if (s.combine && s.combine.state === "running") {
         s.combine.state = "cancelled"; s.combine.reason = reason; s.combine.exitAt = s.t + 1; running++;
       }
-      log(s, why + ": scope cancels with " + reason + "; " + running + " running execution(s) interrupted, "
+      log(s, why + ": scope cancels with " + scopeReason + "; " + running + " running execution(s) interrupted, "
         + queued + " unsubmitted element(s) never start");
     }
     function tick(s) {
@@ -1079,10 +1083,15 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
           var e = s.els[s.next++];
           if (e.state !== "prepared") { continue; }
           if (e.i === c.fail && c.failKind === "reject") {
-            e.state = "failed"; e.cause = "SUBMISSION_REJECTED"; e.exitAt = t;
-            log(s, "element #" + e.i + ": the executor rejects the handoff (FAILED, SUBMISSION_REJECTED, cause RejectedExecutionException)");
+            // Claim the whole rejected suffix before cancelling any accepted work.
+            s.els.slice(e.i).forEach(function (item) {
+              item.state = "failed"; item.cause = "SUBMISSION_REJECTED"; item.exitAt = t;
+            });
+            s.next = c.n;
+            log(s, "executor rejected element #" + e.i + " (RejectedExecutionException). "
+              + (c.n - e.i - 1) + " later element(s) never submitted. All report SUBMISSION_REJECTED.");
             if (c.join === "FAIL_FAST") { cancelScope(s, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after element #" + e.i); }
-            continue;
+            break;
           }
           e.state = "running"; e.startAt = t; e.endAt = t + e.d; running++;
         }
@@ -1093,7 +1102,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
           log(s, "every element succeeded: the combine is submitted once, to cpuPar");
         } else {
           s.combine.state = "cancelled";
-          s.combine.reason = s.cancel ? s.cancel.reason : "ABORTED_BY_FAIL_FAST";
+          s.combine.reason = s.cancel ? s.cancel.taskReason : "ABORTED_BY_FAIL_FAST";
           s.combine.exitAt = t;
           log(s, "the combine never runs: terminalResult() records CANCELLED, " + s.combine.reason);
         }
@@ -1499,7 +1508,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       rejected: { kind: "FAILED", cause: "SUBMISSION_REJECTED", failure: "the rejection failure, whose cause is the executor's RejectedExecutionException", ran: false },
       deadline: { kind: "CANCELLED", reason: "DEADLINE_EXCEEDED", failure: CANCEL_THROWABLE, ran: true },
       failFast: { kind: "CANCELLED", reason: "ABORTED_BY_FAIL_FAST", failure: CANCEL_THROWABLE, ran: false },
-      caller: { kind: "CANCELLED", reason: "CANCELLED_BY_CALLER", failure: CANCEL_THROWABLE, ran: true }
+      caller: { kind: "CANCELLED", reason: "CANCELLED_BY_PARENT_SCOPE", failure: CANCEL_THROWABLE, ran: true }
     };
     var FOLD = [
       "Price price = batch.results().get(i).fold(",
@@ -1770,7 +1779,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     $("c-signal").addEventListener("click", function () {
       if (s.returnedAt !== null) { log("cancelOn completed after return: nothing changes"); }
       else if (s.settledAt !== null) { log("cancelOn completed after the result froze: nothing changes"); }
-      else { cancel("CANCELLED_BY_CALLER", "cancelOn source completed"); }
+      else { cancel("CANCELLED_BY_PARENT_SCOPE", "cancelOn source completed, scope reports CANCELLED_BY_CALLER"); }
       render();
     });
     $("c-interrupt").addEventListener("click", function () {

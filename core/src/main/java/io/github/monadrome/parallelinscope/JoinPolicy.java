@@ -16,14 +16,18 @@ public enum JoinPolicy {
      * The default. The first member that does not succeed decides the outcome: a failure or a
      * direct member cancellation cancels every unfinished sibling. Siblings cancelled after a
      * failure end {@code CANCELLED} with {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST}.
+     * Siblings cancelled by the group after a direct member cancellation report {@link
+     * CancellationReason.Kind#CANCELLED_BY_PARENT_SCOPE}.
      */
     FAIL_FAST,
 
     /**
      * The outcome is decided when every member has settled. A member failure or a direct member
      * cancellation ends only that member; its siblings run to completion and keep their own
-     * results, and a batch's sliding window keeps submitting the remaining elements. A declared
-     * terminal combine still runs only when every member succeeded: when the last member settles
+     * results. A batch keeps submitting after a mapper failure. If the executor rejects a
+     * handoff, the rejected element and every later element fail with {@link
+     * FailureCause.Kind#SUBMISSION_REJECTED} under either policy. A declared terminal combine
+     * still runs only when every member succeeded. When the last member settles
      * and any member did not succeed, the combine is cancelled without running, with {@link
      * CancellationReason.Kind#ABORTED_BY_FAIL_FAST}.
      */

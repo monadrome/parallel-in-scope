@@ -120,10 +120,7 @@ Remove a question once the owning document and its examples resolve it.
   confirmation from observation publication and keep one source for each rule.
 - Check whether failure is limited to user and submission failures in `task-group-api-and-options.md`. Show nested
   checked batch and unchecked group exception reads without adding throwing callbacks.
-- Explain why a pure timeout can leave `failedTaskResult()` empty and why
-  `ABORTED_BY_FAIL_FAST` covers both cancelled runs and unsubmitted tasks.
 - Check suspect 0.2 changelog entries against introducing commits. Move 0.3
   items and remove duplicates. Leave published typos alone.
 - Share a useful compilable example with the demo or consumer without copying the entire API.
-- Check that user guides describe `SubmissionException` as package-private.
 - Check front matter when editing the bilingual design articles.

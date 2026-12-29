@@ -43,8 +43,8 @@ List<Account> accounts = batch.valuesOrThrow();
 - **Ordered results.** `map` declares the lookup. `runAll()` starts the batch and waits.
   If all lookups succeed, `valuesOrThrow()` returns the accounts in the same order as
   `accountIds`, regardless of which lookup finished first.
-- **Fail-fast cancellation.** By default, the first failure cancels unfinished work, including lookups
-  still waiting for a slot. To keep going after individual failures, use
+- **Fail-fast cancellation.** By default, the first mapper failure cancels unfinished work, including lookups
+  still waiting for a slot. To keep going after mapper failures, use
   [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/en/user-guide.md#join-policy) before `map` and inspect `batch.results()`.
 
 ## Installation

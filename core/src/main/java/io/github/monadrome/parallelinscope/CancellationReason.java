@@ -14,15 +14,20 @@ public final class CancellationReason {
     public enum Kind {
         /** A caller cancelled the task or its owning scope. */
         CANCELLED_BY_CALLER,
-        /** Cancellation propagated from an enclosing scope. */
+        /**
+         * The owning scope cancelled this task, including after a request signal or the
+         * direct cancellation of another group member under {@link JoinPolicy#FAIL_FAST}.
+         * An inherited deadline expiry retains {@link #DEADLINE_EXCEEDED}.
+         */
         CANCELLED_BY_PARENT_SCOPE,
         /** The task's effective deadline expired. */
         DEADLINE_EXCEEDED,
         /**
-         * A sibling's non-success made the task moot. Under {@link JoinPolicy#FAIL_FAST} it marks
-         * the siblings cancelled after a failure or a direct member cancellation; under {@link
-         * JoinPolicy#AWAIT_ALL} it marks only a terminal combine skipped because some member did
-         * not succeed.
+         * A failure triggered {@link JoinPolicy#FAIL_FAST} and cancelled unfinished siblings,
+         * including tasks still awaiting submission. Under the same policy, siblings cancelled
+         * after a direct member cancellation report {@link #CANCELLED_BY_PARENT_SCOPE}.
+         * Under {@link JoinPolicy#AWAIT_ALL} this reason marks a combine skipped because some
+         * member did not succeed. A race also uses it when too few candidates can still succeed.
          */
         ABORTED_BY_FAIL_FAST,
         /** A member cancellation caused a containing scope to stop. */
@@ -45,38 +50,88 @@ public final class CancellationReason {
         this.source = checkNotNull(source, "source cannot be null");
     }
 
+    /**
+     * Creates a reason for caller cancellation.
+     *
+     * @return a {@link Kind#CANCELLED_BY_CALLER} reason with an unspecified source
+     */
     public static CancellationReason cancelledByCaller() {
         return cancelledByCaller(UNSPECIFIED_SOURCE);
     }
 
+    /**
+     * Creates a reason for caller cancellation.
+     *
+     * @param source the diagnostic identity to include in the reason
+     * @return a {@link Kind#CANCELLED_BY_CALLER} reason carrying {@code source}
+     */
     public static CancellationReason cancelledByCaller(String source) {
         return new CancellationReason(Kind.CANCELLED_BY_CALLER, source);
     }
 
+    /**
+     * Creates a reason for cancellation by the owning scope.
+     *
+     * @return a {@link Kind#CANCELLED_BY_PARENT_SCOPE} reason with an unspecified source
+     */
     public static CancellationReason cancelledByParentScope() {
         return cancelledByParentScope(UNSPECIFIED_SOURCE);
     }
 
+    /**
+     * Creates a reason for cancellation by the owning scope.
+     *
+     * @param source the diagnostic identity to include in the reason
+     * @return a {@link Kind#CANCELLED_BY_PARENT_SCOPE} reason carrying {@code source}
+     */
     public static CancellationReason cancelledByParentScope(String source) {
         return new CancellationReason(Kind.CANCELLED_BY_PARENT_SCOPE, source);
     }
 
+    /**
+     * Creates a reason for an expired deadline.
+     *
+     * @return a {@link Kind#DEADLINE_EXCEEDED} reason with an unspecified source
+     */
     public static CancellationReason deadlineExceeded() {
         return deadlineExceeded(UNSPECIFIED_SOURCE);
     }
 
+    /**
+     * Creates a reason for an expired deadline.
+     *
+     * @param source the diagnostic identity to include in the reason
+     * @return a {@link Kind#DEADLINE_EXCEEDED} reason carrying {@code source}
+     */
     public static CancellationReason deadlineExceeded(String source) {
         return new CancellationReason(Kind.DEADLINE_EXCEEDED, source);
     }
 
+    /**
+     * Creates a reason for a fail-fast cancellation.
+     *
+     * @return a {@link Kind#ABORTED_BY_FAIL_FAST} reason with an unspecified source
+     */
     public static CancellationReason abortedByFailFast() {
         return abortedByFailFast(UNSPECIFIED_SOURCE);
     }
 
+    /**
+     * Creates a reason for a fail-fast cancellation.
+     *
+     * @param source the diagnostic identity to include in the reason
+     * @return a {@link Kind#ABORTED_BY_FAIL_FAST} reason carrying {@code source}
+     */
     public static CancellationReason abortedByFailFast(String source) {
         return new CancellationReason(Kind.ABORTED_BY_FAIL_FAST, source);
     }
 
+    /**
+     * Creates a reason for a group cancelled by a member.
+     *
+     * @param source the diagnostic identity to include in the reason
+     * @return a {@link Kind#CANCELLED_BY_MEMBER} reason carrying {@code source}
+     */
     public static CancellationReason cancelledByMember(String source) {
         return new CancellationReason(Kind.CANCELLED_BY_MEMBER, source);
     }
@@ -92,12 +147,20 @@ public final class CancellationReason {
         return new CancellationReason(Kind.QUORUM_REACHED, source);
     }
 
-    /** Returns the stable category. */
+    /**
+     * Returns the stable category.
+     *
+     * @return the cancellation category for programmatic checks
+     */
     public Kind kind() {
         return kind;
     }
 
-    /** Returns the diagnostic source identity. */
+    /**
+     * Returns the diagnostic source identity.
+     *
+     * @return the supplied source or {@code "unspecified"} if none was supplied
+     */
     public String source() {
         return source;
     }

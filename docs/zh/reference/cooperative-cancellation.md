@@ -147,12 +147,16 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 
 | `CancellationReason.Kind` | 触发条件 |
 |---|---|
-| `ABORTED_BY_FAIL_FAST` | `FAIL_FAST` 下失败取消未完成的同伴，`AWAIT_ALL` 下同伴继续执行 |
+| `ABORTED_BY_FAIL_FAST` | 失败触发 `FAIL_FAST` 时取消未完成的同伴，包括尚未提交的任务。`AWAIT_ALL` 下跳过汇总也可能记录此原因。竞速已无法凑齐成功数时也会以此原因取消剩余任务 |
 | `DEADLINE_EXCEEDED` | 有效截止时间已过，包括继承的超时 |
-| `CANCELLED_BY_PARENT_SCOPE` | 外层作用域因其他原因取消嵌套工作 |
+| `CANCELLED_BY_PARENT_SCOPE` | 作用域取消了本任务，例如 `cancelOn` 生效，或 `FAIL_FAST` 下组成员被直接取消。继承的超时仍记为 `DEADLINE_EXCEEDED` |
 | `CANCELLED_BY_CALLER` | 调用方取消了作用域，例如 [`cancelOn` 来源](../user-guide.md#request-cancellation)以任意方式完成并率先触发取消。成员被直接取消时自身也报告此原因 |
 | `CANCELLED_BY_MEMBER` | 组按声明顺序指明第一个被直接取消的成员，例如接管了已取消 future 的成员 |
 | `QUORUM_REACHED` | `raceK(k)` 已凑够 k 个成功，未完成的候选被取消，竞速仍然成功 |
+
+例如，组收养两个 future，第二个还在等待时，第一个被外部直接取消。默认的 `FAIL_FAST` 下，
+第一个成员记为 `CANCELLED_BY_CALLER`，组记为 `CANCELLED_BY_MEMBER`，被组取消的第二个成员记为
+`CANCELLED_BY_PARENT_SCOPE`。使用 `AWAIT_ALL` 时，第二个成员继续执行。
 
 请求取消、超时和父作用域取消以先提交的为准。普通批次和任务组优先报告已记录的失败。
 [竞速](../user-guide.md#race-k)有自己的判定规则。

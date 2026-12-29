@@ -53,7 +53,7 @@ try {
 ```
 
 预期输出为 `[1, 4, 9, 16]`。最多同时有两个在途任务。`runAll()` 等待结果确定，
-`valuesOrThrow()` 按输入顺序读出值。首个失败会取消其余未完成任务。
+`valuesOrThrow()` 按输入顺序读出值。映射函数首次抛出异常时会取消其余未完成任务。
 在映射函数里处理受检异常，例如将 `IOException` 包装为 `UncheckedIOException`。
 
 顶层批次必须指定超时。嵌套调用可以用 `par.batchInheriting("squares")` 继承外层截止时间。
@@ -121,7 +121,14 @@ TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交。部分任务可能已被取消，重试前请逐项检查结果。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
+如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。
+映射函数失败时，默认策略会取消其余未完成项。正在运行的任务和仍在等待提交的任务都会记为
+`ABORTED_BY_FAIL_FAST`。`AWAIT_ALL` 则会继续提交。捕获所有异常并返回兜底值会被记成成功。
+
+例如，六项查询中，执行器在第二次提交时拒绝接收任务。批次只尝试了两次提交，第二至第六项都记为
+`SUBMISSION_REJECTED`。如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
+截止时间和外部取消仍然有效。重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
+内部包装异常 `SubmissionException` 仅在包内可见。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 

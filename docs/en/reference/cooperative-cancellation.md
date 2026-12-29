@@ -164,12 +164,17 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 
 | `CancellationReason.Kind` | Trigger |
 |---|---|
-| `ABORTED_BY_FAIL_FAST` | Under `FAIL_FAST` a failure cancels unfinished siblings. Under `AWAIT_ALL` they continue. |
+| `ABORTED_BY_FAIL_FAST` | A failure triggers `FAIL_FAST` and cancels unfinished siblings, even those awaiting submission. Under `AWAIT_ALL` a skipped combine can carry this reason. A race also cancels remaining candidates when too few can still succeed. |
 | `DEADLINE_EXCEEDED` | The effective deadline elapsed, including an inherited timeout. |
-| `CANCELLED_BY_PARENT_SCOPE` | An enclosing scope cancelled nested work for another reason. |
+| `CANCELLED_BY_PARENT_SCOPE` | The scope cancelled this task, for example after `cancelOn` fired or a group member was cancelled directly under `FAIL_FAST`. An inherited timeout keeps `DEADLINE_EXCEEDED`. |
 | `CANCELLED_BY_CALLER` | The caller cancelled the scope, for example when a [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A member reports this for direct cancellation. |
 | `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
 | `QUORUM_REACHED` | `raceK(k)` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
+
+For example, suppose a group adopts two futures. Someone cancels the first future directly
+while the other is pending. Under `FAIL_FAST`, the first member reports `CANCELLED_BY_CALLER`,
+the group reports `CANCELLED_BY_MEMBER` and the sibling cancelled by the group reports
+`CANCELLED_BY_PARENT_SCOPE`. Under `AWAIT_ALL`, the sibling keeps running.
 
 Among request, deadline and parent cancellations, the first to commit wins. A recorded failure
 takes priority in ordinary batches and groups. [Races](../user-guide.md#race-k) have their own rules.

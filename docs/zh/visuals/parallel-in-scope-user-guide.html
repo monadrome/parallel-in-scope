@@ -433,7 +433,16 @@ List&lt;Reply&gt; replies = race.winnerValuesOrThrow();</code></pre></div>
 
 <section class="feat" id="f06" data-feature="F06">
   <h3><span class="fid">F06</span>汇合策略：<code>JoinPolicy.FAIL_FAST</code> 与 <code>JoinPolicy.AWAIT_ALL</code></h3>
-  <p>批次和组默认是 <code>FAIL_FAST</code>：首个失败或被直接取消的成员会取消所有未完成的兄弟，它们以 <code>CANCELLED</code> 结束，原因为 <code>ABORTED_BY_FAIL_FAST</code>。当每个元素是独立的工作单元（例如每个 SKU 一次报价），声明 <code>AWAIT_ALL</code>：一个失败只结束它自己，兄弟和滑动窗口继续运行。deadline、<code>cancelOn</code> 和外层作用域的取消在两种策略下都会取消全部未完成工作。<code>AWAIT_ALL</code> 下已声明的 combine 在所有成员落定且有成员未成功时以 <code>ABORTED_BY_FAIL_FAST</code> 取消。策略按作用域声明，不会被嵌套作用域继承；组在 <code>GroupStart</code> 上、首个成员之前用 <code>.joinPolicy(...)</code> 声明。比起在函数里 catch 后返回降级值，优先用 <code>AWAIT_ALL</code>：宽泛的 catch 也会吞掉 deadline 或 <code>cancelOn</code> 投递的取消，降级值还会算作成功。</p>
+  <p>批次和任务组默认使用 <code>FAIL_FAST</code>。映射函数或组成员失败时，未完成的同伴（包括尚未提交的任务）因
+  <code>ABORTED_BY_FAIL_FAST</code> 被取消。若组成员被直接取消，例如外部取消了收养的 future，
+  该成员记为 <code>CANCELLED_BY_CALLER</code>，被组取消的同伴记为 <code>CANCELLED_BY_PARENT_SCOPE</code>。
+  若没有失败，组的取消原因是 <code>CANCELLED_BY_MEMBER</code>。</p>
+  <p>对于每个 SKU 独立报价的场景，可以选 <code>AWAIT_ALL</code>。映射函数失败后仍继续提交，
+  组成员失败或被直接取消也不影响其他成员。全部成员结束后，只要有成员未成功，汇总就会因
+  <code>ABORTED_BY_FAIL_FAST</code> 被取消。捕获异常并返回兜底值会把失败记成成功，也可能吞掉取消信号。</p>
+  <p>两种策略下，执行器拒绝提交都会使批次停止提交，被拒绝项及后续各项均记为 <code>SUBMISSION_REJECTED</code>。
+  截止时间、<code>cancelOn</code> 和外层取消仍可中止未完成的工作。每个作用域单独选择策略，嵌套调用不会继承。
+  任务组在 <code>GroupStart</code> 上、声明首个成员之前调用 <code>joinPolicy</code>。</p>
   <div class="tablist" role="tablist" aria-label="汇合策略对比">
     <button type="button" role="tab" id="jp-t1" aria-controls="jp-p1" aria-selected="true">FAIL_FAST（缺省）</button>
     <button type="button" role="tab" id="jp-t2" aria-controls="jp-p2" aria-selected="false" tabindex="-1">AWAIT_ALL</button>
@@ -614,11 +623,11 @@ TaskGroupResult&lt;Page&gt; result = runtime
       <tr><td><code>FAILED</code></td><td>失败，携带 <code>FailureCause</code></td></tr>
       <tr><td><code>CANCELLED</code></td><td>取消，携带 <code>CancellationReason</code></td></tr>
       <tr><td rowspan="2"><code>FailureCause.Kind</code></td><td><code>USER_CODE_FAILURE</code></td><td>任务代码自己抛出的异常</td></tr>
-      <tr><td><code>SUBMISSION_REJECTED</code></td><td>执行器拒绝了 handoff</td></tr>
-      <tr><td rowspan="6"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>调用方的取消来源先赢，例如 <code>cancelOn</code></td></tr>
-      <tr><td><code>CANCELLED_BY_PARENT_SCOPE</code></td><td>外层作用域被取消并传播到本作用域</td></tr>
+      <tr><td><code>SUBMISSION_REJECTED</code></td><td>提交失败，例如批次中被执行器拒绝的任务及其后续各项</td></tr>
+      <tr><td rowspan="6"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>作用域由 <code>cancelOn</code> 取消，或成员本身被直接取消</td></tr>
+      <tr><td><code>CANCELLED_BY_PARENT_SCOPE</code></td><td>任务被所属作用域取消，或收到外层传播的非超时取消</td></tr>
       <tr><td><code>DEADLINE_EXCEEDED</code></td><td>deadline 到期</td></tr>
-      <tr><td><code>ABORTED_BY_FAIL_FAST</code></td><td>兄弟失败触发 fail-fast；或 <code>AWAIT_ALL</code> 下 combine 因有成员未成功而取消</td></tr>
+      <tr><td><code>ABORTED_BY_FAIL_FAST</code></td><td>同伴失败触发快速失败、<code>AWAIT_ALL</code> 下因成员未成功而跳过汇总，或竞速已无法凑齐成功数</td></tr>
       <tr><td><code>CANCELLED_BY_MEMBER</code></td><td>组内某个成员被直接取消，决定了组的终止</td></tr>
       <tr><td><code>QUORUM_REACHED</code></td><td>竞速已决出赢家，其余未完成的请求被取消</td></tr>
     </tbody>
@@ -755,7 +764,7 @@ TaskOptions.timeout(Duration.ofMillis(500));             <span class="cm">// 成
 
 <section class="feat" id="f18" data-feature="F18">
   <h3><span class="fid">F18</span>请求完成时取消：<code>cancelOn</code></h3>
-  <p>用调用方持有的 <code>ListenableFuture&lt;?&gt;</code> 表示“请求已断开”等外部事件，在批次的 <code>map</code> 或任务组的首个成员之前调用 <code>cancelOn(signal)</code>。来源以成功、失败或取消任一方式完成，都会取消整个作用域，包括批次的汇总任务，并中断正在运行的执行。来源先赢时作用域记录 <code>CANCELLED_BY_CALLER</code>。库从不完成或反向取消来源。来源在全部准备完成后、绑定之前注册，因此已完成的来源能阻止 inline 执行进入用户代码。普通空批次和空组不注册来源，直接返回 <code>SUCCESS</code>。作用域正常结束时会切断与来源的连接；同一个来源可以跨多次执行复用。</p>
+  <p>用调用方持有的 <code>ListenableFuture&lt;?&gt;</code> 表示“请求已断开”等外部事件，在批次的 <code>map</code> 或任务组的首个成员之前调用 <code>cancelOn(signal)</code>。来源以成功、失败或取消任一方式完成，都会取消整个作用域，包括批次的汇总任务，并中断正在运行的执行。来源先赢时作用域记录 <code>CANCELLED_BY_CALLER</code>，被它取消的任务记录 <code>CANCELLED_BY_PARENT_SCOPE</code>。库从不完成或反向取消来源。来源在全部准备完成后、绑定之前注册，因此已完成的来源能阻止 inline 执行进入用户代码。普通空批次和空组不注册来源，直接返回 <code>SUCCESS</code>。作用域正常结束时会切断与来源的连接；同一个来源可以跨多次执行复用。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>SettableFuture&lt;Void&gt; disconnect = SettableFuture.create();
 onClientDisconnect(() -&gt; disconnect.set(null));
 
@@ -858,7 +867,7 @@ par.batch("fetch", timeout)
 
 <section class="feat" id="f22" data-feature="F22">
   <h3><span class="fid">F22</span>执行退出、有界清理与资源安全</h3>
-  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>DEBUG</code>，其他一律 <code>WARN</code>。</p>
+  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消后的迟到异常只记日志，不改变结果。带有 suppressed 异常时一律记为 <code>WARN</code>。其他情况参见<a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消后的日志级别</a>。</p>
   <table>
     <thead><tr><th>事实</th><th>读取方式</th><th>回答的问题</th></tr></thead>
     <tbody>

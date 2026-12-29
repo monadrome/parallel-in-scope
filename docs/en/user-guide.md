@@ -53,7 +53,7 @@ try {
 ```
 
 Expect `[1, 4, 9, 16]`. Two items can be in flight at a time. `runAll()` waits for the results,
-then `valuesOrThrow()` reads them in input order. The first failure cancels unfinished work.
+then `valuesOrThrow()` reads them in input order. The first mapper failure cancels unfinished work.
 Handle checked exceptions in the mapper, for example by wrapping `IOException` in `UncheckedIOException`.
 
 Set an explicit timeout for a top-level batch. Inside a task, `par.batchInheriting("squares")`
@@ -125,7 +125,17 @@ TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Use `valuesOrThrow()` when you need every value. To display partial quotes, read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops further submissions. Check each outcome before retrying because some items may already be cancelled. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
+Use `valuesOrThrow()` when you need every value. To display partial quotes, read `quotes.results()` in input order.
+By default, a mapper failure cancels unfinished siblings with `ABORTED_BY_FAIL_FAST`.
+This includes both running tasks and inputs still waiting for a submission slot.
+`AWAIT_ALL` keeps submitting after a mapper failure.
+Returning a fallback from a broad `catch` counts as success.
+
+If the executor rejects the second of six submissions, inputs two through six all fail with
+`SUBMISSION_REJECTED`. Only two submissions were attempted. The first lookup can finish under
+`AWAIT_ALL`. The default `FAIL_FAST` requests cancellation if it is still pending. Deadlines and
+external cancellation still apply. Check each outcome before retrying. Use `FailureCause.kind()`
+to identify rejection. The internal wrapper `SubmissionException` is package-private.
 
 ### Take the first k successes <a id="race-k"></a>
 
