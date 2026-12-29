@@ -49,10 +49,11 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 
 `ClosingFuture.from(future)` alone leaves the value open. Give each resource one closing owner.
 
-**Wait diagnostics.** Use `adopt(key, producerPar, future)` only if that executor completes
-the future. A nested group then records the wait in the [executor dependency report](reference/diagnostics.md#observe-nested-work).
-A task on `io` waiting for another task queued behind it on `io` can form a self-loop and time out.
-Omit the producer and the runtime records no such wait.
+**Executor dependencies.** Use `adopt(key, producerPar, future)` only if that executor completes
+the future. At admission, a nested group adds the declared producer to the
+[executor dependency report](reference/diagnostics.md#observe-nested-work).
+If the caller and producer share the same pool, the graph shows a self-loop even when
+the future is already complete. Omitting the producer leaves this dependency unrecorded.
 
 ## Direct callbacks with context propagation <a id="callbacks"></a>
 

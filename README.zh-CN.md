@@ -14,7 +14,7 @@
 **在现有线程池上使用结构化并发，支持 Java 8 及以上版本。**
 
 让一组任务共享截止时间，限制提交到线程池的任务数，并在失败时取消未完成的任务。
-Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告线程池之间的循环等待。
+Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告嵌套调用中执行器之间的循环依赖。
 
 [安装](#安装) · [运行示例](#快速示例) · [选择 API](#文档) ·
 [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·

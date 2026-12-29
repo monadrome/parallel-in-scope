@@ -58,7 +58,7 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 其中的 `results()` 按输入顺序保存每项冻结的 `ImmediateResult`。
 `unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
 
-## 失败和取消分开统计
+## 用 `TaskTermination` 区分失败和取消
 
 [竞速](../user-guide.md#race-k)选出赢家后，取消剩余请求是预期行为。
 一个任务失败触发快速失败时，若把被取消的同伴也计入失败，一次故障就会被重复统计。
@@ -81,19 +81,19 @@ for (Item item : items) {
 能区分同伴失败、超时、父级取消、调用方取消、成员取消和竞速已决出。
 任务读取剩余预算用 `Checkpoints.remaining()`。
 
-## 谁决定任务能不能排队？
+## `parallelism` 能决定任务是否入队吗？
 
-窗口控制一个批次有多少个在途任务。能否入队、能否增开线程、饱和后如何处理，都由注册的执行器决定。
+`parallelism` 只限制一个批次的在途任务数。能否入队、能否增开线程、饱和后如何处理，都由注册的执行器决定。
 
 ## `TaskExecutionContext` 的边界 <a id="_5"></a>
 
-任务开始后，`TaskExecutionContext.current()` 通过 `multiTaskContext()` 给出当前任务的取消、
+任务开始后，库内部通过 `TaskExecutionContext.current()` 取得任务上下文，用它跟踪取消、
 截止时间和嵌套关系。业务上的 `traceId` 可以随任务传递，
 而随手调用一次 `pool.submit` 并不会把工作挂进取消树。
 
 ## 回到那 10 个线程 <a id="_6"></a>
 
-运行时把开头的等待记为 `shared-pool → shared-pool`。换成两个请求，这个问题更难看出来。
+运行时把开头的嵌套调用记为执行器依赖  `shared-pool → shared-pool`。换成两个请求，这个问题更难看出来。
 请求甲占着 A 等 B，请求乙占着 B 等 A。单看任何一个请求都没有环，放进同一个 `ParRuntime` 的依赖图里就有了。
 
 图记录嵌套调用在准入时选定的执行器。缓冲池可以把子任务排在等待它的线程后面，

@@ -15,7 +15,7 @@
 
 Give related tasks a shared deadline, limit concurrent submissions and cancel unfinished work
 on failure. Parallel in Scope also propagates TransmittableThreadLocal values across threads
-and reports wait cycles between pools.
+and reports cycles in executor dependencies across nested calls.
 
 [Install](#installation) · [Run the example](#quick-example) · [Choose an API](#documentation) ·
 [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·

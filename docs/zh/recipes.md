@@ -43,9 +43,10 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 
 仅调用 `ClosingFuture.from(future)` 不会关闭返回值。每份资源只指定一个关闭方。
 
-**等待诊断**　只有确定哪个执行器完成该 future 时才用 `adopt(key, producerPar, future)`。
-嵌套组会把这条等待记入[执行器依赖报告](reference/diagnostics.md#nested-observation)。
-例如 `io` 上的任务等待同一池中排在它之后的任务，可能形成自环并超时。不声明生产者就不记录这条等待。
+**执行器依赖**　只有确定哪个执行器完成该 future 时才用 `adopt(key, producerPar, future)`。
+嵌套组在准入时把对所声明生产者的依赖记入[执行器依赖报告](reference/diagnostics.md#nested-observation)。
+如果调用方和生产者使用同一个池，即使 future 已经完成，图中也会出现自环。
+不声明生产者就不记录这条依赖。
 
 ## 让直接回调携带上下文 <a id="callbacks"></a>
 

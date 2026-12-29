@@ -1,5 +1,5 @@
 site_name: Parallel in Scope
-site_description: A structured-concurrency toolkit for Java 8+ with cooperative cancellation, fail-fast execution, context propagation, deadlock detection, and sliding-window scheduling
+site_description: A structured-concurrency toolkit for Java 8+ with cooperative cancellation, fail-fast execution, context propagation, executor dependency reports, and sliding-window scheduling
 site_url: https://monadrome.github.io/parallel-in-scope/
 docs_dir: ../docs
 exclude_docs: AGENTS.md
@@ -135,7 +135,7 @@ plugins:
         - locale: zh
           name: 简体中文
           build: true
-          site_description: 面向 Java 8+ 的结构化并发工具包——协作式取消、快速失败、上下文传播、死锁检测、滑动窗口调度
+          site_description: 面向 Java 8+ 的结构化并发工具包——协作式取消、快速失败、上下文传播、执行器依赖报告、滑动窗口调度
           theme:
             language: zh
             palette:
