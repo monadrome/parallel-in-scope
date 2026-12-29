@@ -26,8 +26,9 @@ public final class CancellationReason {
          * A failure triggered {@link JoinPolicy#FAIL_FAST} and cancelled unfinished siblings,
          * including tasks still awaiting submission. Under the same policy, siblings cancelled
          * after a direct member cancellation report {@link #CANCELLED_BY_PARENT_SCOPE}.
-         * Under {@link JoinPolicy#AWAIT_ALL} this reason marks a combine skipped because some
-         * member did not succeed. A race also uses it when too few candidates can still succeed.
+         * Under {@link JoinPolicy#AWAIT_ALL} this reason marks a skipped combine when a
+         * member did not succeed and the scope was still active as the last member settled.
+         * A race also uses it when too few candidates can still succeed.
          */
         ABORTED_BY_FAIL_FAST,
         /** A member cancellation caused a containing scope to stop. */
