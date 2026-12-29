@@ -1,0 +1,123 @@
+package io.github.monadrome.parallelinscope;
+
+import static io.github.monadrome.parallelinscope.CancellationToken.State.COMPLETED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.SettableFuture;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class TokenPathConfirmationTest {
+    @Test
+    void startupRecoveryDeliversTheMemberAbortBeforeTheGroupBroadcast() {
+        ManualClock clock = new ManualClock();
+        CancellationToken group = new CancellationToken(null, 1, clock.ticker(), clock.scheduler());
+        CancellationToken member = new CancellationToken(group);
+        SettableFuture<Void> work =
+                PreparedStates.bindSingleton(group, Futures.immediateVoidFuture(), clock.scheduler());
+        List<CancellationToken.State> notifications = new ArrayList<>();
+        member.addStateListener(notifications::add);
+
+        // Startup can fail after the group publishes expiry but before the timer visits its members.
+        clock.advanceWithoutFiring(Duration.ofNanos(1));
+        group.confirmDeadline();
+        assertEquals(TIMEOUT, group.state());
+        assertEquals(RUNNING, member.state());
+        assertTrue(notifications.isEmpty());
+
+        member.commitAncestorCancellation();
+        assertEquals(PROPAGATED_CANCELLED, member.state());
+        assertEquals(TIMEOUT, member.originState());
+        assertEquals(List.of(PROPAGATED_CANCELLED), notifications);
+        assertFalse(work.isDone());
+
+        clock.advance(Duration.ZERO);
+        assertTrue(work.isCancelled());
+        assertEquals(List.of(PROPAGATED_CANCELLED), notifications);
+    }
+
+    @Test
+    void completionDuringPathConfirmationLeavesTheNestedScopeItsOwnDeadline() throws Exception {
+        ManualClock clock = new ManualClock();
+        CancellationToken outer = new CancellationToken(null, 1, clock.ticker(), clock.scheduler());
+        CancellationToken branch = new CancellationToken(outer);
+        CancellationToken middle = new CancellationToken(branch);
+        CancellationToken nested = new CancellationToken(middle);
+        SettableFuture<Void> outerWork =
+                PreparedStates.bindSingleton(outer, Futures.immediateVoidFuture(), clock.scheduler());
+        SettableFuture<String> task =
+                PreparedStates.bindAwaitingAll(middle, 1, clock.scheduler()).get(0);
+        SettableFuture<Void> nestedWork =
+                PreparedStates.bindSingleton(nested, Futures.immediateVoidFuture(), clock.scheduler());
+
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        TokenPublicationGate.pauseAfterCommit(PROPAGATED_CANCELLED, branch, committed, release, resumed);
+        clock.advanceWithoutFiring(Duration.ofNanos(1));
+        outer.confirmDeadline();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> confirmed = worker.submit(nested::confirmCancellation);
+            assertTrue(committed.await(5, SECONDS));
+            // The path already includes middle. Its last future can settle under AWAIT_ALL
+            // while the execution that opened the nested scope is still running.
+            assertEquals(RUNNING, middle.state());
+            assertEquals(1, middle.linkedChildCount());
+            assertTrue(task.cancel(true));
+            assertEquals(COMPLETED, middle.state());
+            assertEquals(0, middle.linkedChildCount());
+
+            release.countDown();
+            assertTrue(resumed.get(5, SECONDS));
+            assertFalse(confirmed.get(5, SECONDS));
+            assertEquals(RUNNING, nested.state());
+            assertFalse(nestedWork.isDone());
+            assertEquals(1, outer.linkedChildCount());
+
+            clock.advance(Duration.ZERO);
+            assertTrue(outerWork.isCancelled());
+            assertEquals(0, outer.linkedChildCount());
+            assertEquals(COMPLETED, middle.state());
+            assertEquals(TIMEOUT, nested.state());
+            assertTrue(nestedWork.isCancelled());
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void confirmedExpirySurvivesTheSignedClockWrapForEveryInheritingScope() {
+        ManualClock clock = new ManualClock();
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        CancellationToken parent = new CancellationToken(null, cutoff, clock.ticker(), clock.scheduler());
+        CancellationToken child = new CancellationToken(parent);
+        clock.advanceWithoutFiring(Duration.ofNanos(cutoff));
+        assertTrue(child.deadlineExpired());
+        child.confirmDeadline();
+        assertEquals(TIMEOUT, parent.state());
+
+        // Two forward ticks cross the signed range. A fresh subtraction would revive the budget.
+        clock.advanceWithoutFiring(Duration.ofNanos(2));
+        assertEquals(Long.MIN_VALUE, clock.read());
+        assertEquals(Duration.ZERO, parent.remaining());
+        assertEquals(Duration.ZERO, child.remaining());
+    }
+}
