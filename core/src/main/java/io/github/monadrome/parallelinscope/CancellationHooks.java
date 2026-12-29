@@ -54,6 +54,12 @@ final class CancellationHooks {
         token.addStateListener(listener);
     }
 
+    /** Fire on the registering thread without making this abort visible to a broadcaster. */
+    void abortNow(AutoCloseable abort) {
+        checkOpen();
+        new Abort(abort).fire();
+    }
+
     /**
      * Registers {@code abort} to be closed once on cancellation. The caller re-reads the token
      * afterwards and fires the returned registration itself when the token already committed.
@@ -103,8 +109,12 @@ final class CancellationHooks {
         return hooks.size();
     }
 
-    private <H extends Hook> H add(H hook) {
+    private void checkOpen() {
         checkState(!closed, "the execution of task '%s' has already exited", taskName);
+    }
+
+    private <H extends Hook> H add(H hook) {
+        checkOpen();
         hooks.add(hook);
         return hook;
     }

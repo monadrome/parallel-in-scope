@@ -3,6 +3,11 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
@@ -18,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -102,6 +108,57 @@ class CancellationHooksTest {
         });
         assertThat(closed).isTrue();
         assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void aDelayedAlarmCannotClaimAnAbortRegisteredAfterCheckpointExpiry() throws Exception {
+        ManualClock clock = new ManualClock();
+        Duration timeout = Duration.ofMillis(30);
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", timeout).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        SettableFuture<Void> work = PreparedStates.bindSingleton(
+                scope.cancellationToken(), Futures.immediateVoidFuture(), clock.scheduler());
+        TaskExecutionContext task = spy(new TaskExecutionContext(scope, 0, clock.read()));
+        TaskExecutionContext previous = TaskExecutionContext.install(task);
+        ExecutorService timer = Executors.newSingleThreadExecutor();
+        try {
+            AtomicReference<Thread> early = new AtomicReference<>();
+            Checkpoints.onCancellation(() -> early.set(Thread.currentThread()));
+            clock.advanceWithoutFiring(timeout);
+            assertThatThrownBy(Checkpoints::checkpoint).isInstanceOf(CheckpointCancellation.class);
+            assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+            assertThat(work.isDone()).isFalse();
+            assertThat(early.get()).isNull();
+
+            List<Thread> closedOn = new CopyOnWriteArrayList<>();
+            AutoCloseable late = () -> closedOn.add(Thread.currentThread());
+            CancellationHooks hooks = task.cancellationHooks();
+            CancellationHooks gate = mock(CancellationHooks.class, delegatesTo(hooks));
+            doReturn(gate).when(task).cancellationHooks();
+            // If the late hook becomes visible, let the alarm claim it before the registering thread can recheck.
+            doAnswer(call -> {
+                        CancellationHooks.Abort registration = hooks.addAbort(late);
+                        timer.submit(() -> clock.advance(Duration.ZERO)).get(5, TimeUnit.SECONDS);
+                        return registration;
+                    })
+                    .when(gate)
+                    .addAbort(late);
+
+            try (var ignored = Checkpoints.onCancellation(late)) {
+                assertThat(closedOn).containsExactly(Thread.currentThread());
+                // A locally fired abort need never enter the queue. Deliver the pending alarm in that case.
+                timer.submit(() -> clock.advance(Duration.ZERO)).get(5, TimeUnit.SECONDS);
+                assertThat(early.get()).isNotNull().isNotSameAs(Thread.currentThread());
+                assertThat(work.isCancelled()).isTrue();
+                assertThat(closedOn).containsExactly(Thread.currentThread());
+            }
+        } finally {
+            task.closeCancellationHooks();
+            TaskExecutionContext.restore(previous);
+            timer.shutdownNow();
+        }
     }
 
     @Test

@@ -148,7 +148,14 @@ public final class Checkpoints {
             return NO_REGISTRATION;
         }
         CancellationToken token = task.multiTaskContext().cancellationToken();
-        CancellationHooks.Abort registration = task.cancellationHooks().addAbort(abort);
+        CancellationHooks hooks = task.cancellationHooks();
+        // An already-cancelled registration belongs to this thread. Publishing it
+        // first would let a delayed broadcast claim it before this call returns.
+        if (token.confirmCancellation() || commitExpiredDeadline(token)) {
+            hooks.abortNow(abort);
+            return NO_REGISTRATION;
+        }
+        CancellationHooks.Abort registration = hooks.addAbort(abort);
         /* Re-read after adding: a commit whose listener already ran cannot see this hook. The abort
          * fires at most once, so a commit racing this read is harmless. */
         if (token.confirmCancellation() || commitExpiredDeadline(token)) {
