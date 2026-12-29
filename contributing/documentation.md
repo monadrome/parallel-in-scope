@@ -100,6 +100,21 @@ failure mode and migration requirements.
   After regrouping topics or changing entry points, try the
   [blind navigation check](../verification/doc-navigation/README.md).
 
+## Verify documentation <a id="verify-docs"></a>
+
+From the repository root, preview the [static checks](commands.md) with
+`python3 scripts/check-all.py --working-tree`. For site changes, use a virtual
+environment and build both languages with the repository's pinned dependencies.
+
+```sh
+python3 -m pip install -r mkdocs/requirements.txt
+python3 -m mkdocs build --strict --config-file mkdocs/mkdocs.yml
+```
+
+For navigation changes, [check rendered IDs and search results](../verification/documentation.md#rendered-site).
+For simulator changes, [compare both pages with Java outcomes](../verification/documentation.md#simulators).
+After committing, follow the [delivery checks](delivery.md#commit-and-preflight).
+
 ## Instruction Layout
 
 The root `AGENTS.md` owns permissions, invariants and routing.
