@@ -1111,7 +1111,7 @@
     {
       "id": "registration-rechecks-elapsed-budget",
       "protocol": "Shared deadline and cancellation delivery",
-      "claim": "A binding delayed by retirement of the previous timer observes expiry before accepting an already successful business outcome.",
+      "claim": "A binding delayed by the previous timer's retirement observes expiry before a second scheduling attempt can fail admission.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
       "mutations": [
@@ -1122,7 +1122,7 @@
       ],
       "tests": "CancellationPropagationDeadlinePropertyTest#aChildBindingDuringLastReleaseMustObserveExpiryBeforeAcceptingSuccess",
       "expect": "failure",
-      "note": "The child is parked waiting for membership when the clock passes the cutoff. No alarm has published expiry."
+      "note": "The child waits for the last release across the cutoff. The retired scheduler rejects a second installation. Binding must return a cancelled aggregate and expose the timeout instead of throwing rejection."
     },
     {
       "id": "losing-join-respects-live-aborts",

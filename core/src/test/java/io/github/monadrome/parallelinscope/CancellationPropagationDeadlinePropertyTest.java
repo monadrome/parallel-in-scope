@@ -371,7 +371,8 @@ class CancellationPropagationDeadlinePropertyTest {
         ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> handle = mock(ScheduledFuture.class);
         when(timer.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
-                .thenAnswer(ignored -> handle);
+                .thenAnswer(ignored -> handle)
+                .thenThrow(new RejectedExecutionException("timer retired at cutoff"));
         CancellationToken parent = new CancellationToken(null, 1, clock.ticker(), timer);
         CancellationToken child = new CancellationToken(parent);
         SettableFuture<Void> parentWork = SettableFuture.create();
