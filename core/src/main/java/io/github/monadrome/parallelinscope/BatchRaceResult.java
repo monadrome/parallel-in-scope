@@ -14,9 +14,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * Frozen results of one {@link MappedBatch#raceK} race. No accessor waits or cancels work.
  *
- * <p>{@link #termination()} is {@code SUCCESS} when the race accepted {@code k} successful
- * positions; the candidates it then cancelled carry {@link CancellationReason.Kind#QUORUM_REACHED}
- * and do not make the race unsuccessful. It is {@code FAILED} or {@code CANCELLED} with the
+ * <p>{@link #termination()} is {@code SUCCESS} when the race commits its {@code k}th success
+ * before cancellation. A final position accepted just before a competing cancellation can
+ * remain in {@link #winnerIndices()} even when that cancellation wins. Candidates the winning
+ * race cancels carry {@link CancellationReason.Kind#QUORUM_REACHED}. The race is {@code FAILED}
+ * or {@code CANCELLED} with the
  * original failure cause or cancellation reason of the miss that left fewer than {@code k}
  * successes reachable, and {@code CANCELLED} with the source's attribution when the deadline, a
  * {@code cancelOn} source, or an enclosing scope stopped the race first.

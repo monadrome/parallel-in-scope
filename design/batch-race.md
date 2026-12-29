@@ -82,7 +82,10 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   [staged propagation](cancellation-propagation.md#token-commit) so a nested
   scope running inline in a loser sees cancellation before that thread is
   interrupted. The race needs no polling, extra waiting thread or listener
-  attached after submission.
+  attached after submission. When the budget expires before binding, the token
+  cancels work without connecting the race. Bind MUST then close the race
+  directly. Those cancelled candidates are no longer independent misses and
+  cannot complete the race for the waiting caller.
 - **Window.** The refill driver claims nothing once the token has committed, so cancelling a
   running loser, whose completion runs a refill, cannot hand an unclaimed element to the
   executor ([sliding-window refill](sliding-window-refill.md)).
