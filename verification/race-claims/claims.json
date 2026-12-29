@@ -1219,6 +1219,22 @@
       "tests": "BatchRaceFreezeOrderTest#expiryBeforeBindingClosesTheRaceWithoutAcceptingAnyCandidate",
       "expect": "failure",
       "note": "Without direct closure the sole candidate is cancelled but the race remains pending, so the caller waits forever."
+    },
+    {
+      "id": "already-cancelled-abort-stays-local",
+      "protocol": "Checkpoints.onCancellation",
+      "claim": "A hook registered after confirmed cancellation fires on the calling thread before registration returns, even when the alarm has yet to deliver older hooks.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "mutations": [
+        {
+          "find": "        if (token.confirmCancellation() || commitExpiredDeadline(token)) {\n            hooks.abortNow(abort);\n            return NO_REGISTRATION;\n        }\n",
+          "replace": ""
+        }
+      ],
+      "tests": "CancellationHooksTest#aDelayedAlarmCannotClaimAnAbortRegisteredAfterCheckpointExpiry",
+      "expect": "failure",
+      "note": "If registration publishes the late hook, the alarm runs before the registering thread rechecks its token. The callback then runs on the wrong thread."
     }
   ]
 }
