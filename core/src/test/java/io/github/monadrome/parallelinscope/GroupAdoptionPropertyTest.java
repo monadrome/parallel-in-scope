@@ -349,12 +349,14 @@ class GroupAdoptionPropertyTest {
         IOException cause = new IOException("checked");
         ExecutionException wrapper = new ExecutionException(detail.equals("absent") ? null : cause);
         AtomicInteger reads = new AtomicInteger();
+        List<Boolean> retryFlags = new ArrayList<>();
         Source source = new Source() {
             @Override
             public Object get() throws ExecutionException, InterruptedException {
                 if (reads.incrementAndGet() == 1) {
                     throw new InterruptedException("retry");
                 }
+                retryFlags.add(Thread.currentThread().isInterrupted());
                 if (detail.equals("cancelled")) {
                     throw new CancellationException("read");
                 }
@@ -368,6 +370,7 @@ class GroupAdoptionPropertyTest {
                     .combine(B, par, values -> B)
                     .runAll();
             assertEquals(2, reads.get());
+            assertEquals(List.of(false), retryFlags, "restore interruption only after the foreign read");
             assertTrue(Thread.currentThread().isInterrupted());
             if (detail.equals("cancelled")) {
                 assertEquals(

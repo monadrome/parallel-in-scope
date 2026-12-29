@@ -419,6 +419,7 @@ class GroupSchedulePropertyTest {
                 SettableFuture<String> trigger = SettableFuture.create();
                 IllegalStateException failure = new IllegalStateException("child");
                 List<TaskGroupResult<Void>> observed = new ArrayList<>();
+                List<String> restored = new ArrayList<>();
                 List<String> facts = new ArrayList<>();
                 ttl.set("legacy");
                 long due = clock.read() + LIMIT.toNanos();
@@ -458,7 +459,8 @@ class GroupSchedulePropertyTest {
                                 }
                                 assertTrue(child.convergenceFuture().isDone());
                                 observed.add(child.finish());
-                                assertEquals("parent", USER.get());
+                                // Cancellation can turn an assertion in this member into a late failure.
+                                restored.add(USER.get());
                                 return "parent";
                             }
                         })
@@ -466,6 +468,7 @@ class GroupSchedulePropertyTest {
                 String input = "origin=" + origin + " filter=" + choice;
                 assertEquals(List.of((choice == 0 ? "parent" : "-") + "/legacy"), facts, input);
                 assertEquals(1, observed.size(), input);
+                assertEquals(List.of("parent"), restored, input);
                 TaskGroupResult<Void> child = observed.get(0);
                 assertTrue(pending.isCancelled(), input);
                 assertEquals("ok", child.resultOf(FIRST).termination().value(), input);

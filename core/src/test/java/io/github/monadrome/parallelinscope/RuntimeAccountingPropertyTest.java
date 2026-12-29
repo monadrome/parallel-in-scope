@@ -49,15 +49,24 @@ class RuntimeAccountingPropertyTest {
             try (var runtime = builder.build()) {
                 var par = runtime.par(ID);
                 var stats = runtime.stats();
+                int other = 0;
                 for (String name : List.of("Read", "read", "READ", "extra", "mutated")) {
+                    boolean configured = name.equals("Read") || name.equals("read");
+                    String bucket = configured ? name : "other";
+                    int count = configured ? 1 : ++other;
+                    // Check each prefix before all destinations have the same totals.
                     par.batch(name, TIMEOUT).map(List.of(1, 2), i -> i).runAll().orThrow();
+                    checkBucket(stats, bucket, Kind.BATCH, count);
                     runtime.group(name, TIMEOUT).runAll().orThrow();
+                    checkBucket(stats, bucket, Kind.GROUP, count);
                     par.batch(name, TIMEOUT).map(List.of(1), i -> i).raceK(1).winnerValuesOrThrow();
+                    checkBucket(stats, bucket, Kind.RACE, count);
                     par.batch(name, TIMEOUT)
                             .map(List.of(1), i -> i)
                             .combine(par, values -> values.get(0))
                             .runAll()
                             .orThrow();
+                    checkBucket(stats, bucket, Kind.COMBINED_BATCH, count);
                 }
                 assertThat(stats.operations()).containsExactlyInAnyOrder("Read", "read", "other");
                 for (Kind kind : Kind.values()) {
@@ -65,18 +74,22 @@ class RuntimeAccountingPropertyTest {
                     assertThat(stats.scope("mutated", kind)).isSameAs(stats.scope("extra", kind));
                     for (String key : stats.operations()) {
                         long expected = key.equals("other") ? 3 : 1;
-                        var counts = stats.scope(key, kind);
-                        assertThat(counts.confirmed().successful())
-                                .as("name=%s kind=%s", key, kind)
-                                .isEqualTo(expected);
-                        assertThat(counts.timings().scopeDuration().count()).isEqualTo(expected);
-                        assertThat(counts.timings().cleanupDuration().count()).isEqualTo(expected);
+                        checkBucket(stats, key, kind, expected);
                     }
                 }
                 assertThat(stats.completedScopes()).isEqualTo(20);
                 assertThat(stats.totalTasks()).isEqualTo(25);
             }
         }
+    }
+
+    private static void checkBucket(ParRuntimeStats stats, String name, Kind kind, long expected) {
+        var counts = stats.scope(name, kind);
+        assertThat(counts.confirmed().successful())
+                .as("name=%s kind=%s", name, kind)
+                .isEqualTo(expected);
+        assertThat(counts.timings().scopeDuration().count()).isEqualTo(expected);
+        assertThat(counts.timings().cleanupDuration().count()).isEqualTo(expected);
     }
 
     @Test

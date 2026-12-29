@@ -26,6 +26,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -225,6 +227,67 @@ class LiveBatchPropertyTest {
         publication.set(null);
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
         assertTrue(batch.observationsFuture().isDone());
+        assertTrue(batch.awaitExecutionExit(Duration.ZERO));
+    }
+
+    @Test
+    void aPublishedRejectionStillRequiresElementSettlement() throws Exception {
+        MultiTaskContext unit = PreparedStates.singleTaskScope("work");
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+        TaskExecutionContext context = new TaskExecutionContext(unit, 0, 1, tracker.register(unit));
+        ExecutionPhaseHintFuture<Integer> task = TaskSubmissions.prepare(context, () -> 1);
+        Task<Integer> view = Task.of("work", unit.cancellationToken(), task);
+        TaskBatch<Integer> batch = TaskBatch.of(
+                tracker,
+                Futures.immediateVoidFuture(),
+                Collections.singletonList(view),
+                unit.cancellationToken(),
+                Duration.ZERO);
+
+        // A handoff failure publishes the rejection while the driver is still claiming the suffix.
+        assertTrue(task.claimSubmissionFailure(new RejectedExecutionException()));
+        assertTrue(tracker.isDone());
+        assertFalse(task.isDone());
+        TerminationAssertions.assertSubmissionFailure(verifyNotNull(Futures.getDone(batch.observationsFuture()))
+                .get(0)
+                .termination());
+        assertFalse(batch.awaitExecutionExit(Duration.ZERO));
+
+        task.settleSubmissionFailure();
+        assertTrue(batch.awaitExecutionExit(Duration.ZERO));
+        assertEquals(0, batch.report().pending());
+        assertTrue(batch.awaitExecutionExit(Duration.ZERO));
+    }
+
+    @Test
+    void aPublishedCancellationStillRequiresTrackerRelease() throws Exception {
+        MultiTaskContext unit = PreparedStates.singleTaskScope("work");
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+        ExecutionRecord slot = tracker.register(unit);
+        TaskExecutionContext context = new TaskExecutionContext(unit, 0, 1, slot);
+        SettableFuture<Integer> task = SettableFuture.create();
+        Task<Integer> view = Task.of("work", unit.cancellationToken(), task, TaskObservation.forTask(context, task));
+        TaskBatch<Integer> batch = TaskBatch.of(
+                tracker,
+                Futures.immediateVoidFuture(),
+                Collections.singletonList(view),
+                unit.cancellationToken(),
+                Duration.ZERO);
+
+        assertTrue(slot.claim());
+        assertTrue(task.cancel(true));
+        // The slot publishes its terminal signal synchronously before releasing the shared tracker.
+        FutureTask<Boolean> duringPublication = new FutureTask<>(() -> {
+            assertTrue(view.isDone());
+            assertTrue(batch.observationsFuture().isDone());
+            assertFalse(tracker.isDone());
+            return batch.awaitExecutionExit(Duration.ZERO);
+        });
+        batch.observationsFuture().addListener(duringPublication, Runnable::run);
+        slot.exited();
+
+        assertFalse(duringPublication.get(1, TimeUnit.SECONDS));
+        assertTrue(batch.awaitExecutionExit(Duration.ZERO));
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
     }
 
