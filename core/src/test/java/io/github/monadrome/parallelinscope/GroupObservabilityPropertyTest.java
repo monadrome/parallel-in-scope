@@ -16,10 +16,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -276,7 +274,6 @@ class GroupObservabilityPropertyTest {
         try (var runtime =
                 ParRuntime.builder().register(ID, direct).recordTimings().build()) {
             var par = runtime.par(ID);
-            Set<TaskId> identities = new HashSet<>();
             long runs = 0;
             long successful = 0;
             long failed = 0;
@@ -300,16 +297,11 @@ class GroupObservabilityPropertyTest {
                             .raceK(winners.size());
                     String input = "size=" + size + " mask=" + mask;
                     assertThat(race.winnerIndices()).as(input).containsExactlyElementsOf(winners);
-                    var candidateId = requireNonNull(
-                            requireNonNull(race.completions().get(0)).unitId());
-                    assertThat(identities.add(candidateId)).isTrue();
                     for (int index : positions) {
                         if (!winners.contains(index))
                             assertThat(race.results().get(index).throwable())
                                     .as(input)
                                     .isInstanceOf(IllegalStateException.class);
-                        assertThat(requireNonNull(race.completions().get(index)).unitId())
-                                .isEqualTo(candidateId);
                     }
                     runs++;
                     successful += winners.size();
@@ -323,14 +315,7 @@ class GroupObservabilityPropertyTest {
                             .combineValues(TaskKey.named("last"), par, values -> 2)
                             .runAll()
                             .orThrow();
-                    assertThat(identities.add(group.groupId())).isTrue();
-                    var local = requireNonNull(group.members().get("local"));
                     var adopted = requireNonNull(group.members().get("source"));
-                    assertThat(identities.add(requireNonNull(local.unitId()))).isTrue();
-                    assertThat(identities.add(requireNonNull(adopted.unitId()))).isTrue();
-                    assertThat(identities.add(requireNonNull(
-                                    requireNonNull(group.terminal()).unitId())))
-                            .isTrue();
                     assertThat(adopted.handoffTimeNanos()).isNull();
                     successful += 3;
                     assertThat(stats.totalTasks()).as(input).isEqualTo(successful + failed);

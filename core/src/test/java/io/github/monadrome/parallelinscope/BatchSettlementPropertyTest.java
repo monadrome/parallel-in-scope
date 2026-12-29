@@ -397,9 +397,11 @@ class BatchSettlementPropertyTest {
     @ValueSource(strings = {"SUCCESS", "CANCELLED", "FAILURE"})
     void onlyTheDiagnosticReaderDegradesAnUnreadableDelegateToUnknown(String event) {
         SettableFuture<Object> settled = SettableFuture.create();
+        Object value = new Object();
+        Exception failure = new Exception("private-message");
         if (event.equals("CANCELLED")) settled.cancel(false);
-        else if (event.equals("FAILURE")) settled.setException(new Exception("private-message"));
-        else settled.set(new Object());
+        else if (event.equals("FAILURE")) settled.setException(failure);
+        else settled.set(value);
         for (Throwable fault : Arrays.asList(
                 null, new IllegalStateException("private-message"), new AssertionError("private-message"))) {
             ListenableFuture<Object> external = new SimpleForwardingListenableFuture<Object>(settled) {
@@ -415,7 +417,30 @@ class BatchSettlementPropertyTest {
             else {
                 assertTrue(branch.startsWith("UNKNOWN"), input);
                 assertTrue(branch.contains(fault.getClass().getName()), input);
-                assertSame(fault, assertThrows(Throwable.class, external::get, input), input);
+            }
+            CancellationToken token = CancellationToken.create();
+            if (event.equals("CANCELLED")) {
+                // A cancelled task needs no payload read, even when get() would throw.
+                TerminationAssertions.assertCancelled(
+                        Task.settleTermination("task", token, external), CancellationReason.Kind.CANCELLED_BY_CALLER);
+            } else if (fault != null) {
+                assertSame(
+                        fault,
+                        assertThrows(Throwable.class, () -> Task.settleTermination("task", token, external), input),
+                        input);
+            } else {
+                TaskTermination<Object> outcome = Task.settleTermination("task", token, external);
+                if (event.equals("FAILURE")) {
+                    TerminationAssertions.assertUserFailure(outcome);
+                    assertSame(
+                            failure,
+                            java.util.Objects.requireNonNull(outcome.failureCause())
+                                    .cause(),
+                            input);
+                } else {
+                    assertTrue(outcome.successful(), input);
+                    assertSame(value, outcome.value(), input);
+                }
             }
             assertFalse(branch.contains("private-message"), input);
             assertTrue(ResultObjects.doneBranch(settled, new Object()).startsWith(event), input);

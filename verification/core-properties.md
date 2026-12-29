@@ -161,7 +161,7 @@ mvn -pl core test-compile surefire:test@default-test '-Dtest=TaskGraphPropertyTe
 | All triples of terminal kinds and every prefix of every settlement order | Each saved report retains its pending count, settled kinds and first failure in input order. | [`BatchSettlementPropertyTest#everyReportRetainsOnlyThePositionsSettledAtItsRead`](../design/batch-settle-attribution.md#settle-attribution) |
 | Hostile exception, cancellation exception and error across repeated timed and plain reads | Every read wraps the original cause afresh without invoking its message or renderer. | [`BatchSettlementPropertyTest#failureReadsUseFreshWrappersWithoutCallingTheFailure`](../design/batch-settle-attribution.md#settle-attribution) |
 | Five result shapes and cancellation before, after or absent at freeze | Freezing reuses the pinned termination and leaves delegate read counts unchanged. | [`BatchSettlementPropertyTest#freezingPinnedOutcomesDoesNotRereadTheDelegate`](../design/batch-settle-attribution.md#settle-attribution) |
-| Three source outcomes crossed with readable, throwing and erroring delegates | Only internal diagnostics report UNKNOWN on read faults and omit private messages. | [`BatchSettlementPropertyTest#onlyTheDiagnosticReaderDegradesAnUnreadableDelegateToUnknown`](../design/batch-settle-attribution.md#settle-attribution) |
+| Three source outcomes crossed with readable, throwing and erroring delegates | Diagnostics redact unreadable results as UNKNOWN. Settlement bypasses cancelled payloads and propagates other read faults by identity. | [`BatchSettlementPropertyTest#onlyTheDiagnosticReaderDegradesAnUnreadableDelegateToUnknown`](../design/batch-settle-attribution.md#settle-attribution) |
 | Four line separators and a throwing message accessor after a cancelled element | The report reads the first failure message once, ignores later messages and stays on one line. | [`BatchSettlementPropertyTest#onlyTheFirstFailureCanContributeToTheOneLineReport`](../design/batch-settle-attribution.md#settle-attribution) |
 
 
@@ -368,6 +368,7 @@ against integer arithmetic. Its four existing selectors are listed separately.
 
 | Varied inputs | Invariant | JUnit selector |
 |---|---|---|
+| Repeated race and group names, sizes 1–4 and every failure mask before the final winner | Only elements of a single race share a unit ID. Each group run, member and combine receives a fresh ID. | §TaskIdentityPropertyTest#eachAdmissionMintsFreshIdentitiesAndOnlyBatchElementsShareAUnit§ |
 | Generated case variants, colliding suffixes and independent space padding | Exact labels round-trip through maps and equal labels in different task ID spaces never alias. | `TaskIdentityPropertyTest#unitAndRunLabelsRoundTripWithoutColliding` |
 
 
