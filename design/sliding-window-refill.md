@@ -20,13 +20,11 @@ wins.
    completion (a direct executor or a saturated `CallerRunsPolicy` running the next execution
    directly on the completing thread) lets the same thread keep claiming inside the gate
    holder's loop instead of recursing.
-4. The submission signal (`submitCanceller`) succeeds when all elements have been
-   claimed. A handoff failure is shared across the rejected suffix. A cancellation
-   callback abandons the remaining unclaimed elements. A caller waiting for
-   submission uses the same [failure-preserving read](batch-settle-attribution.md#settle-attribution)
-   as a task. This keeps the executor's original failure even when its
-   `toString()` throws during a diagnostic.
-5. Both handoff paths [claim the rejected suffix before settling it](task-group-submission.md#prepared-submission).
+4. On the normal path, `submitCanceller` succeeds once all indices have been claimed.
+   A cancellation callback abandons the remaining unclaimed elements. Submission and task
+   waiters share the [failure-preserving read](batch-settle-attribution.md#settle-attribution),
+   which keeps the original cause even when its `toString()` throws.
+5. Both handoff paths claim the rejected suffix before settling it.
    An executor can attach a direct listener to the command and then reject it. The listener
    can throw after the future publishes its failure. The driver checks that publication,
    finishes the other claimed positions and settles the submission signal before reporting
@@ -51,8 +49,9 @@ wins.
   before the commit still races its own execution claim (`proposal:P0040`).
 - MUST maintain the window cap: at any moment the batch's in-flight element count does not
   exceed `parallelism`.
-- MUST apply the same shared adjudication as the initial window when a refill handoff fails
-  (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
+- MUST apply the same [submission failure rule](task-group-submission.md#prepared-submission)
+  to initial and refill handoffs. Classify each position
+  [when the element settles](batch-settle-attribution.md#settle-attribution).
 
 ## MUST NOT
 
