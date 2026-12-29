@@ -1173,6 +1173,22 @@
       "note": "The timeout publisher is held after the member decision. The interruptible task records the number of aborts already delivered at interruption."
     },
     {
+      "id": "losing-member-keeps-group-timeout",
+      "protocol": "Direct member cancellation",
+      "claim": "A losing direct cancellation cannot independently cancel siblings when a checkpoint has already committed the group timeout.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "                groupToken.cancel();\n            }\n            if (member != terminal)",
+          "replace": "                groupToken.cancel();\n                for (MemberState other : membersAndTerminal) {\n                    if (!other.future.isDone()) {\n                        other.context.multiTaskContext().cancellationToken().cancel();\n                    }\n                }\n            }\n            if (member != terminal)"
+        }
+      ],
+      "tests": "GroupRecoveryDeliveryTest#losingDirectCancellationPreservesTheGroupTimeoutForNestedWork",
+      "expect": "failure",
+      "note": "A queued member observes expiry between the adopted source's classification and the group cancellation attempt. Nested work must still see the deadline."
+    },
+    {
       "id": "inline-timeout-before-outer-interrupt",
       "protocol": "Shared deadline and cancellation delivery",
       "claim": "An enclosing cancellation can deliver a pending independent timeout before interrupting the shared inline worker.",

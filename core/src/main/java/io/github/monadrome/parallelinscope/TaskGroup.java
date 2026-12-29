@@ -570,7 +570,9 @@ final class TaskGroup<R> implements AutoCloseable {
             }
 
             if (joinPolicy == JoinPolicy.FAIL_FAST && cancelledDirectly(observedTermination)) {
-                cancelGroupAndUnfinishedMembers();
+                // Only the winning decision may publish cancellation to siblings.
+                // A checkpoint may have confirmed timeout since the attribution read.
+                groupToken.cancel();
             }
             if (member != terminal) {
                 skipCombineAfterAllMembersSettled();
@@ -600,20 +602,6 @@ final class TaskGroup<R> implements AutoCloseable {
          * a combine nothing else would settle. */
         if (settledMembers.incrementAndGet() == memberStates.size() && memberSuccesses.get() < memberStates.size()) {
             groupToken.failFastCancel();
-        }
-    }
-
-    /**
-     * Cancels the group token and the token of every member that has not finished, after a member
-     * was cancelled directly. The group token commits first so the cascade reads one committed
-     * group state; finished members keep their recorded termination.
-     */
-    private void cancelGroupAndUnfinishedMembers() {
-        groupToken.cancel();
-        for (MemberState other : membersAndTerminal) {
-            if (!other.future.isDone()) {
-                other.context.multiTaskContext().cancellationToken().cancel();
-            }
         }
     }
 

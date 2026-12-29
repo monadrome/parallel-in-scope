@@ -32,7 +32,11 @@ also be cancelled within the kernel. When `memberCompleted` classifies a member
 as `CANCELLED_BY_CALLER`, the [join policy](cancellation-propagation.md#join-policy)
 applies to that direct result. Under `AWAIT_ALL` siblings continue. Under `FAIL_FAST`
 the group first attempts `CANCELLED`. If it wins, it propagates cancellation to
-unfinished siblings, which read `CANCELLED_BY_PARENT_SCOPE`. The group reports
+unfinished siblings, which read `CANCELLED_BY_PARENT_SCOPE`. If it loses, it
+MUST leave sibling propagation to the winner. For example, a checkpoint can
+confirm the group's timeout between classifying a direct member and trying
+to cancel the group. Cancelling sibling tokens individually would give their
+nested calls a different origin. The group reports
 `CANCELLED_BY_MEMBER` subject to [primary selection](task-termination-and-scope.md#scope-termination).
 Already settled tasks keep their termination. The [execution claim](task-termination-and-scope.md#execution-claim)
 decides whether task code may run. An interrupt request after the claim cannot
