@@ -42,7 +42,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private final boolean preview;
     private final String base;
     private final Set<TypeElement> loggers = new HashSet<>();
-    private final Set<BlockTree> joined = new HashSet<>();
+    private final Set<BlockTree> joinEnclosingBlocks = new HashSet<>();
     private final Set<String> mains = new TreeSet<>();
     private int failures;
 
@@ -478,17 +478,20 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (!(statement.getLeaf() instanceof ExpressionStatementTree)) return;
         var scope = statement.getParentPath();
         if (!(scope.getLeaf() instanceof BlockTree block)) return;
-        joined.add(block);
+        joinEnclosingBlocks.add(block);
         var parent = scope.getParentPath();
         if (parent.getLeaf() instanceof TryTree attempt && attempt.getFinallyBlock() == block
-                && parent.getParentPath().getLeaf() instanceof BlockTree outer) joined.add(outer);
+                && parent.getParentPath().getLeaf() instanceof BlockTree outer) joinEnclosingBlocks.add(outer);
     }
 
     private void checkTestWait(MethodInvocationTree call, MemberSelectTree select) {
         var name = select.getIdentifier();
         if (name.contentEquals("join") && symbol() instanceof ExecutableElement method
                 && method.getEnclosingElement().toString().equals("java.lang.Thread")) recordJoin();
-        if (!name.contentEquals("get") || !call.getArguments().isEmpty()) return;
+        if (name.contentEquals("get") && call.getArguments().isEmpty()) checkFutureRead(call, select);
+    }
+
+    private void checkFutureRead(MethodInvocationTree call, MemberSelectTree select) {
         var receiver = new TreePath(new TreePath(getCurrentPath(), select), select.getExpression());
         if (!subtype(trees.getTypeMirror(receiver), "java.util.concurrent.Future")) return;
         Tree child = call;
@@ -501,7 +504,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                     if (index > 0 && checksCompletion(block.getStatements().get(index - 1), receiver)) return;
                     innermost = false;
                 }
-                if (joined.contains(block)) {
+                if (joinEnclosingBlocks.contains(block)) {
                     fail("unbounded Future.get() after Thread.join(): assert isDone() first, use Futures.getDone or a timed get");
                     return;
                 }
