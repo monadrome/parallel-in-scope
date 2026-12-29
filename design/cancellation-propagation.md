@@ -476,7 +476,14 @@ aborts, then request cancellation of the affected futures with interruption.
 Include queued work that may never reach a checkpoint. A blocking abort can
 delay another abort and future cancellation on that thread. It cannot delay
 publication on another branch of the same traversal. Siblings have no fixed
-order. A group and a member with a tighter deadline both bind the member's
+order. A child that confirmed an independent timeout at a checkpoint MUST
+remain linked until delivery is claimed. An enclosing cancellation can then
+include its live aborts before interrupting the same inline worker. It preserves
+the child's independent timeout. If another thread has already claimed a separate
+delivery, the two listener passes have no global order. Waiting for another
+pass could block cancellation behind an arbitrary callback.
+
+A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has
 committed `TIMEOUT`, the group MUST include that member in its listener pass.
 The member keeps its timeout and the group keeps its own cause. Its shorter
