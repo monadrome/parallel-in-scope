@@ -11,7 +11,8 @@ wins.
 1. The calling thread fills the initial window (up to `min(element count, parallelism)`) one
    element at a time and returns the `TaskBatch` without waiting for refills. Each handoff
    checks the batch token because cancellation can commit before it reaches the element views.
-   A cancelled element alone leaves the other initial elements eligible.
+   While the token stays running, the driver skips a cancelled initial element and
+   continues with the other initial elements.
 2. Each submitted element's completion listener returns its slot and requests a refill.
    The completing thread hands off the next element if it acquires the claim gate. If the
    initial submitter or another listener still holds the gate, that thread can use the freed
@@ -39,11 +40,10 @@ wins.
   token already bound before the handoffs (bind-before-submit unchanged).
 - MUST let each index be claimed by exactly one path: normal refill, cancellation abandonment,
   and handoff-failure abandonment are mutually exclusive.
-- MUST make cancellation (cancel) claim all unclaimed indices first: the cancellation path
-  itself never submits elements, and a refill mid-handoff disposes of its claimed indices in
-  place — abandoning when the future is found terminal before submission, while already
-  submitted elements run as usual and present their real results externally (see "Cancellation
-  and window consistency").
+- MUST restrict the submission cancellation callback to the unclaimed suffix. The
+  callback claims that suffix before publishing submission failures. It never submits
+  elements or takes an index back from a handoff. The handoff remains responsible for
+  its index. The batch's join policy can still cancel a handed-off element.
 - MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
   timeout, cancellation, propagated cancellation, or a won race): the token commits before it
   cancels anything, so a refill that the cancellation cascade itself runs abandons the
@@ -73,18 +73,24 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-Cancelling the submission signal leaves a handed-off element eligible to run.
-This also holds when cancellation lands between the settlement check and
-`execute()`. A task that ran keeps its actual outcome.
-
-The cancellation callback claims the remaining suffix and reports
+Cancelling the submission signal stops further refills. The callback reports
 `SUBMISSION_REJECTED` for each submission failure it wins. Publishing the stop
 and claiming the suffix are separate steps. A competing refill can see the
 stop first and cancel the remaining elements before the callback claims them.
+A handoff that has already passed its checks can still reach `execute()`.
 
-Cancelling an individual element before its refill turn stops the refill when
-the driver encounters that terminal element. It cancels the remaining suffix
-and completes the submission signal.
+`BatchWindowPropertyTest` checks submission cancellation directly on the
+submitter. In a batch bound by `Par`, the [join policy](cancellation-propagation.md#join-policy)
+also applies. For example, queue the first of two elements in a window of one
+and cancel the submission signal before running that command. The callback
+rejects the second element. Under `AWAIT_ALL` the first can run. Under the
+default `FAIL_FAST`, the rejection triggers cancellation of the queued first
+element and its command skips the mapper. If cancellation wins the result
+of a running mapper, the result stays cancelled even if the mapper returns.
+
+Cancelling an individual element is a separate operation. If the driver
+encounters a terminal element on its refill turn, it cancels the remaining
+suffix and attempts to complete the submission signal.
 
 After handoff, the element's completion listener returns one window slot when
 its future settles. The driver can refill that slot if submission remains open
