@@ -39,7 +39,7 @@ jobs:
         run: |
           line="$(jq -er '.developmentLine' .agents/project-baseline.json)"
           if [[ -n "$AUDIT_BRANCH" && "$AUDIT_BRANCH" != "$line" ]]; then
-            echo "::warning file=.github/workflows/dependency-audit.yml::Clear DEV_BRANCH or set it to the current development line."
+            echo "::warning file=.github/workflows/dependency-audit.yml::Set DEV_BRANCH to the current development line. Check all scheduled fallbacks before removing it."
           fi
 
           # The maintainer sync can land after the development change.
