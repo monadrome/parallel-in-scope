@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.util.concurrent.SettableFuture;
+import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.ScopeTermination;
@@ -62,10 +63,16 @@ class C0190QueuedBatchCancellationContractTest {
                 var batch = run.get(25, TimeUnit.SECONDS);
                 assertEquals(
                         ScopeTermination.Kind.CANCELLED, batch.termination().kind());
+                assertEquals(
+                        CancellationReason.Kind.CANCELLED_BY_CALLER,
+                        batch.termination().cancellationReason().kind());
                 assertEquals(3, batch.results().size());
                 for (var result : batch.results()) {
                     assertEquals(
                             TaskTermination.Kind.CANCELLED, result.termination().kind());
+                    assertEquals(
+                            CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE,
+                            result.cancellationReason().kind());
                 }
                 assertTrue(batch.executionExitConfirmed());
                 assertFalse(blocker.isDone());
