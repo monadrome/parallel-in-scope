@@ -743,6 +743,19 @@
 
 - Task unit and task-group identities are typed values instead of `String`. A `TaskCompletion` snapshot used to carry both identity spaces in one `unitId()` field — a real task reported `"unit-N"` while a group's own completion summary reported `"group-N"` through the same accessor — so the two were interchangeable wherever a `String` was accepted. The new `TaskId<K>` is an immutable value whose phantom kind parameter separates them: `TaskId<TaskUnit>` names a task unit, `TaskId<TaskGroupRun>` names one group run, neither converts to the other, and equality covers the kind as well as the label so `TaskId.unit("1")` never equals `TaskId.group("1")`. `TaskUnit` and `TaskGroupRun` are the new public phantom tags. `TaskCompletion.unitId()` becomes `@Nullable TaskId<TaskUnit>`, null where no unit backs the record — a group's summary, which now carries the new `TaskCompletion.groupId()` (`@Nullable TaskId<TaskGroupRun>`), and a derived view, which used to report its task name in that field. `TaskCompletion.succeeded(...)` / `failed(...)` take `TaskId<TaskUnit>`, minted with `TaskId.unit("label")`; `TaskGroupResult.groupId()` returns `TaskId<TaskGroupRun>`. Rendering is unchanged (`unit-7`, `group-3`).
 
+- Remove `TaskGroupResult.memberCount()`. Use `results().size()` to count all members.
+  `members().size()` counts only the final observations available at return.
+
+### Internal changes
+
+- Remove the package-private `ActionGate` and `BlockingRisk` types. Purge scheduling
+  already coalesced maintenance, and `ExecutorRuntime.starvationProne()` had replaced
+  the unused risk classification.
+- Remove the package-private `timerService()` accessor during the transition from
+  `GlobalPar` to `ParRuntime`. Deadline handling uses `timeoutScheduler()`.
+- Drop the experimental executor tags added during 0.3 development. The tags
+  never affected scheduling or executor identity and require no migration from 0.2.
+
 ### Features
 
 - Add `ParRuntime.snapshot()`: a read-only diagnostic sample of the shutdown/drain state (`closed`, active admissions, undrained batches, unexited body signals) for explaining an incomplete `awaitQuiescence`. The counters are sampled independently; the snapshot is not linearizable and does not replace the quiescence wait.
@@ -862,10 +875,6 @@
 - Make the timeout a type-level invariant instead of a `build()`-time check: `timeout(name, Duration)` and `inheritTimeout(name)` are the only factories (`TaskOptions` factories take no name), so a missing or doubled declaration cannot be constructed at all. Options are now built with static factories and immutable withers rather than a builder, and `MultiTaskContext.resolve` takes the package-private `UnitSpec` carrier instead of a public option type, so the kernel no longer depends on public options and a member no longer resolves an unused parallelism.
 - Narrow every task execution future to `TaskFuture`: `TaskBatchResult.results()` elements, `TaskGroup.members()`, `TaskGroup.findMember(String)`, `TaskGroup.future(TaskKey)` (including the terminal combine), and `TaskGroup.completionFuture()` now declare `TaskFuture` instead of `ListenableFuture`. Source compatible (the interface extends `ListenableFuture`), binary incompatible: recompile against this version. `TaskBatchResult.submitCanceller()` deliberately stays a plain `ListenableFuture` — it is a control handle, not a task execution.
 - Wrap an abandoned batch element's cause in `SubmissionException`. A batch rejected at initial submission, or one whose remaining elements are abandoned by an interrupted submitter, now fails those elements with a `SubmissionException` carrying the original cause, so they report `SUBMISSION_FAILURE` instead of `USER_FAILURE`. Read the original rejection or interruption through `getCause()`.
-- Remove the package-private `ActionGate`. It was introduced as a public count- and duration-based gate, privatized when the `.control` package was dissolved, and never acquired a caller: the purge cadence it was meant to amortize is coalesced by `HeuristicPurger`'s own maintenance state machine instead. No public API changes.
-- Remove the executor-tag subsystem: `ParRuntime.Builder.register(ParId, ExecutorService, String...)` loses its varargs tag parameter, and `ParRuntime.executorTags()`, `executorTags(ParId)`, `executorTags(ExecutorService)`, and `parsWithExecutorTag(String)` are deleted along with the three indexes behind them. Tags were metadata the library itself never read — they changed no scheduling, cancellation, queue, or graph-identity decision — so they were a parallel naming system maintained beside `ParId` with nothing depending on it. Attach diagnostic labels to the executor's own `ThreadFactory` thread names, or keep the mapping in application code. Physical-executor sharing across several `ParId`s is unaffected: it is detected by `ExecutorIdentity` reference equality, which the tags never participated in. Added and removed within the `0.3.0` line, so no `0.2.x` migration step exists.
-- Remove `TaskGroupResult.memberCount()` (call `members().size()`) and the package-private `ParRuntime.timerService()`. Neither had a caller: `memberCount()` returned the map size the member view already exposes, and `timerService()` was superseded by `timeoutScheduler()`, which wraps the same field with the action-pool dispatch every deadline needs. `memberCount()` shipped in `0.2.0`, so it carries a migration entry.
-- Remove the package-private `BlockingRisk` enum, `ExecutorRuntime.blockingRisk()`, `detectRisk`, and the `ExecutorRuntime(ExecutorService, BlockingRisk)` constructor that existed only to inject a classification. When deadlock proneness moved to `ExecutorRuntime.starvationProne()`, the classification was left carrying "resource shape" with no reader: nothing in the library consulted the stored value, and purge binding and edge coverage are decided by the `ThreadPoolExecutor` check and `starvationProne()` respectively. No behavior or public API change.
 
 ### Features
 
@@ -873,9 +882,7 @@
 - Add the public `TaskFuture<T>` contract and its package-private-constructed `Task<T>` implementation: every delivered task execution future reports its `taskName()`, `outcome()`, `deadlineNanos()`, `remaining()`, and `failure()`. The view is additive over `ListenableFuture`, so Guava combinators and code that never checks the interface are unaffected; `FluentFuture.from(task)` remains the route to fluent chaining.
 - Bind existing futures into a task scope with cancellation, timeout, and fail-fast behavior.
 - Support custom schedulers and isolate timer callback dispatch from timer threads.
-- Add the public `ActionGate` API for count- and duration-based action gating.
 - Add immutable multi-`Par` `GlobalPar` topology, deadlock and purge policies, and explicit observation scopes.
-- Add `ClosableBlockingQueue` lifecycle shutdown, recovery lists, poison signaling, and post-close FIFO `drainTo` recovery transfer.
 
 ### Fixes
 
