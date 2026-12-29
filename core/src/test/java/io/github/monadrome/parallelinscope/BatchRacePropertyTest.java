@@ -345,6 +345,7 @@ class BatchRacePropertyTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch parentInterrupted = new CountDownLatch(1);
         CountDownLatch exited = new CountDownLatch(1);
         CompletableFuture<TaskBatchResult<Integer>> nested = new CompletableFuture<>();
         IllegalStateException problem = new IllegalStateException();
@@ -369,6 +370,16 @@ class BatchRacePropertyTest {
                                         return item;
                                     })
                                     .runAll());
+                            // The child can finish before cancellation reaches this candidate.
+                            // Keep it pending so success cannot win that second race.
+                            try {
+                                if (!release.await(10, TimeUnit.SECONDS)) {
+                                    throw new AssertionError("outer loser was not interrupted");
+                                }
+                            } catch (InterruptedException stop) {
+                                parentInterrupted.countDown();
+                                Thread.currentThread().interrupt();
+                            }
                             return index;
                         }
                         if (!com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly(
@@ -392,6 +403,7 @@ class BatchRacePropertyTest {
             TerminationAssertions.assertScopeCancelled(child.termination(), CANCELLED_BY_PARENT_SCOPE);
             TerminationAssertions.assertCancelled(child.results().get(0).termination(), CANCELLED_BY_PARENT_SCOPE);
             assertEquals(0, interrupted.getCount());
+            assertEquals(0, parentInterrupted.getCount());
             assertEquals(0, exited.getCount());
             assertTrue(child.executionExitConfirmed());
             assertTrue(result.executionExitConfirmed());
