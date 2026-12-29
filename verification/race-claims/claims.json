@@ -951,7 +951,7 @@
     {
       "id": "race-decision-cancels-after-lost-commit",
       "protocol": "Batch race decision",
-      "claim": "A deciding race cancels its losers even when another transition committed first; a cancel() held between its commit and futureToken.cancel finds the token future completed by the race and cancels nothing, so a skipped cascade leaves losers running.",
+      "claim": "A deciding race cancels its losers even when another transition committed first; a caller held after notification but before cancellation reaches the race cannot cancel the race once it has completed.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
@@ -962,7 +962,7 @@
       ],
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
-      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers holds cancel() in a state listener after its commit."
+      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers pauses the cancellation bridge after the listener pass, before it reaches the race."
     },
     {
       "id": "race-late-deadline-defers-to-race",
@@ -1123,6 +1123,22 @@
       "tests": "CancellationPropagationDeadlinePropertyTest#aChildBindingDuringLastReleaseMustObserveExpiryBeforeAcceptingSuccess",
       "expect": "failure",
       "note": "The child is parked waiting for membership when the clock passes the cutoff. No alarm has published expiry."
+    },
+    {
+      "id": "losing-join-respects-live-aborts",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A losing join leaves future cancellation to the broadcaster until live aborts have been notified.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "if (phase == Delivery.DRAINABLE || phase == Delivery.FINISHED || state() == COMPLETED) {",
+          "replace": "if (phase == Delivery.CLAIMED || phase == Delivery.DRAINABLE || phase == Delivery.FINISHED || state() == COMPLETED) {"
+        }
+      ],
+      "tests": "SharedDeadlineTest#losingFailFastWaitsForLiveAbortsBeforeCancellingTheSibling",
+      "expect": "failure",
+      "note": "A failure during the outer abort would let the sibling exit and disarm its abort before the broadcaster reaches it."
     }
   ]
 }

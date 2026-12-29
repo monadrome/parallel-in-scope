@@ -483,8 +483,9 @@ decisions already confirmed by checkpoints, without repeating a delivered
 callback or overwriting a competing decision.
 
 - For ordinary joins, fail-fast's `onFailure` still requests cancellation if
-  it loses the transition. It must respect pending publication and leave
-  timeout delivery to the timer. The timer MUST reach a pending submission
+  it loses the transition. It MUST leave cancellation to the broadcaster until
+  the listener pass finishes. Earlier interruption can let a task exit and
+  disarm an abort before notification reaches it. The timer MUST reach a pending submission
   signal even if `COMPLETED` won, including under `AWAIT_ALL`. Explicit and
   inherited cancellation also cover submission. Cancelling only the business
   outcome can miss it.

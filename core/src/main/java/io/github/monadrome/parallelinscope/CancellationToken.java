@@ -248,8 +248,8 @@ final class CancellationToken extends CancellationTarget {
 
     /**
      * Cancels the aggregate, including outstanding submission, with interruption once
-     * publication permits it. A losing join leaves an unfinished timeout broadcast to
-     * the alarm so it cannot interrupt a task before that task's aborts run.
+     * the listener pass finishes. A losing join leaves earlier cancellation to the
+     * broadcaster so a task cannot disarm a live abort by exiting on interruption.
      */
     void drain(ListenableFuture<?> allFutures) {
         Delivery phase = delivery.get();
@@ -546,13 +546,7 @@ final class CancellationToken extends CancellationTarget {
     }
 
     private static void deliver(List<CancellationToken> affected) {
-        // Ordinary losing failure callbacks may drain after publication. A deadline
-        // helper must leave the aborts and interruption to the alarm.
-        if (!affected.isEmpty() && affected.get(0).originState() != TIMEOUT) {
-            for (CancellationToken node : affected) {
-                node.delivery.set(Delivery.DRAINABLE);
-            }
-        }
+        // A competing join must not interrupt a task whose exit would disarm a live abort.
         for (CancellationToken node : affected) {
             node.notifyStateListeners(node.state());
         }

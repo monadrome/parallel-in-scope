@@ -87,8 +87,9 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   tally before cancelling the candidates, so a success whose race listener runs late does not
   join the frozen `winnerIndices()`. Even if a competing decision has already
   completed the token future, cancellation must reach the outstanding work.
-  The deciding thread can request cancellation after a lost transition,
-  respecting any pending state publication and timeout delivery. A deadline action
+  After losing a transition, the deciding thread may cancel outstanding work
+  once the broadcaster has notified all live aborts. Before then it MUST leave
+  cancellation to the broadcaster. A deadline action
   that loses to quorum or a deciding miss MUST leave delivery to the deciding
   thread. If a checkpoint confirmed timeout first, the timer still owes delivery.
   Every cancellation path includes the submission signal.

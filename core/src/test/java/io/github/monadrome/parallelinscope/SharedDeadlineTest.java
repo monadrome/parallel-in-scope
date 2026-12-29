@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Verify.verifyNotNull;
+import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationReason.Kind.ABORTED_BY_FAIL_FAST;
 import static io.github.monadrome.parallelinscope.CancellationReason.Kind.DEADLINE_EXCEEDED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
@@ -9,11 +10,14 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOU
 import static io.github.monadrome.parallelinscope.GroupScheduleFixture.*;
 import static io.github.monadrome.parallelinscope.TerminationAssertions.*;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -234,6 +238,43 @@ class SharedDeadlineTest {
             release.countDown();
             timer.shutdownNow();
         }
+    }
+
+    @Test
+    void losingFailFastWaitsForLiveAbortsBeforeCancellingTheSibling() {
+        PreparedStates.TokenPair tokens = PreparedStates.parentChild();
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> sibling = SettableFuture.create();
+        ScopeJoin.bind(
+                tokens.child(), List.of(first, sibling), Futures.immediateVoidFuture(), new ManualClock().scheduler());
+
+        CancellationHooks outerHooks = new CancellationHooks(tokens.parent(), "outer");
+        CancellationHooks siblingHooks = new CancellationHooks(tokens.child(), "sibling");
+        List<String> events = new ArrayList<>();
+        AtomicReference<CancellationToken.State> atCheckpoint = new AtomicReference<>();
+        outerHooks.addAbort(() -> {
+            atCheckpoint.set(tokens.child().state());
+            first.setException(new CancellationException("checkpoint"));
+            events.add("outer abort");
+        });
+        siblingHooks.addAbort(() -> events.add("sibling abort"));
+        sibling.addListener(
+                () -> {
+                    events.add("sibling cancelled");
+                    // Model immediate execution exit, which disarms any abort still waiting for delivery.
+                    siblingHooks.close();
+                },
+                directExecutor());
+
+        tokens.parent().cancel();
+
+        assertEquals(PROPAGATED_CANCELLED, atCheckpoint.get());
+        assertTrue(first.isDone());
+        assertFalse(first.isCancelled());
+        assertTrue(sibling.isCancelled());
+        assertThat(events)
+                .containsExactlyInAnyOrder("outer abort", "sibling abort", "sibling cancelled")
+                .endsWith("sibling cancelled");
     }
 
     private static CancellationToken currentToken() {

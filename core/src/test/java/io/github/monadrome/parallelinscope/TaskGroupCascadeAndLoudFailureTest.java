@@ -242,7 +242,7 @@ class TaskGroupCascadeAndLoudFailureTest {
             field.setAccessible(true);
             CancellationToken groupToken = (CancellationToken) field.get(group);
             AtomicBoolean callerPaused = new AtomicBoolean();
-            groupToken.addStateListener(state -> {
+            TokenPublicationGate.beforeDelegateCancellation(groupToken, () -> {
                 if (groupToken.cancelledByCaller()) {
                     callerPaused.set(true);
                     committed.countDown();
@@ -255,7 +255,7 @@ class TaskGroupCascadeAndLoudFailureTest {
             });
 
             // Preempt the direct canceller after attribution. Let the caller win the group
-            // transition but hold its propagation until the direct canceller has returned.
+            // transition but hold the bridge before it reaches the group outcome.
             try (MockedStatic<TokenOutcomes> attribution = mockStatic(TokenOutcomes.class, call -> {
                 Object reason = call.callRealMethod();
                 if (reason instanceof CancellationReason
