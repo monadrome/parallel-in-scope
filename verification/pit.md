@@ -25,8 +25,9 @@ the class score. Whole classes often bring unrelated work into a PR. Restricting
 mutation to edited lines can miss a guard elsewhere in the same method.
 
 Before running PIT, record the affected contract, selected methods or classes,
-tests and rationale. Apply all matching rows. Direct delivery retains the
-full changed and affected production classes.
+tests and rationale. Apply all matching rows. The method scope applies only to
+PRs. Outside PRs, including direct delivery and standalone investigations,
+select the full production classes containing the methods identified below.
 
 | Change | Required scope |
 |---|---|
