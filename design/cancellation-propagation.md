@@ -75,23 +75,24 @@ Both policies share the commit, cascade, interruption, attribution and freeze st
   [group cancellation](task-group-cancellation.md#direct-member-cancellation) before the
   aggregate callback can decide. A directly cancelled batch element can itself trigger
   `FAIL_FAST` through the aggregate.
-- MUST: under `AWAIT_ALL`, an individual failure or cancellation does not decide the scope
-  or cancel siblings; the scope token commits `COMPLETED` when every bound future has settled, and a
-  batch's sliding window keeps refilling.
+- MUST: under `AWAIT_ALL`, an individual failure or direct cancellation does not decide the
+  scope or cancel siblings. A mapper failure allows further refills. A failed executor handoff
+  follows the [submission rule](task-group-submission.md#prepared-submission) for batches and groups.
+  When every bound future has settled, an active scope token commits `COMPLETED`.
 - MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
   and the internal scope `close()` can cancel the scope under either policy.
-- MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
-  member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
-  scope token (`failFastCancel`), which cancels the only still-bound future, the never-submitted
-  combine; it reads `ABORTED_BY_FAIL_FAST`. A group calls this after the settling member's
-  success count is published, before that member is counted by the convergence barrier, so
-  convergence never waits for a combine nothing would settle.
+- MUST: a declared combine runs only when every member succeeded. Under `AWAIT_ALL`, once all
+  members settle with any non-success, the combine gate calls `failFastCancel` on the scope token.
+  The first scope decision stands. The skipped combine follows the
+  [cancellation reason mapping](task-group-cancellation.md#outcome-attribution-mapping).
+  A group combine's own `TIMEOUT` takes precedence even if the group committed `FAIL_FAST`.
+  A group calls `failFastCancel` after publishing the member's success count and before
+  counting it at the [convergence barrier](task-group-lifecycle.md#group-convergence).
+  The barrier counts the combine even when another cancellation is still reaching it.
 - MUST NOT: a nested scope inherit its parent's policy; each scope declares its own.
 
-Scope termination is the same function of frozen results under both policies
-([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)): `AWAIT_ALL` adds no
-termination kind, and a scope with one failure among successes is `FAILED`, its per-member
-outcomes in `results()`.
+Both policies use the same [scope termination rules](task-termination-and-scope.md#scope-termination).
+Under `AWAIT_ALL`, a scope with one failure among successes is still `FAILED`.
 
 Rejected alternatives (2026-11-28):
 

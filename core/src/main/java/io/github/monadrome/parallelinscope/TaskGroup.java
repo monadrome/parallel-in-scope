@@ -587,11 +587,9 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /**
-     * Under {@link JoinPolicy#AWAIT_ALL}, cancels a declared combine once every member has settled
-     * and at least one did not succeed: nothing else would ever settle it, and the convergence
-     * barrier counts it. Fail-fast commits on the group token before the cascade, so the combine
-     * reads {@code ABORTED_BY_FAIL_FAST}. Call once per settled member, after its own success has
-     * been counted.
+     * Under {@link JoinPolicy#AWAIT_ALL}, requests cancellation of a declared combine once all
+     * members settle and at least one did not succeed. An earlier group decision stands. Call
+     * once per settled member after counting its success, if any.
      */
     private void skipCombineAfterAllMembersSettled() {
         if (joinPolicy != JoinPolicy.AWAIT_ALL || terminal == null) {
@@ -599,9 +597,9 @@ final class TaskGroup<R> implements AutoCloseable {
         }
         /* Each member's completion counts its success before this increment, so the RMW chain on
          * settledMembers publishes every success count to the thread that settles the last member.
-         * The cascade completes the combine, whose own completion runs nested on this thread before
-         * the calling member is counted by the convergence barrier, so convergence never waits for
-         * a combine nothing else would settle. */
+         * Request cancellation before counting this member at the barrier. The combine callback
+         * can run inline or on a thread already propagating cancellation. The barrier counts both
+         * completions independently. */
         if (settledMembers.incrementAndGet() == memberStates.size() && memberSuccesses.get() < memberStates.size()) {
             groupToken.failFastCancel();
         }

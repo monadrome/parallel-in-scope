@@ -38,10 +38,11 @@ public enum JoinPolicy {
      * does not cancel siblings. A batch continues submitting after a mapper failure.
      * A group continues submitting other members after a rejected submission.
      *
-     * <p>A terminal combine requires every member to succeed. If any member did not succeed
-     * and this prevents the combine from running when all members settle, the combine
-     * reports {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST}. If scope cancellation
-     * wins first, the combine keeps the reason for that cancellation.
+     * <p>A terminal combine requires every member to succeed. Otherwise, once all members
+     * settle, the scope requests cancellation of the combine. The combine reports
+     * {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST} if that request wins, or the
+     * reason for an earlier scope cancellation. A group combine's own timeout takes
+     * precedence and reports {@link CancellationReason.Kind#DEADLINE_EXCEEDED}.
      */
     AWAIT_ALL
 }
