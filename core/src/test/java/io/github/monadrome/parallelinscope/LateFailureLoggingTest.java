@@ -197,7 +197,7 @@ class LateFailureLoggingTest {
     }
 
     @Test
-    void blockingAdapterReachingTheDeadlineItselfIsNotALateFailure() {
+    void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() {
         ManualClock clock = new ManualClock();
         Duration budget = Duration.ofSeconds(1);
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<Integer>(1) {
@@ -222,6 +222,7 @@ class LateFailureLoggingTest {
             assertThat(records).isEmpty();
             clock.advance(Duration.ZERO);
             assertThat(clock.pendingHandles()).isZero();
+            assertThat(records).isEmpty();
         }
     }
 
