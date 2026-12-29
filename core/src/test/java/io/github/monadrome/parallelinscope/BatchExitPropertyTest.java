@@ -233,6 +233,9 @@ class BatchExitPropertyTest {
         final CountDownLatch waiting = new CountDownLatch(1);
         final CountDownLatch retried = new CountDownLatch(1);
         private boolean installed;
+        // The controller reads these only after the caller's Future.get.
+        private long retryNanos;
+        private boolean confirmed;
 
         AutoCloseable observe() {
             return mockStatic(ExecutionExitTracker.class, call -> {
@@ -244,8 +247,9 @@ class BatchExitPropertyTest {
                 // Only wrap this wait. A later observation wait cannot count as an exit retry.
                 installed = true;
                 ListenableFuture<@Nullable Void> exit = call.getArgument(0);
-                return ExecutionExitTracker.awaitSettledUninterruptibly(
+                confirmed = ExecutionExitTracker.awaitSettledUninterruptibly(
                         watch(exit), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+                return confirmed;
             });
         }
 
@@ -256,7 +260,8 @@ class BatchExitPropertyTest {
                 @Override
                 public @Nullable Void get(long timeout, TimeUnit unit)
                         throws InterruptedException, ExecutionException, TimeoutException {
-                    if (interrupted && !isDone()) {
+                    if (interrupted && !isDone() && retried.getCount() != 0) {
+                        retryNanos = unit.toNanos(timeout);
                         retried.countDown();
                     }
                     waiting.countDown();
@@ -306,6 +311,9 @@ class BatchExitPropertyTest {
             Runnable verifyFrozen = finished.get(5, TimeUnit.SECONDS);
             if (grace.isZero()) {
                 assertEquals(1, blocked.exited.getCount());
+            } else {
+                assertTrue(probe.retryNanos > 0, "the retry needs a positive remaining budget");
+                assertTrue(probe.confirmed, "the exit wait must succeed before the observation wait");
             }
             verifyFrozen.run();
             blocked.release.countDown();

@@ -346,17 +346,28 @@ class GroupAdoptionPropertyTest {
     @ParameterizedTest
     @ValueSource(strings = {"wrapped", "absent", "cancelled"})
     void interruptedReadRetriesWithoutChangingTheSelectedFailure(String detail) {
+        checkInterruptedRead(detail, false);
+        checkInterruptedRead(detail, true);
+    }
+
+    private void checkInterruptedRead(String detail, boolean incoming) {
         IOException cause = new IOException("checked");
         ExecutionException wrapper = new ExecutionException(detail.equals("absent") ? null : cause);
-        AtomicInteger reads = new AtomicInteger();
-        List<Boolean> retryFlags = new ArrayList<>();
+        List<Boolean> readFlags = new ArrayList<>();
         Source source = new Source() {
             @Override
             public Object get() throws ExecutionException, InterruptedException {
-                if (reads.incrementAndGet() == 1) {
+                readFlags.add(Thread.currentThread().isInterrupted());
+                if (readFlags.size() == 1) {
+                    if (incoming) {
+                        // A completed Guava future still consumes a pre-existing interrupt.
+                        return verifyNotNull(super.get());
+                    }
                     throw new InterruptedException("retry");
                 }
-                retryFlags.add(Thread.currentThread().isInterrupted());
+                if (readFlags.size() > 2) {
+                    throw new AssertionError("unexpected read after the selected failure");
+                }
                 if (detail.equals("cancelled")) {
                     throw new CancellationException("read");
                 }
@@ -365,12 +376,15 @@ class GroupAdoptionPropertyTest {
         };
         assertTrue(source.producer.set(A));
         try {
+            if (incoming) {
+                Thread.currentThread().interrupt();
+            }
             TaskGroupResult<Object> result = runtime.group("read", LIMIT)
                     .adopt(A, source)
                     .combine(B, par, values -> B)
                     .runAll();
-            assertEquals(2, reads.get());
-            assertEquals(List.of(false), retryFlags, "restore interruption only after the foreign read");
+            assertEquals(2, readFlags.size());
+            assertEquals(List.of(incoming, false), readFlags, "restore interruption only after the foreign read");
             assertTrue(Thread.currentThread().isInterrupted());
             if (detail.equals("cancelled")) {
                 assertEquals(
