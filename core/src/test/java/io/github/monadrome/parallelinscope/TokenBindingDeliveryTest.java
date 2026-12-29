@@ -1,0 +1,141 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.Futures;
+import io.github.monadrome.parallelinscope.CancellationTarget.Recovery;
+import io.github.monadrome.parallelinscope.CancellationToken.State;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class TokenBindingDeliveryTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRequestBeforeAwaitAllBindingReleasesTheSubmissionAndAggregate(boolean expired) {
+        ManualClock clock = new ManualClock();
+        CancellationToken token = new CancellationToken(null, 7, clock.ticker());
+        token.cancelOn(Futures.immediateVoidFuture());
+        if (expired) {
+            clock.advance(Duration.ofNanos(7));
+        }
+        SettlementPromise member = new SettlementPromise();
+        SettlementPromise submission = new SettlementPromise();
+
+        var all = ScopeJoin.bind(token, List.of(member), submission, clock.scheduler(), JoinPolicy.AWAIT_ALL);
+
+        assertThat(token.state()).isEqualTo(State.CANCELLED);
+        assertThat(token.cancelledByCaller()).isTrue();
+        assertThat(member.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(all).isCancelled();
+        // With cancellation already delivered, neither path arms a timer. Check retention directly.
+        assertThat(token).hasFieldOrPropertyWithValue("boundWork", null);
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    void theLastSubmissionRetiresTheTimerAfterBusinessCompletion() {
+        ManualClock clock = new ManualClock();
+        CancellationToken token = new CancellationToken(null, 7, clock.ticker());
+        SettlementPromise submission = new SettlementPromise();
+        var all = ScopeJoin.bind(token, List.of(Futures.immediateVoidFuture()), submission, clock.scheduler());
+
+        assertThat(token.state()).isEqualTo(State.COMPLETED);
+        assertThat(all).isNotDone();
+        assertThat(clock.pendingHandles()).isOne();
+        assertThat(submission.set(null)).isTrue();
+        assertThat(all).isDone().isNotCancelled();
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    void aLosingCombineSkipLeavesCancellationToTheListenerPass() {
+        CancellationToken token = CancellationToken.create();
+        SettlementPromise member = new SettlementPromise();
+        SettlementPromise combine = new SettlementPromise();
+        SettlementPromise submission = new SettlementPromise();
+        var all = ScopeJoin.bind(
+                token, List.of(member, combine), submission, new ManualClock().scheduler(), JoinPolicy.AWAIT_ALL);
+        List<Boolean> pending = new ArrayList<>();
+        // The last mapper fails while the winning request is still notifying live aborts.
+        member.addListener(
+                () -> {
+                    token.failFastCancel();
+                    pending.add(!combine.isDone() && !submission.isDone());
+                },
+                Runnable::run);
+        token.addStateListener(state -> member.setException(new IllegalStateException("mapper failed")));
+
+        token.cancelFromCaller();
+
+        assertThat(pending).containsExactly(true);
+        assertThat(token.cancelledByCaller()).isTrue();
+        assertThat(combine.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(all).isCancelled();
+    }
+
+    @Test
+    void childAndParentTimerErrorsReachRecoveryInDeliveryOrder() {
+        ManualClock clock = new ManualClock();
+        CancellationToken parent = new CancellationToken(null, 7, clock.ticker());
+        CancellationToken child = new CancellationToken(parent, 3);
+        AssertionError outer = new AssertionError("parent release");
+        AssertionError inner = new AssertionError("child release");
+        var outerTask = PreparedStates.bindSingleton(parent, Futures.immediateVoidFuture(), failingTimer(outer));
+        var innerTask = PreparedStates.bindSingleton(child, Futures.immediateVoidFuture(), failingTimer(inner));
+        Recovery recovery = new Recovery();
+
+        Error first = assertThrows(Error.class, () -> parent.observeCancellation(recovery, parent::cancel));
+
+        assertThat(first).isSameAs(inner);
+        assertThat(first.getSuppressed()).containsExactly(outer);
+        assertThat(recovery.failed).isTrue();
+        assertThat(innerTask).isCancelled();
+        assertThat(outerTask).isCancelled();
+    }
+
+    private static ScheduledExecutorService failingTimer(Error failure) {
+        ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> handle = mock(ScheduledFuture.class);
+        when(timer.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                .thenAnswer(call -> handle);
+        when(handle.cancel(false)).thenThrow(failure);
+        return timer;
+    }
+
+    @Test
+    void anIsolatedInterruptFailureStillReachesRecoveryAndAllowsSubmissionCancellation() {
+        CancellationToken token = CancellationToken.create();
+        AbstractFuture<Void> member = new AbstractFuture<>() {
+            @Override
+            protected void interruptTask() {
+                throw new SecurityException("interrupt denied");
+            }
+        };
+        SettlementPromise submission = new SettlementPromise();
+        var all =
+                ScopeJoin.bind(token, List.of(member), submission, new ManualClock().scheduler(), JoinPolicy.AWAIT_ALL);
+        Recovery recovery = new Recovery();
+
+        token.observeCancellation(recovery, token::cancel);
+
+        assertThat(recovery.failed).isTrue();
+        assertThat(member).isCancelled();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(all).isCancelled();
+    }
+}
