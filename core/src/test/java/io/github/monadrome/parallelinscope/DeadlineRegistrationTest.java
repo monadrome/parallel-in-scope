@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 class DeadlineRegistrationTest {
     @Test
-    void aRejectedBindingCannotKeepItsSiblingsTimerAlive() {
+    void aRejectedBindingCannotKeepItsSiblingsTimerAlive() throws Exception {
         ManualClock clock = new ManualClock();
         CancellationToken parent = new CancellationToken(null, 7, clock.ticker());
         CancellationToken rejected = new CancellationToken(parent);
@@ -41,7 +41,7 @@ class DeadlineRegistrationTest {
             // A sibling can settle before the rejected caller starts admission recovery.
             CancellationToken sibling = new CancellationToken(parent);
             SettableFuture<Void> work = SettableFuture.create();
-            ScopeJoin.bind(sibling, List.of(work), Futures.immediateVoidFuture(), clock.scheduler());
+            bindOnAnotherThread(sibling, work, clock);
             assertEquals(1, clock.pendingHandles());
             assertTrue(work.set(null));
             assertEquals(State.COMPLETED, sibling.state());
@@ -68,18 +68,25 @@ class DeadlineRegistrationTest {
         // A reentrant registration on this thread would miss a leaked monitor hold.
         CancellationToken child = new CancellationToken(parent);
         SettableFuture<Void> work = SettableFuture.create();
-        var bind = new FutureTask<>(() -> ScopeJoin.bind(child, List.of(work), ready, clock.scheduler()));
+        bindOnAnotherThread(child, work, clock);
+        assertEquals(1, clock.pendingHandles());
+        clock.advance(Duration.ofNanos(7));
+        assertEquals(State.TIMEOUT, child.state());
+        assertTrue(work.isCancelled());
+        assertEquals(State.COMPLETED, parent.state());
+    }
+
+    // Bound both a leaked monitor hold and a missed signal after scheduler rejection.
+    private static void bindOnAnotherThread(CancellationToken child, SettableFuture<Void> work, ManualClock clock)
+            throws Exception {
+        var bind = new FutureTask<>(
+                () -> ScopeJoin.bind(child, List.of(work), Futures.immediateVoidFuture(), clock.scheduler()));
         Thread binder = new Thread(bind, "late-child-binder");
         binder.setDaemon(true);
         binder.start();
         try {
             var all = bind.get(5, TimeUnit.SECONDS);
             assertFalse(all.isDone());
-            assertEquals(1, clock.pendingHandles());
-            clock.advance(Duration.ofNanos(7));
-            assertEquals(State.TIMEOUT, child.state());
-            assertTrue(work.isCancelled());
-            assertEquals(State.COMPLETED, parent.state());
         } finally {
             bind.cancel(true);
         }
