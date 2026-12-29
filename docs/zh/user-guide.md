@@ -234,6 +234,8 @@ TaskGroupResult<Page> result = global
 
 有效的 `runAll()` 消耗草稿后，即使准入失败，组也会负责取消。使用过期阶段或跨线程调用会被拒绝，不改变已有的取消权归属。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
 
+`executionExitConfirmed()` 返回 true 时，所有收养的 future 都已结束。即使 future 已取消，生产者仍可能在运行。如果前面的同步监听器抛出 `Error`，Guava 可能跳过任务组的监听器。此时即使源 future 已成功，任务组也可能超时。
+
 <a id="read-task-attribution-from-a-future"></a>
 
 ## 即时结果 `ImmediateResult` <a id="task-future-attribution"></a>
