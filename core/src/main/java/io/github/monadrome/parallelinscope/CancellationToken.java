@@ -164,7 +164,7 @@ final class CancellationToken extends CancellationTarget {
 
     /** Whether this token's deadline has elapsed on its own clock; an unbounded token never expires. */
     boolean deadlineExpired() {
-        return deadlineNanos <= ticker.read();
+        return Deadlines.remaining(deadlineNanos, ticker.read()) == 0L;
     }
 
     /** Who stops submission if a dispatched deadline loses the terminal transition. */
@@ -192,7 +192,7 @@ final class CancellationToken extends CancellationTarget {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
-        if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
+        if (deadlineExpired()) {
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);
             futureToken.setException(new TimeoutException());

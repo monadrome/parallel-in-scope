@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -23,6 +24,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Deterministic deadline detection through the internal time seam: a token's deadline reads and
@@ -76,6 +79,57 @@ class VirtualDeadlineTest {
         // the shared scheduler retains no deadline of an already-settled token.
         assertThat(clock.pendingHandles()).isZero();
         assertAggregateDone(aggregate);
+    }
+
+    @Test
+    void noDeadlineRemainsUnexpiredAtTheMaximumClockReading() throws Exception {
+        ManualClock clock = new ManualClock();
+        CancellationToken parent = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
+        MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.inheritTimeout("unbounded").spec(), 1)
+                .cancellationParent(parent)
+                .deadlineCeilingNanos(parent.deadlineNanos()));
+        CancellationToken child = unit.cancellationToken();
+        clock.advance(Duration.ofNanos(Long.MAX_VALUE));
+
+        SettableFuture<String> pending =
+                PreparedStates.bindSingleton(child, Futures.immediateVoidFuture(), clock.scheduler());
+        assertThat(child.remaining()).isEqualTo(Duration.ofNanos(Long.MAX_VALUE));
+        assertThat(child.state()).isEqualTo(CancellationToken.State.RUNNING);
+        assertThat(clock.pendingHandles()).isZero();
+        ScopedCallable<String> task =
+                new ScopedCallable<>(new TaskExecutionContext(unit, 0, System.nanoTime()), () -> "entered");
+        assertThat(task.call()).isEqualTo("entered");
+        assertThat(pending.set("done")).isTrue();
+        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, -1, 1",
+        "0, 0, 0",
+        "0, 1, 0",
+        "-10, -11, 1",
+        "-10, -10, 0",
+        "-10, -9, 0",
+        "-9223372036854775808, -9223372036854775808, 0",
+        "9223372036854775806, 9223372036854775805, 1",
+        "9223372036854775806, 9223372036854775806, 0",
+        "9223372036854775806, 9223372036854775807, 0",
+        "9223372036854775806, -2, 9223372036854775807",
+        "9223372036854775807, -9223372036854775808, 9223372036854775807",
+        "9223372036854775807, 9223372036854775807, 9223372036854775807"
+    })
+    void expiryAndRemainingAgreeAtSignedClockBoundaries(long deadline, long now, long remaining) {
+        Ticker clock = new Ticker() {
+            @Override
+            public long read() {
+                return now;
+            }
+        };
+        CancellationToken token = new CancellationToken(null, deadline, clock);
+        assertThat(token.remaining()).isEqualTo(Duration.ofNanos(remaining));
+        assertThat(token.deadlineExpired()).isEqualTo(remaining == 0);
     }
 
     @Test

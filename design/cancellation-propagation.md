@@ -256,6 +256,11 @@ Only inheritance can supply that sentinel.
 Public entries always have a deadline. At the clamp point the deadline has already expired,
 a case reachable with a manual clock.
 
+For a given reading of the token's clock, bind and checkpoints MUST treat the deadline
+as expired exactly when `Deadlines.remaining` returns zero. Equality expires a finite
+deadline. A raw comparison would also expire an unbounded token when the clock
+reads `Long.MAX_VALUE`, even though its remaining budget stays at `Long.MAX_VALUE`.
+
 Bind checks expiry synchronously. If already expired it attempts `TIMEOUT`, cancels bound
 work before returning and arms no timer. Otherwise only a running token with a finite
 deadline needs a timer. Its action attempts `TIMEOUT` under [commit and cascade](#token-commit).
