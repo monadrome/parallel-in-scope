@@ -7,7 +7,7 @@ from pathlib import Path
 from selectolax.lexbor import LexborHTMLParser
 
 
-def page_ids(path):
+def page_id_counts(path):
     document = LexborHTMLParser(path.read_text(encoding="utf-8-sig"), scripting=True)
     return Counter(node.id for node in document.css("[id]"))
 
@@ -22,7 +22,7 @@ def main():
 
     failed = False
     for path in pages:
-        for anchor, count in page_ids(path).items():
+        for anchor, count in page_id_counts(path).items():
             if count > 1:
                 print(f"{path} has duplicate id {anchor!r}")
                 failed = True
