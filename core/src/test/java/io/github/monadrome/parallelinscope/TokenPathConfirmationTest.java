@@ -25,6 +25,36 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TokenPathConfirmationTest {
     @Test
+    void startupRecoveryCanDeliverARequestPausedAfterPublication() throws Exception {
+        var token = CancellationToken.create();
+        var request = SettableFuture.<Void>create();
+        token.cancelOn(request);
+        var work = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), new ManualClock().scheduler());
+        var published = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var resumed = new CompletableFuture<Boolean>();
+        var notifications = new ArrayList<Boolean>();
+        token.addStateListener(state -> notifications.add(work.isDone()));
+        TokenPublicationGate.pauseAfterCommit(CancellationToken.State.CANCELLED, token, published, release, resumed);
+        var caller = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> signal = caller.submit(() -> request.set(null));
+            assertTrue(published.await(5, SECONDS));
+            assertTrue(notifications.isEmpty());
+            token.cancelForStartupFailure();
+            assertTrue(work.isCancelled());
+            release.countDown();
+            assertTrue(resumed.get(5, SECONDS));
+            assertTrue(signal.get(5, SECONDS));
+            assertTrue(token.cancelledByCaller());
+            assertEquals(List.of(false), notifications);
+        } finally {
+            release.countDown();
+            caller.shutdownNow();
+        }
+    }
+
+    @Test
     void startupRecoveryDeliversTheMemberAbortBeforeTheGroupBroadcast() {
         ManualClock clock = new ManualClock();
         CancellationToken group = new CancellationToken(null, 1, clock.ticker(), clock.scheduler());
@@ -41,7 +71,7 @@ class TokenPathConfirmationTest {
         assertEquals(RUNNING, member.state());
         assertTrue(notifications.isEmpty());
 
-        member.commitAncestorCancellation();
+        member.cancelForStartupFailure();
         assertEquals(PROPAGATED_CANCELLED, member.state());
         assertEquals(TIMEOUT, member.originState());
         assertEquals(List.of(PROPAGATED_CANCELLED), notifications);

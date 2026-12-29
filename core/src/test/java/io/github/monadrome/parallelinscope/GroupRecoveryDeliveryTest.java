@@ -24,11 +24,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 final class GroupRecoveryDeliveryTest {
-    @Test
-    void failedHandoffDeliversAnAlreadyConfirmedTimeoutBeforeInterruptingTheWorker() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedHandoffDeliversAnAlreadyConfirmedTimeoutBeforeInterruptingTheWorker(boolean tighter) throws Exception {
+        var budget = tighter ? Duration.ofSeconds(1) : BatchCombineFixture.LIMIT;
+        var options = tighter ? TaskOptions.timeout(budget) : TaskOptions.inheritTimeout();
         var worker = Executors.newSingleThreadExecutor();
         var confirmed = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -52,9 +57,9 @@ final class GroupRecoveryDeliveryTest {
                     .group("rollback", BatchCombineFixture.LIMIT)
                     .joinPolicy(JoinPolicy.AWAIT_ALL)
                     .closeGrace(Duration.ofSeconds(2))
-                    .par(TaskKey.named("running"), fixture.map, () -> {
+                    .par(TaskKey.named("running"), fixture.map, options, () -> {
                         try (var ignored = Checkpoints.onCancellation(() -> events.add("abort"))) {
-                            fixture.clock.advanceWithoutFiring(BatchCombineFixture.LIMIT);
+                            fixture.clock.advanceWithoutFiring(budget);
                             var timeout = assertThrows(CancellationException.class, Checkpoints::checkpoint);
                             confirmed.countDown();
                             assertThrows(InterruptedException.class, () -> release.await(10, SECONDS));

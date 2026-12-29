@@ -462,9 +462,15 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** Failed admission cannot rely on a pending parent broadcast to run aborts. */
-    void commitAncestorCancellation() {
-        if (confirmCancellation() && state() == PROPAGATED_CANCELLED) {
+    /** Rollback can remove the last alarm before it delivers a checkpoint's decision. */
+    void cancelForStartupFailure() {
+        if (!confirmCancellation()) {
+            publish(CANCELLED);
+        }
+        // A competing publisher can stop between its decision and the listener pass.
+        if (state() == COMPLETED) {
+            cancelPendingSubmission();
+        } else {
             deliverCancellation();
         }
     }
