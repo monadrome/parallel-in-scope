@@ -89,9 +89,8 @@ failure mode and migration requirements.
   to a tested example over maintaining copies. Verify the commands and examples
   against the stated version. Keep breaking changes and migration steps together
   in the changelog.
-- Run the [documentation checks](commands.md). For site moves and regrouping,
-  compare rendered paths and IDs in both languages. An automatically generated
-  heading ID can collide with a preserved bookmark even when the source links pass.
+- For site moves and regrouping, [verify the build](#verify-docs) and compare
+  rendered paths and IDs in both languages.
 - Historical exemptions in `scripts/check-doc-refs.py` cover older analysis, the changelog and dated records.
   Never add new hash references. The retired root `todo.md` exemption and its
   test must be removed before that path can hold a live document.
@@ -109,9 +108,10 @@ environment and build both languages with the repository's pinned dependencies.
 ```sh
 python3 -m pip install -r mkdocs/requirements.txt
 python3 -m mkdocs build --strict --config-file mkdocs/mkdocs.yml
+python3 scripts/check-rendered-ids.py
 ```
 
-For navigation changes, [check rendered IDs and search results](../verification/documentation.md#rendered-site).
+For navigation changes, [check bookmark destinations and search results](../verification/documentation.md#rendered-site).
 For simulator changes, [compare both pages with Java outcomes](../verification/documentation.md#simulators).
 After committing, follow the [delivery checks](delivery.md#commit-and-preflight).
 

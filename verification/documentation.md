@@ -2,39 +2,15 @@
 
 ## Rendered navigation and search <a id="rendered-site"></a>
 
-[Build the site](../contributing/documentation.md#verify-docs) and run this from the repository root.
-Check generated heading IDs and explicit bookmarks together. An ID can occur on different pages,
-but two elements on one page can send a reader to the wrong section.
+CI runs the [rendered ID check](../contributing/documentation.md#verify-docs) after the strict build.
+The check fails if `mkdocs/site` contains no `.html` or `.htm` files, or if two elements
+on one page share an ID.
+A source link can resolve even when a generated heading and a preserved bookmark collide.
+The check parses static HTML with scripting enabled. It counts a `<template>` element's own ID
+but excludes its contents and any elements created by JavaScript.
 
-```sh
-python3 - <<'CHECK_IDS'
-from html.parser import HTMLParser
-from pathlib import Path
-
-class Page(HTMLParser):
-    def __init__(self, path):
-        super().__init__()
-        self.path = path
-        self.ids = set()
-
-    def handle_starttag(self, tag, attrs):
-        anchor = dict(attrs).get("id")
-        if anchor is None:
-            return
-        if anchor in self.ids:
-            raise SystemExit(f"{self.path} has duplicate id {anchor!r}")
-        self.ids.add(anchor)
-
-pages = sorted(Path("mkdocs/site").rglob("*.html"))
-if not pages:
-    raise SystemExit("Build the site first")
-for path in pages:
-    parser = Page(path)
-    parser.feed(path.read_text(encoding="utf-8"))
-    parser.close()
-print(f"Checked {len(pages)} pages")
-CHECK_IDS
-```
+If the check reports a duplicate, keep the published fragment on its original target.
+Give the other heading a distinct ID and rebuild. Different pages may reuse the same ID.
 
 When moving a section, open its previous URL with the fragment in both languages.
 Check the text under the heading. For example, serve the build with
