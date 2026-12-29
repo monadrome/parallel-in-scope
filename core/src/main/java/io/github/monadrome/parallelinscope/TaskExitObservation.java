@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * otherwise be negative. Missing observations are represented explicitly by the enclosing result,
  * rather than by records with provisional end times.
  *
- * @param <T> the type of the value recorded for a successful execution
+ * @param <T> the task value type, or the report type for a group summary
  */
 public final class TaskExitObservation<T> {
 
@@ -308,12 +308,12 @@ public final class TaskExitObservation<T> {
     }
 
     /**
-     * Returns the value embedded in this record, which may be null even on success. Snapshots
-     * inside a group report do not embed member or combine values; a group summary embeds its
-     * report instead. Use {@link #successful()} or {@link #termination()}, not null, to classify
-     * this record.
+     * Reads the embedded value. A group summary always carries its report, even when the group
+     * failed or was cancelled. Member and combine snapshots inside that report omit their values.
+     * Use {@link #successful()} or {@link #termination()} to classify the outcome.
      *
-     * @return the embedded value, or {@code null} for a null value, omitted value or non-success
+     * @return the group report for a summary, otherwise the successful task value or {@code null}
+     *     for a null value, an omitted value or an unsuccessful task
      */
     public @Nullable T result() {
         return result;
