@@ -255,9 +255,9 @@ class BatchRacePropertyTest {
                         unit);
                 List<ExecutionPhaseHintFuture<Integer>> tasks = PreparedStates.indexFutures(5);
                 List<Task<Integer>> views = window.viewsFor(tasks);
-                QuorumRace race = new QuorumRace(quorum, views);
-                com.google.common.util.concurrent.ListenableFuture<?> completion = race.bindRace(
-                        unit.cancellationToken(), Futures.immediateVoidFuture(), new ManualClock().scheduler());
+                QuorumRace race = new QuorumRace(unit.cancellationToken(), quorum, views);
+                com.google.common.util.concurrent.ListenableFuture<?> completion =
+                        race.bindRace(Futures.immediateVoidFuture(), new ManualClock().scheduler());
                 TaskBatch<Integer> batch = window.submitAll(tasks, views);
                 assertEquals(capacity, queued.size(), input);
                 assertEquals(quorum > capacity, race.isDone(), input);
@@ -316,9 +316,9 @@ class BatchRacePropertyTest {
                         }));
                     }
                     List<Task<Integer>> views = window.viewsFor(tasks);
-                    QuorumRace race = new QuorumRace(k, views);
-                    com.google.common.util.concurrent.ListenableFuture<?> completion = race.bindRace(
-                            unit.cancellationToken(), Futures.immediateVoidFuture(), new ManualClock().scheduler());
+                    QuorumRace race = new QuorumRace(unit.cancellationToken(), k, views);
+                    com.google.common.util.concurrent.ListenableFuture<?> completion =
+                            race.bindRace(Futures.immediateVoidFuture(), new ManualClock().scheduler());
                     TaskBatch<Integer> batch = window.submitAll(tasks, views);
                     List<Integer> winners = new ArrayList<>();
                     int decisive = miss < 0 ? k - 1 : k;

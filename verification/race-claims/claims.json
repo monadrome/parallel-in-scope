@@ -118,7 +118,7 @@
       ],
       "tests": "CancellationTokenTest,TaskGroupCombineGuardCancellationTest,TaskGroupConvergenceTest",
       "expect": "failure",
-      "note": "TaskGroupConvergenceTest.firstWriterNamesTheGroupUnderConcurrentMemberFailures asserts USER_FAILURE, directly exercising the attribution window."
+      "note": "TaskGroupConvergenceTest.cascadeCancelledSiblingsReadTheCommittedFailFast distinguishes ABORTED_BY_FAIL_FAST from caller cancellation."
     },
     {
       "id": "first-wins-cancellation",
@@ -887,7 +887,7 @@
     {
       "id": "race-complete-before-interrupt",
       "protocol": "Batch race decision",
-      "claim": "A decided race completes (completing the token's future and cancelling child tokens) before it cancels the losers; interrupting first lets a nested scope running inline in a loser settle from the bare interrupt instead of reading its parent's cancellation.",
+      "claim": "A race completes before interrupting outstanding candidates. A completion listener must observe the loser still pending.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
@@ -898,7 +898,7 @@
       ],
       "expect": "failure",
       "tests": "BatchRaceKTest,BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers",
-      "note": "BatchRaceFreezeOrderTest reads the child token in the loser cancellation listener. Reversing the order exposes RUNNING there, even when the inline nested scope in BatchRaceKTest finishes too late to see the gap."
+      "note": "aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers observes a pending loser during race completion, even after the late alarm fires."
     },
     {
       "id": "race-cancel-closes-tally",
@@ -914,7 +914,7 @@
       ],
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
-      "note": "cancellingTheRaceFreezesTheAcceptedPrefix holds the success's race listener behind a gate while the token is cancelled."
+      "note": "cancellationInvalidatesASuccessThatAlreadyReadRunning holds an in-flight success after the running token read. Closing the tally invalidates its pending compare-and-set."
     },
     {
       "id": "initial-window-stops-after-token-commit",
@@ -962,7 +962,7 @@
       ],
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
-      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers pauses the cancellation bridge after the listener pass, before it reaches the race."
+      "note": "The success has already taken the final slot when caller cancellation wins the token. The cancellation bridge is held before it reaches the race. The loser must still be pending at entry and cancelled before release."
     },
     {
       "id": "race-late-deadline-defers-to-race",
@@ -1187,6 +1187,22 @@
       "tests": "SharedDeadlineSubmissionTest#awaitAllSkipsTheCombineAndReleasesSubmissionWhileTheLastRefillIsBlocked",
       "expect": "failure",
       "note": "The executor holds the final refill after running its command. The caller must see the original failure before the handoff returns."
+    },
+    {
+      "id": "race-freezes-at-checkpoint-expiry",
+      "protocol": "Batch race decision",
+      "claim": "A task that handles checkpoint expiry and returns normally can keep its result but cannot join the prefix after the token commits.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "if (current.decided || token.state() != CancellationToken.State.RUNNING) {",
+          "replace": "if (current.decided) {"
+        }
+      ],
+      "tests": "BatchRaceKTest#aSuccessAfterCheckpointExpiryKeepsItsValueButCannotJoinTheWinnerPrefix",
+      "expect": "failure",
+      "note": "Hold the alarm until both the first reply and the later return have settled. Only the first position can win."
     }
   ]
 }

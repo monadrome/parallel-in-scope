@@ -391,9 +391,9 @@ final class PreparedStates {
             Runnable firstListener) {
         List<Task<T>> views =
                 batch.results().stream().map(view -> (Task<T>) view).collect(Collectors.toList());
-        QuorumRace race = new QuorumRace(k, views);
+        QuorumRace race = new QuorumRace(token, k, views);
         race.addListener(firstListener, Runnable::run);
-        race.bindRace(token, Futures.immediateVoidFuture(), timer);
+        race.bindRace(Futures.immediateVoidFuture(), timer);
         return race;
     }
 

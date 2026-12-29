@@ -46,6 +46,7 @@ final class QuorumRace extends AbstractFuture<Object> {
         Runnable commit(boolean won);
     }
 
+    private final CancellationToken token;
     private final int quorum;
     private final List<? extends ListenableFuture<?>> candidates;
     private final AtomicReference<Tally> tally;
@@ -58,9 +59,10 @@ final class QuorumRace extends AbstractFuture<Object> {
      * @param candidates the batch views, in input order, created before this call so their
      *     settle terminations are pinned before this race reads them
      */
-    QuorumRace(int quorum, List<? extends Task<?>> candidates) {
+    QuorumRace(CancellationToken token, int quorum, List<? extends Task<?>> candidates) {
         checkArgument(
                 quorum >= 1 && quorum <= candidates.size(), "quorum %s is outside [1, %s]", quorum, candidates.size());
+        this.token = token;
         this.quorum = quorum;
         this.candidates = ImmutableList.copyOf(candidates);
         this.tally = new AtomicReference<>(new Tally(null, 0, candidates.size(), -1, false));
@@ -76,8 +78,7 @@ final class QuorumRace extends AbstractFuture<Object> {
      * Connect before submission. A losing deadline must leave the cascade to the deciding
      * thread so nested scopes see the committed reason before a candidate is interrupted.
      */
-    ListenableFuture<?> bindRace(
-            CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
+    ListenableFuture<?> bindRace(ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
         ListenableFuture<?> allFutures = ScopeJoin.allWork(candidates, submitCanceller);
         return token.bindOutcome(allFutures, timer, commit -> {
             decisionCommit = won -> {
@@ -119,7 +120,10 @@ final class QuorumRace extends AbstractFuture<Object> {
          * it completes this future only after the winners and the deciding miss are visible. */
         while (true) {
             Tally current = Verify.verifyNotNull(tally.get());
-            if (current.decided) {
+            // Read the token after the tally snapshot. If the CAS below succeeds,
+            // this snapshot was current when the token still admitted candidates.
+            // A cancellation can be confirmed long before it reaches this future.
+            if (current.decided || token.state() != CancellationToken.State.RUNNING) {
                 return;
             }
             Tally next = current.after(position, success, quorum);

@@ -157,7 +157,7 @@ List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个
 仍可在该映射阶段调用 `runAll()`。若执行时复制到的候选项少于 `k` 个，
 准入会抛出同一异常，此时批次已被消耗。
 
-成功时 `winnerValuesOrThrow()` 按接纳顺序返回胜出的值。`results()` 按输入排序，可能包含取消生效前额外完成的成功项。成功返回 null 也算一次。参见 [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java)。
+成功时 `winnerValuesOrThrow()` 按接纳顺序返回胜出的值。`results()` 按输入排序，可能包含额外的成功项。竞速已确认取消后，如果某个候选任务处理了超时并正常返回，它的值仍可能出现在 `results()` 中，但其位置不会再加入 `winnerIndices()`。成功返回 null 也算一次。参见 [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java)。
 
 ### 用 `combine` 汇总批次 <a id="batch-combine"></a><a id="mapandcombine"></a><a id="用-mapandcombine-汇总批次"></a>
 

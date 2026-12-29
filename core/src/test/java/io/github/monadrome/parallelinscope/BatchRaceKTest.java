@@ -680,6 +680,43 @@ class BatchRaceKTest {
                 race.results().get(1).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
     }
 
+    @Test
+    void aSuccessAfterCheckpointExpiryKeepsItsValueButCannotJoinTheWinnerPrefix() throws Exception {
+        callerPool = Executors.newSingleThreadExecutor();
+        try (var fixture = new BatchCombineFixture()) {
+            var submitted = new CountDownLatch(3);
+            fixture.mapper.action = command -> submitted.countDown();
+            var run = callerPool.submit(() -> fixture.map
+                    .batch("read", TIMEOUT)
+                    .parallelism(3)
+                    .map(List.of("late", "first", "pending"), replica -> {
+                        if (replica.equals("late")) {
+                            fixture.clock.advanceWithoutFiring(TIMEOUT);
+                            assertThatThrownBy(Checkpoints::checkpoint).isInstanceOf(CancellationException.class);
+                        }
+                        return replica;
+                    })
+                    .raceK(3));
+
+            // Complete both runs, including their settlement listeners, before delivering the alarm.
+            SettleSignallingExecutor.await(submitted);
+            fixture.mapper.commands.get(1).run();
+            fixture.mapper.commands.get(0).run();
+            var pending = (Future<?>) fixture.mapper.commands.get(2);
+            assertThat(pending.isDone()).isFalse();
+            fixture.clock.advance(Duration.ZERO);
+
+            var race = run.get(5, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(race.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            assertThat(race.results().get(1).valueOrThrow()).isEqualTo("first");
+            assertThat(race.results().get(0).valueOrThrow()).isEqualTo("late");
+            TerminationAssertions.assertCancelled(
+                    race.results().get(2).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            assertThat(race.winnerIndices()).containsExactly(1);
+            assertThatThrownBy(race::winnerValuesOrThrow).isInstanceOf(CancellationException.class);
+        }
+    }
+
     /** A caller's source that completes first cancels the race as the caller's cancellation. */
     @Test
     void aCancelOnSourceBeforeTheKthSuccessCancelsTheRace() {
