@@ -901,24 +901,26 @@ if (rows.executionExitConfirmed()) {
 
 <section class="feat" id="f24" data-feature="F24">
   <h3><span class="fid">F24</span>运行时生命周期与停机</h3>
-  <p>一个 <code>ParRuntime</code> 应覆盖应用的整个生命周期。停机时三方按顺序收尾：运行时停止接纳新工作，运行时等待已接纳的执行退出，应用关闭自己的执行器。<code>close()</code> 幂等，拒绝新工作，绝不关闭已注册的执行器，也不等待在途执行。<code>awaitQuiescence(timeout)</code> 同时等待 future 排空和执行退出，但只在 <code>close()</code> 之后才有意义，否则只会等满超时并返回 false；非正的超时只做一次检查。它可被中断，而且中断检查先于状态答复。<code>inFlight()</code> 统计准入和未排空的批次，不是执行计数；<code>awaitQuiescence</code> 返回 false 时，用 <code>snapshot()</code> 采样 <code>closed()</code>、<code>activeAdmissions()</code>、<code>undrainedBatches()</code>、<code>unexitedExecutionSignals()</code> 记入日志，这四项分别读取、不可线性化，不要据此分支。</p>
+  <p>一个 <code>ParRuntime</code> 应覆盖应用的整个生命周期。停机时三方按顺序收尾：运行时停止接纳新工作，运行时等待已接纳的执行退出，确认静止后应用才关闭自己的执行器。<code>close()</code> 幂等，拒绝新工作，绝不关闭已注册的执行器，也不等待在途执行。<code>awaitQuiescence(timeout)</code> 等待 future 排空、执行退出和内部服务接受关闭请求。只在 <code>close()</code> 之后才有意义，否则只会等满超时并返回 false；非正的超时只做一次检查。它可被中断，而且中断检查先于状态答复。<code>inFlight()</code> 统计准入和未排空的批次，不是执行计数；<code>awaitQuiescence</code> 返回 false 时，用 <code>snapshot()</code> 采样 <code>closed()</code>、<code>activeAdmissions()</code>、<code>undrainedBatches()</code>、<code>unexitedExecutionSignals()</code> 记入日志，这四项分别读取、不可线性化，不要据此分支。</p>
   <ol class="steps">
     <li><strong>runtime.close()</strong><br>拒绝新工作；已准入运行排空后释放内部服务</li>
     <li><strong>runtime.awaitQuiescence(30s)</strong><br>等待全部已接纳的任务代码退出；超时返回 false</li>
-    <li><strong>executor.shutdown()</strong><br>应用停止自己注册的线程池</li>
+    <li><strong>executor.shutdown()</strong><br>仅在等待返回 true 后，应用才关闭自己拥有的线程池</li>
   </ol>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>runtime.close();                                      <span class="cm">// 拒绝新工作</span>
 try {
-    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {
-        LOGGER.warn("未静止: {}", runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
+    if (runtime.awaitQuiescence(Duration.ofSeconds(30))) {
+        httpExecutor.shutdown();
+        databaseExecutor.shutdown();
+    } else {
+        LOGGER.warn("仍在排空 {}", runtime.snapshot());
     }
 } catch (InterruptedException interrupted) {
-    Thread.currentThread().interrupt();               <span class="cm">// 恢复标志；停机流程仍需走完</span>
-} finally {
-    httpExecutor.shutdownNow();                       <span class="cm">// 执行器归应用所有</span>
-    databaseExecutor.shutdown();
+    Thread.currentThread().interrupt();
+    LOGGER.warn("停机等待被中断", interrupted);
 }</code></pre></div>
-  <p class="more">详见：<a href="../user-guide/">使用指南：应用停机</a> · <a href="../user-guide/#quickstart">快速上手（try/finally 写法）</a></p>
+  <p>等待超时或被中断时，保持线程池运行。应用仍负责收尾，可以稍后重试等待，或按停机策略升级处理。</p>
+  <p class="more">详见：<a href="../user-guide/#shutdown">使用指南：应用停机</a> · <a href="../user-guide/#quickstart">快速上手（try/finally 写法）</a></p>
 </section>
 
 <section class="feat" id="f25" data-feature="F25">
