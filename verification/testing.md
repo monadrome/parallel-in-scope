@@ -9,6 +9,32 @@ Changing the runner or moving tests to a separate module cannot make Java 8 load
 JUnit 6 classes, which need Java 17. Compiling to Java 8 alone misses runtime
 incompatibilities. Reconsider the split only with a decision to drop Java 8 verification.
 
+## Property checks
+
+The core properties run on the same JUnit engine as the examples. From the
+repository root, run the property classes once with
+
+```bash
+mvn -pl core test-compile surefire:test@default-test '-Dtest=*PropertyTest'
+```
+
+Use the failing class and method as the Surefire selector to replay a property.
+A method can check a whole input table, so the JUnit total counts invocations,
+not input combinations. Small domains use enumeration. The larger dependency
+graphs use a fixed seed and report the edge list and registration order.
+
+| Subject | Independent check |
+|---|---|
+| Cancellation and execution | Drive terminal events in different orders and check the first decision, interruption and execution exit separately. |
+| Batches and races | Derive outcome precedence from input positions, then compare it with the order in which successes qualified for the quorum. |
+| Groups and context | Vary declaration, handoff and settlement order. Check key identity, the selected bindings and the context left on the worker. |
+| Dependencies | Compute transitive closure from the supplied edges. A diagonal entry needs a real return path. Verify the closing edge of each reported cycle. |
+| Runtime statistics | Count declared positions and frozen outcomes independently. Check the counters after the callers return, including skipped positions and missing timing samples. |
+
+Captured commands and manual clocks let these checks replay selected event
+orders. They complement the existing examples, registered race checks and
+Lincheck runs. A passing script establishes only the orders it drove.
+
 ## Deadline arithmetic
 
 Deadline resolution combines clock readings, enclosing deadlines and timeouts.
