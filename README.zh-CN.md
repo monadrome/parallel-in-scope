@@ -16,34 +16,14 @@
 让一组任务共享截止时间，限制提交到线程池的任务数，并在失败时取消未完成的任务。
 Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告嵌套调用中执行器之间的循环依赖。
 
-[安装](#安装) · [运行示例](#快速示例) · [选择 API](#文档) ·
+| 使用的版本 | 从这里开始 |
+|---|---|
+| Maven Central 稳定版 **0.6.0** | [添加依赖](#安装)，在 Java 8 及以上版本[运行完整示例](#快速示例)。 |
+| 当前分支开发版 **0.7.0-SNAPSHOT** | [本地构建](docs/zh/user-guide.md#quickstart)，再看[如何用 `runAll()` 限制并发查询数](#查询-100-个账户并发上限为-8)。 |
+
+[选择 API](#文档) ·
 [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
 [AI 技能](docs/zh/index.md#agent-skill) · [在线文档](https://monadrome.github.io/parallel-in-scope/zh/)
-
-## 查询 100 个账户，并发上限为 8
-
-本例使用 [**0.7.0-SNAPSHOT** 开发版](docs/zh/user-guide.md#quickstart)。
-使用 **0.6.0** 稳定版请看[可运行示例](#快速示例)。
-
-在 `runtime` 上注册默认线程池后，让 100 个账户查询共享 3 秒的超时预算。
-
-```java
-TaskBatchResult<Account> batch = runtime.defaultPar()
-        .batch("accounts", Duration.ofSeconds(3))
-        .parallelism(8)
-        .map(accountIds, this::fetchAccount)
-        .runAll();
-
-List<Account> accounts = batch.valuesOrThrow();
-```
-
-- **限制提交数量。** 已提交但尚未完成的查询最多有 8 个，排队中的也算。
-  每完成一个就能再提交一个。不限制并发度时，整批任务都可能一次性提交到线程池。
-- **按输入顺序返回。** `map` 声明查询，`runAll()` 启动批次并等待结果。即使最后一个查询最先完成，
-  整批成功时 `valuesOrThrow()` 仍按传入 ID 的顺序返回账户。
-- **失败时取消。** 默认情况下，一旦映射函数抛出异常，库就会取消其余未完成的查询，包括尚未提交的查询。
-  如果希望映射函数失败后其他查询继续执行，请在 `map` 前设置
-  [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/zh/user-guide.md#join-policy)，再通过 `batch.results()` 查看每项结果。
 
 ## 安装
 
@@ -121,6 +101,28 @@ public final class QuickStart {
 
 顶层批次需要指定超时，嵌套调用也可以用 `inheritTimeout` 继承外层截止时间。
 两种方式都受外层截止时间限制。映射函数需要自行处理受检异常。
+
+## 查询 100 个账户，并发上限为 8
+
+本例使用 **0.7.0-SNAPSHOT** 开发版。在 `runtime` 上注册默认线程池后，让 100 个账户查询共享 3 秒的超时预算。
+
+```java
+TaskBatchResult<Account> batch = runtime.defaultPar()
+        .batch("accounts", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(accountIds, this::fetchAccount)
+        .runAll();
+
+List<Account> accounts = batch.valuesOrThrow();
+```
+
+- **限制提交数量。** 已提交但尚未完成的查询最多有 8 个，排队中的也算。
+  每完成一个就能再提交一个。不限制并发度时，整批任务都可能一次性提交到线程池。
+- **按输入顺序返回。** `map` 声明查询，`runAll()` 启动批次并等待结果。即使最后一个查询最先完成，
+  整批成功时 `valuesOrThrow()` 仍按传入 ID 的顺序返回账户。
+- **失败时取消。** 默认情况下，一旦映射函数抛出异常，库就会取消其余未完成的查询，包括尚未提交的查询。
+  如果希望映射函数失败后其他查询继续执行，请在 `map` 前设置
+  [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/zh/user-guide.md#join-policy)，再通过 `batch.results()` 查看每项结果。
 
 ## 让 AI 在应用中使用本库
 

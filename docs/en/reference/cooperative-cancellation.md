@@ -162,23 +162,26 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 
 ## Why a task stopped <a id="cancellation-sources"></a>
 
-| `CancellationReason.Kind` | Trigger |
-|---|---|
-| `ABORTED_BY_FAIL_FAST` | A failure triggers `FAIL_FAST` and cancels unfinished siblings, even those awaiting submission. Under `AWAIT_ALL` a skipped combine can carry this reason. A race also cancels remaining candidates when too few can still succeed. |
-| `DEADLINE_EXCEEDED` | The effective deadline elapsed, including an inherited timeout. |
-| `CANCELLED_BY_PARENT_SCOPE` | The scope cancelled this task, for example after `cancelOn` fired or a group member was cancelled directly under `FAIL_FAST`. An inherited timeout keeps `DEADLINE_EXCEEDED`. |
-| `CANCELLED_BY_CALLER` | The caller cancelled the scope, for example when a [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A member reports this for direct cancellation. |
-| `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
-| `QUORUM_REACHED` | `raceK(k)` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
+Read `termination()` on the scope result and on [each `ImmediateResult`](../user-guide.md#read-outcome).
+The scope and its tasks can report different `CancellationReason.Kind` values.
+The last column describes tasks affected by the event. Already settled results stay unchanged.
 
-For example, suppose a group adopts two futures. Someone cancels the first future directly
-while the other is pending. Under `FAIL_FAST`, the first member reports `CANCELLED_BY_CALLER`,
-the group reports `CANCELLED_BY_MEMBER` and the sibling cancelled by the group reports
-`CANCELLED_BY_PARENT_SCOPE`. Under `AWAIT_ALL`, the sibling keeps running.
+| What happened? | Scope outcome | Task outcomes |
+|---|---|---|
+| A [`cancelOn` signal](../user-guide.md#request-cancellation) completed in any way and won | `CANCELLED_BY_CALLER` | Tasks cancelled by the scope report `CANCELLED_BY_PARENT_SCOPE`. |
+| A parent cancelled the nested scope for a reason other than timeout | `CANCELLED_BY_PARENT_SCOPE` | `CANCELLED_BY_PARENT_SCOPE` |
+| The effective deadline expired, including an inherited deadline | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
+| A mapper or group member failed under `FAIL_FAST` | `FAILED` | The task keeps its failure. Unfinished siblings cancelled by fail-fast report `ABORTED_BY_FAIL_FAST`, including those awaiting submission. |
+| An adopted future was cancelled directly under `FAIL_FAST` | `CANCELLED_BY_MEMBER` | The member reports `CANCELLED_BY_CALLER`. Siblings cancelled by the group report `CANCELLED_BY_PARENT_SCOPE`. |
+| A mapper or member failed, or an adopted future was cancelled directly, under `AWAIT_ALL` | `FAILED` for failure, `CANCELLED_BY_MEMBER` for direct member cancellation alone | The member keeps its failure or direct `CANCELLED_BY_CALLER`. Siblings continue. A skipped combine reports `ABORTED_BY_FAIL_FAST` if the scope was still active when the last member settled. |
+| A [race](../user-guide.md#race-k) won with `k` successes | `SUCCESS` | Unfinished candidates cancelled by the win report `QUORUM_REACHED`. |
+| A miss made `k` successes impossible | The deciding candidate's failure or cancellation | Remaining candidates cancelled by that decision report `ABORTED_BY_FAIL_FAST`. |
 
-Among request, deadline and parent cancellations, the first to commit wins. A recorded failure
-takes priority in ordinary batches and groups. [Races](../user-guide.md#race-k) have their own rules.
-Read [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution) for each task.
+Among request, deadline and parent cancellations, the first to commit wins. In ordinary batches and
+groups, [a recorded failure takes priority](../user-guide.md#scope-termination). Without a failure,
+a group names the first directly cancelled member in declaration order if there is one.
+[Batch submission rejection](../user-guide.md#join-policy) can stop later submissions even under `AWAIT_ALL`.
+
 Interrupting a caller waiting in `runAll()` or `raceK(k)` leaves the work running. The wait restores
 the flag on exit. `asFuture().cancel(...)` always returns false.
 

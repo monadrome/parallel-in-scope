@@ -17,35 +17,14 @@ Give related tasks a shared deadline, limit concurrent submissions and cancel un
 on failure. Parallel in Scope also propagates TransmittableThreadLocal values across threads
 and reports cycles in executor dependencies across nested calls.
 
-[Install](#installation) · [Run the example](#quick-example) · [Choose an API](#documentation) ·
+| Version | Start here |
+|---|---|
+| **0.6.0** on Maven Central | [Install](#installation) and [run the complete example](#quick-example) on Java 8+. |
+| **0.7.0-SNAPSHOT** from this branch | [Build locally](docs/en/user-guide.md#quickstart) and [limit concurrent lookups with `runAll()`](#fetch-100-accounts-eight-at-a-time). |
+
+[Choose an API](#documentation) ·
 [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
 [AI skill](#use-with-a-coding-agent) · [Documentation](https://monadrome.github.io/parallel-in-scope/)
-
-## Fetch 100 accounts, eight at a time
-
-This example uses the [**0.7.0-SNAPSHOT** development API](docs/en/user-guide.md#quickstart).
-For the **0.6.0** release, see the [runnable example](#quick-example).
-
-With your pool registered as the default on `runtime`, give all 100 lookups one three-second deadline.
-
-```java
-TaskBatchResult<Account> batch = runtime.defaultPar()
-        .batch("accounts", Duration.ofSeconds(3))
-        .parallelism(8)
-        .map(accountIds, this::fetchAccount)
-        .runAll();
-
-List<Account> accounts = batch.valuesOrThrow();
-```
-
-- **Bounded submissions.** At most eight lookups are running or queued. Each completion frees
-  a slot. Without a limit, the whole batch can enter the pool at once.
-- **Ordered results.** `map` declares the lookup. `runAll()` starts the batch and waits.
-  If all lookups succeed, `valuesOrThrow()` returns the accounts in the same order as
-  `accountIds`, regardless of which lookup finished first.
-- **Fail-fast cancellation.** By default, the first mapper failure cancels unfinished work, including lookups
-  still waiting for a slot. To keep going after mapper failures, use
-  [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/en/user-guide.md#join-policy) before `map` and inspect `batch.results()`.
 
 ## Installation
 
@@ -126,6 +105,29 @@ resources shared with the batch. Interrupting the waiting caller does not cancel
 
 Set a timeout for a top-level batch. Nested calls can use `inheritTimeout` instead.
 The enclosing deadline caps either choice. Handle checked exceptions inside the mapper.
+
+## Fetch 100 accounts, eight at a time
+
+This example uses **0.7.0-SNAPSHOT**. With your pool registered as the default on `runtime`, give all 100 lookups one three-second deadline.
+
+```java
+TaskBatchResult<Account> batch = runtime.defaultPar()
+        .batch("accounts", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(accountIds, this::fetchAccount)
+        .runAll();
+
+List<Account> accounts = batch.valuesOrThrow();
+```
+
+- **Bounded submissions.** At most eight lookups are running or queued. Each completion frees
+  a slot. Without a limit, the whole batch can enter the pool at once.
+- **Ordered results.** `map` declares the lookup. `runAll()` starts the batch and waits.
+  If all lookups succeed, `valuesOrThrow()` returns the accounts in the same order as
+  `accountIds`, regardless of which lookup finished first.
+- **Fail-fast cancellation.** By default, the first mapper failure cancels unfinished work, including lookups
+  still waiting for a slot. To keep going after mapper failures, use
+  [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/en/user-guide.md#join-policy) before `map` and inspect `batch.results()`.
 
 ## Use with a coding agent
 

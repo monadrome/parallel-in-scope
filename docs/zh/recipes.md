@@ -161,6 +161,10 @@ System.out.printf("%s tasks=%s cancellations=%s unconfirmed=%d%n",
 
 ## 运行时指标 <a id="metrics"></a>
 
+[启用统计](#metrics-setup) · [解读计数](#metrics-counts) · [分析耗时](#metrics-timing) · [排查卡顿](#metrics-stalls) · [查看单项任务](#metrics-tasks)
+
+### 用 `recordStats` 启用统计并接入 Micrometer <a id="metrics-setup"></a>
+
 在应用启动时启用统计。即使没有 Micrometer，也可以直接读取
 `runtime.stats().completedScopes()` 和 `runtime.stats().failedScopes()`。
 默认关闭统计，此时调用 `stats()` 会抛出 `IllegalStateException`。
@@ -178,6 +182,8 @@ ParRuntime runtime = ParRuntime.builder()
         .build();
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
+
+### 用 `runtime.stats()` 读懂作用域和任务计数 <a id="metrics-counts"></a>
 
 业务代码照常使用 `par.batch("accounts", timeout)` 并读取结果。
 每个返回结果的公开作用域调用自动计数一次，取值抛异常也不会漏记。
@@ -215,19 +221,28 @@ long n = duration.count();
 double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 ```
 
+### 解读 `recordTimings()` 的耗时样本 <a id="metrics-timing"></a>
+
 按逻辑任务数统计作用域规模。只需计数和规模分布时可省略 `recordTimings()`。
-单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。作用域耗时包括清理阶段。
-`cleanupDuration()` 统计等待执行退出和观测发布的耗时。只有已启动且返回时有观测的任务才贡献等待和执行耗时。
-开始和结束时间戳都为零时表示没有执行区间。两个时间戳相同且非零时，计入一次零耗时样本。
-`untimed()` 是已确认未启动和缺少最终观测两类任务的总数。仅凭观测缺失无法判断执行是否退出。
-跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
+单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。并发更新期间读数为近似值。
 
-`timings.tasks().preSubmissionDuration()` 统计从准备到调用执行器的耗时，包含等待批次窗口空位的时间。
-合并任务还可能等候输入。`dispatchDuration()` 统计从调用执行器到执行开始的耗时，包括内联调度和上下文安装。
-判断是否排队还需查看线程池指标。两个计时器统计同一批有最终观测的执行器任务。
-接管的外部 Future 不经过执行器，仅计入 `waitDuration()` 和 `executionDuration()`。
+| 计时器 | 统计范围 |
+|---|---|
+| `scopeDuration()` | 从进入作用域到冻结结果，包括清理阶段。 |
+| `cleanupDuration()` | 有界等待执行退出和观测发布的耗时。 |
+| `timings.tasks().preSubmissionDuration()` | 从准备任务到调用执行器，包括等待批次窗口空位的时间。合并任务还可能等候输入。 |
+| `timings.tasks().dispatchDuration()` | 从调用执行器到执行开始，包括内联调度和上下文安装。判断是否排队还需查看线程池指标。 |
 
-**排查迟迟没有结果的调用**时，在上面的构建器中加上 `recordScopeLifecycleMetrics()`。
+后两个计时器统计同一批有最终观测的执行器任务。接管的外部 future 不经过执行器，
+仅计入 `waitDuration()` 和 `executionDuration()`。
+
+只有已启动且返回时有观测的任务才贡献等待和执行耗时。开始和结束时间戳都为零时表示没有执行区间。
+两个时间戳相同且非零时，计入一次零耗时样本。`untimed()` 是已确认未启动和缺少最终观测两类任务的总数。
+仅凭观测缺失无法判断执行是否退出。跳过的合并任务归入 `timings.combine()`。
+
+### 用 `recordScopeLifecycleMetrics()` 排查迟迟不返回的调用 <a id="metrics-stalls"></a>
+
+在上面的构建器中加上 `recordScopeLifecycleMetrics()`。
 它会同时开启结果计数和计时。生命周期指标按作用域类型汇总所有操作名，运行时关闭后仍能读取。
 未开启时读取会抛出 `IllegalStateException`。
 
@@ -249,6 +264,8 @@ for (ScopeLifecycleMetrics.Stage stage : ScopeLifecycleMetrics.Stage.values()) {
 
 需要导出时，使用同一适配器包里的 `new ScopeLifecycleMetricsBinder(runtime).bindTo(registry)`。
 两个绑定器可以单独使用，也可以用同一运行时和名称分别绑定一次。
+
+### 用 `TaskExitObservation` 查看单项任务 <a id="metrics-tasks"></a>
 
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 
