@@ -141,7 +141,7 @@ class GroupObservabilityPropertyTest {
         assertThat(counts.timings().cleanupDuration().count()).isEqualTo(expected);
     }
 
-    @Timeout(30)
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @Test
     void frozenResultsCountOnceAcrossInstrumentationModes() {
         for (int mode = 0; mode < 3; mode++) {
