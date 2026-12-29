@@ -73,10 +73,14 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-Cancelling the submission signal abandons unclaimed elements as `FAILED` with
-`SUBMISSION_REJECTED`. It leaves an element already handed to the executor eligible
-to run. This also holds when cancellation lands between the settlement check
-and `execute()`. A task that ran keeps its actual outcome.
+Cancelling the submission signal leaves a handed-off element eligible to run.
+This also holds when cancellation lands between the settlement check and
+`execute()`. A task that ran keeps its actual outcome.
+
+The cancellation callback claims the remaining suffix and reports
+`SUBMISSION_REJECTED` for each submission failure it wins. Publishing the stop
+and claiming the suffix are separate steps. A competing refill can see the
+stop first and cancel the remaining elements before the callback claims them.
 
 Cancelling an individual element before its refill turn stops the refill when
 the driver encounters that terminal element. It cancels the remaining suffix
