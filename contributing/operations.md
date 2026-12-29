@@ -52,8 +52,9 @@ Read only the section matching the operation. This is not authorization to relea
   serves a byte-identical artifact.
 - GitHub reads Dependabot version updates and scheduled workflows from the
   default branch. A green development build alone cannot confirm their targets.
-  CI warns about differences in the three files below and a conflicting
-  `DEV_BRANCH` override. A warning lets the maintainer sync land separately.
+  On `dev/*` branches and PRs targeting them, CI warns about differences
+  in the three files below and a conflicting `DEV_BRANCH` override. The
+  default branch can still carry the old baseline during the separate sync.
 - The Greetings workflow runs on `pull_request_target` and `issues`, which read
   `.github/workflows/greetings.yml` from the default branch, so sync that file to
   `main` as a maintainer action. GitHub blocks `pull_request_target` on public
