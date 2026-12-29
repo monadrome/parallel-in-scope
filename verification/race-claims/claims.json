@@ -1063,7 +1063,7 @@
     {
       "id": "cancelled-refill-keeps-claimed-execution",
       "protocol": "Sliding window and execution exit",
-      "claim": "Cancelling a claimed refill during context replay lets the next element run. The paused execution still prevents exit confirmation after all three futures settle.",
+      "claim": "In a width-one AWAIT_ALL batch with submission open and the token running, cancel(false) on the second result during context replay lets the third element run. The second execution remains paused and prevents exit confirmation even after all three futures settle.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
