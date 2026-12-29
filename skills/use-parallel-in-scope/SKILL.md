@@ -40,7 +40,7 @@ Read the relevant row and linked section first. Follow another route only if it 
 Use the dependency's matching checkout if available. Otherwise, for a released version, resolve the paths in the notes against
 `https://github.com/monadrome/parallel-in-scope/blob/v<VERSION>/`.
 For example, [0.6.0 guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md).
-For 0.7.0-SNAPSHOT use the [development guide](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md) as orientation and verify signatures locally. Its quickstart intentionally installs the stable release.
+For `0.7.0-SNAPSHOT`, the [development quickstart](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#quickstart) installs the current checkout locally. Verify signatures against that build.
 Use `docs/zh/` for Chinese readers. For an older tag without the linked page, use that version's API and tests. The library's contributor instructions do not govern a consumer application.
 
 ## Deliver the smallest useful change
