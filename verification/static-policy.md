@@ -26,7 +26,7 @@ when a deliberate change replaces a protected boundary.
 
 ## Future reads after join <a id="future-reads-after-join"></a>
 
-A worker can exit without completing its future. The [test rule](testing.md#control-the-interleaving)
+A worker can exit without completing its future. The [test rule](testing.md#concurrency-cases)
 makes a missing result fail at the read instead of consuming the mutation timeout.
 
 In core tests the compiler check MUST reject a zero-argument `future.get()` after
