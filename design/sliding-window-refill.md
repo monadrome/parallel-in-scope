@@ -49,8 +49,8 @@ wins.
   cancels anything, so a refill that the cancellation cascade itself runs abandons the
   remaining indices instead of handing one to the executor. A handoff of an index claimed
   before the commit still races its own execution claim (`proposal:P0040`).
-- MUST maintain the window cap: at any moment the batch's in-flight element count does not
-  exceed `parallelism`.
+- MUST keep the number of handed-off elements with unsettled futures at or below
+  `parallelism`. A cancelled future can release capacity while its execution is still running.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails
   (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
 
@@ -84,9 +84,15 @@ stop first and cancel the remaining elements before the callback claims them.
 
 Cancelling an individual element before its refill turn stops the refill when
 the driver encounters that terminal element. It cancels the remaining suffix
-and completes the submission signal. Once the executor has accepted the element,
-cancelling its view before execution prevents entry and returns one window slot.
-The driver can refill that slot if submission remains open and the batch token is running.
+and completes the submission signal.
+
+After handoff, the element's completion listener returns one window slot when
+its future settles. The driver can refill that slot if submission remains open
+and the batch token is running. Whether the callable can run depends on the
+[execution claim](task-termination-and-scope.md#execution-claim). Cancellation
+that wins `UNCLAIMED -> SKIPPED` prevents entry. If the worker has already
+claimed the execution, it can still enter the callable after cancellation.
+The record stays outstanding until that execution exits.
 
 ## Residuals
 
