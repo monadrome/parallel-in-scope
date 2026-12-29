@@ -32,6 +32,26 @@ jobs:
           # and `mkdocs build --strict` turns that warning into a failure.
           fetch-depth: 0
 
+      - name: Check default branch automation
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          AUDIT_BRANCH: ${{ vars.DEV_BRANCH }}
+        run: |
+          line="$(jq -er '.developmentLine' .agents/project-baseline.json)"
+          if [[ -n "$AUDIT_BRANCH" && "$AUDIT_BRANCH" != "$line" ]]; then
+            echo "::warning file=.github/workflows/dependency-audit.yml::Clear DEV_BRANCH or set it to the current development line."
+          fi
+
+          # The maintainer sync can land after the development change.
+          if ! changed="$(git diff --name-only --no-renames "refs/remotes/origin/$DEFAULT_BRANCH" HEAD -- \
+              .github/dependabot.yml .github/workflows/dependency-audit.yml .github/workflows/snapshot.yml)"; then
+            echo "::warning::Could not compare automation with the default branch. Check the full checkout."
+          elif [[ -n "$changed" ]]; then
+            while IFS= read -r file; do
+              echo "::warning file=$file::This file differs from the default branch. Check the maintainer sync in contributing/operations.md."
+            done <<< "$changed"
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:

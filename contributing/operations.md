@@ -50,16 +50,34 @@ Read only the section matching the operation. This is not authorization to relea
   successful outcome, never from the gate decision, and distinguishes a failed
   or skipped deploy from a skipped gate. It does not claim that Central already
   serves a byte-identical artifact.
-- Dependabot reads `.github/dependabot.yml` from the default branch. Sync that
-  file to `main` as a maintainer action; its update entries target `dev/v0.7.0`.
-  The scheduled dependency audit also reads its workflow from `main`. Sync
-  `.github/workflows/dependency-audit.yml` and check that any `DEV_BRANCH`
-  override points to the current development line.
+- GitHub reads Dependabot version updates and scheduled workflows from the
+  default branch. A green development build alone cannot confirm their targets.
+  CI warns about differences in the three files below and a conflicting
+  `DEV_BRANCH` override. A warning lets the maintainer sync land separately.
 - The Greetings workflow runs on `pull_request_target` and `issues`, which read
   `.github/workflows/greetings.yml` from the default branch, so sync that file to
   `main` as a maintainer action. GitHub blocks `pull_request_target` on public
   repositories unless an Actions event policy allows it; without that policy every
   newly opened pull request shows a Greetings `startup_failure`.
+
+### Verify a development line change
+
+1. Update `.agents/project-baseline.json` and the branch references on the
+   development line. Run `python3 scripts/check-project-policy.py` there.
+2. Once the development branch is available, open a separate maintainer PR
+   from the latest `main` with only the three configuration files below.
+   Clear the Actions variable `DEV_BRANCH` or set it to the new development
+   branch. It overrides both the audit checkout and the reported ref.
+3. After the maintainer merges the sync, run the following from the development
+   checkout. Expect no differences and a zero exit status. Check the base of
+   the next Dependabot version PR against the declared development line.
+
+```bash
+git fetch origin
+upstream="$(jq -er '.upstreamRef' .agents/project-baseline.json)"
+git diff --exit-code origin/main "$upstream" -- .github/dependabot.yml \
+  .github/workflows/dependency-audit.yml .github/workflows/snapshot.yml
+```
 
 ## Issue Tracking
 
