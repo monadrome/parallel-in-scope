@@ -155,6 +155,37 @@ class JavaPolicyTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 2, result.stderr)
 
+    def test_implicit_receiver_can_supply_a_future_bound_missing_from_the_declaring_class(self):
+        result = self.inspect_worker("", """
+            class Base {
+                private final FutureTask<Integer> pending = new FutureTask<>(() -> 1);
+                public Integer get() throws InterruptedException, ExecutionException {
+                    return pending.get();
+                }
+            }
+            abstract class Job extends Base implements Future<Integer> {
+                void read(Thread worker) throws Exception {
+                    worker.join();
+                    get();
+                    this.get();
+                }
+                class Nested {
+                    Integer read(Thread worker) throws Exception {
+                        worker.join();
+                        return get();
+                    }
+                }
+                class Unrelated extends Base {
+                    Integer read(Thread worker) throws Exception {
+                        worker.join();
+                        return get();
+                    }
+                }
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 3, result.stderr)
+
     def test_secondary_future_bound_still_requires_completion(self):
         result = self.inspect_worker("", """
             <T extends Runnable & Future<Integer>> void consume(Thread worker, T task) throws Exception {

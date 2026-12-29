@@ -488,15 +488,25 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         var name = method.getSimpleName();
         if (name.contentEquals("join") && method.getEnclosingElement().toString().equals("java.lang.Thread")) {
             recordJoin();
-        } else if (name.contentEquals("get") && method.getParameters().isEmpty()) {
+        } else if (name.contentEquals("get") && method.getParameters().isEmpty()
+                && !method.getModifiers().contains(Modifier.STATIC)) {
             checkFutureRead(call, method);
         }
+    }
+
+    private TypeMirror implicitReceiver(ExecutableElement method) {
+        // The nearest instance inheriting get() can implement Future even if its superclass does not.
+        for (var path = getCurrentPath(); path != null; path = path.getParentPath()) {
+            if (path.getLeaf() instanceof ClassTree && trees.getElement(path) instanceof TypeElement type
+                    && elements.getAllMembers(type).contains(method)) return type.asType();
+        }
+        return method.getEnclosingElement().asType();
     }
 
     private void checkFutureRead(MethodInvocationTree call, ExecutableElement method) {
         TreePath receiver = call.getMethodSelect() instanceof MemberSelectTree select
                 ? new TreePath(new TreePath(getCurrentPath(), select), select.getExpression()) : null;
-        TypeMirror type = receiver == null ? method.getEnclosingElement().asType() : trees.getTypeMirror(receiver);
+        TypeMirror type = receiver == null ? implicitReceiver(method) : trees.getTypeMirror(receiver);
         // Erasing the receiver would discard Future in a bound such as Runnable & Future<?>.
         var future = elements.getTypeElement("java.util.concurrent.Future").asType();
         if (!types.isSubtype(type, types.erasure(future))) return;
