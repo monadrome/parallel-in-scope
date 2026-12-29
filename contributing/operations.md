@@ -78,10 +78,11 @@ Read only the section matching the operation. This is not authorization to relea
    new branch. If a fallback still targets an old branch after the sync, set
    the override to the new branch until a separate sync fixes that fallback.
    Verify all fallbacks before removing the override.
-3. After the maintainer merges the sync, check out the newly opened `dev/*`
-   branch by name. Run this from the repository root. Expect no differences
-   and a zero exit status. Check that the next Dependabot version PR targets
-   that branch.
+3. Compare the two tips before opening a sync PR and again after merge.
+   Check out the newly opened `dev/*` branch by name and run this from the
+   repository root. A clean sync produces no diff and exits zero. Only an
+   actual file diff identifies drift. Investigate other failures before
+   deciding whether a sync is needed.
 
 ```bash
 line="$(git branch --show-current)" && [[ "$line" == dev/* ]] &&
@@ -133,6 +134,28 @@ Recheck these points against the release candidate before relying on a prior res
 - Match consumer sources to the stable version checked by `scripts/verify-maven-central.sh`.
 - Pin Actions revisions and align the POM SCM tag with source. Compare two
   clean builds for reproducibility claims and require a real JPMS consumer before naming a module.
+
+### Development-line rollover
+
+After a stable release, include bot updates in the work to open the next
+development line. Snapshot publications and releases that keep the same line
+do not change the targets.
+
+1. Before pushing the new line, update every Dependabot version-update target,
+   the audit checkout and report ref, and the snapshot checkout and push
+   filter to match the new baseline. Run the development policy check in
+   [Verify a development line change](#verify-a-development-line-change).
+2. As soon as the new line is pushed, use that section's comparison and
+   check the effective `DEV_BRANCH` override. If the files differ, follow
+   the sync procedure there. Link an existing matching PR or open one
+   against `main` for the maintainer to merge. A variable change alone
+   cannot retarget Dependabot. If the files already match, skip the PR.
+3. Record the intended branch, sync PR or matching refs, effective targets
+   and any old-line Dependabot PRs for triage in the release handover.
+   Mark the switch pending if the sync is open, the comparison fails or
+   the override is stale or unverified. After merge, repeat the checks.
+   Confirm the next Dependabot version PR's base when one appears.
+   Publication can succeed while this follow-up is pending.
 
 ## Site migration <a id="site-migration"></a>
 
