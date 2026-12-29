@@ -22,6 +22,19 @@ class ExecutionExitTrackerTest {
     }
 
     @Test
+    void theEmptyTrackerPublishesItsExitDuringConstruction() throws Exception {
+        // The enum holder can already be initialized by another test in this JVM.
+        // Exercise its construction path afresh without mutating the shared instance.
+        var constructor = ExecutionExitTracker.class.getDeclaredConstructor(int.class);
+        constructor.setAccessible(true);
+        var fresh = constructor.newInstance(0);
+
+        assertThat(fresh.executionExit().isDone()).isTrue();
+        assertThat(fresh.executionExit().isCancelled()).isFalse();
+        assertThat(fresh.unexitedExecutionSummary()).isEmpty();
+    }
+
+    @Test
     void emptyTrackerFactoryReusesOneDoneInstance() {
         ExecutionExitTracker first = ExecutionExitTracker.empty();
         ExecutionExitTracker second = ExecutionExitTracker.empty();
