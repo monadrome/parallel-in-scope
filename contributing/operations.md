@@ -66,19 +66,23 @@ Read only the section matching the operation. This is not authorization to relea
    development line. Run `python3 scripts/check-project-policy.py` there.
 2. Once the development branch is available, open a separate maintainer PR
    from the latest `main` with only the three configuration files below.
-   If the Actions variable `DEV_BRANCH` is set, point it to the new branch.
-   It overrides both the audit checkout and the reported ref. Before removing
-   it, verify the fallback in every scheduled workflow on `main` that uses it.
-   Include `.github/workflows/orphan-report.yml` if deployed. Keep the override
-   until a separate sync updates any stale fallback.
+   Check every scheduled workflow on `main` that reads `DEV_BRANCH`, even
+   when the Actions variable is unset. Include the audit and, if deployed,
+   `.github/workflows/orphan-report.yml`. Point any existing override at the
+   new branch. If a fallback still targets an old branch after the sync, set
+   the override to the new branch until a separate sync fixes that fallback.
+   Verify all fallbacks before removing the override.
 3. After the maintainer merges the sync, run the following from the development
    checkout. Expect no differences and a zero exit status. Check the base of
    the next Dependabot version PR against the declared development line.
 
 ```bash
-git fetch origin &&
-upstream="$(jq -er '.upstreamRef' .agents/project-baseline.json)" &&
-git diff --exit-code origin/main "$upstream" -- .github/dependabot.yml \
+line="$(jq -er '.developmentLine' .agents/project-baseline.json)" &&
+git fetch --atomic --no-tags origin \
+  refs/heads/main:refs/remotes/origin/main \
+  "refs/heads/$line:refs/remotes/origin/$line" &&
+git diff --exit-code refs/remotes/origin/main "refs/remotes/origin/$line" -- \
+  .github/dependabot.yml \
   .github/workflows/dependency-audit.yml .github/workflows/snapshot.yml
 ```
 
