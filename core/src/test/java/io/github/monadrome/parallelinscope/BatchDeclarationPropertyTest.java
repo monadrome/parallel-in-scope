@@ -71,9 +71,15 @@ class BatchDeclarationPropertyTest {
     }
 
     enum Terminal {
-        ALL,
-        COMBINE,
-        RACE;
+        ALL(ParRuntimeStats.Kind.BATCH),
+        COMBINE(ParRuntimeStats.Kind.COMBINED_BATCH),
+        RACE(ParRuntimeStats.Kind.RACE);
+
+        private final ParRuntimeStats.Kind kind;
+
+        Terminal(ParRuntimeStats.Kind kind) {
+            this.kind = kind;
+        }
 
         <T> Supplier<List<T>> declare(Par par, MappedBatch<T> mapped, int k) {
             switch (this) {
@@ -249,11 +255,24 @@ class BatchDeclarationPropertyTest {
             assertEquals(0, source.registrations);
         }
         Input unread = new Input(3, INPUT);
-        Supplier<List<Integer>> closed =
-                terminal.declare(par, par.batch("closed", LIMIT).map(unread, i -> i), 1);
-        runtime.close();
-        assertThrows(IllegalStateException.class, closed::get);
-        assertThrows(IllegalStateException.class, closed::get);
+        try (ParRuntime measured = ParRuntime.builder()
+                .register(ID, worker)
+                .recordScopeLifecycleMetrics()
+                .build()) {
+            Par entry = measured.par(ID);
+            MappedBatch<Integer> mapped = entry.batch("closed", LIMIT).map(unread, i -> i);
+            Supplier<List<Integer>> closed = terminal.declare(entry, mapped, 1);
+            ScopeLifecycleMetrics.Counts counts =
+                    measured.scopeLifecycleMetrics().scope(terminal.kind);
+            measured.close();
+            // Refusal and stale reuse throw the same exception. Only refusal reaches admission.
+            assertThrows(IllegalStateException.class, closed::get);
+            assertEquals(1, counts.undelivered(ScopeLifecycleMetrics.Stage.ADMISSION));
+            assertThrows(IllegalStateException.class, closed::get);
+            assertThrows(IllegalStateException.class, () -> mapped.raceK(0));
+            assertEquals(1, counts.started());
+            assertEquals(1, counts.undelivered(ScopeLifecycleMetrics.Stage.ADMISSION));
+        }
         assertEquals(0, unread.reads);
         assertEquals(0, handoffs);
     }
@@ -377,18 +396,30 @@ class BatchDeclarationPropertyTest {
             assertThrows(error, () -> BatchOptions.inheritTimeout(name));
         }
         String name = "  read  ";
-        BatchOptions options = BatchOptions.timeout(name, Duration.ofSeconds(Long.MAX_VALUE));
+        Duration saturated = Duration.ofSeconds(Long.MAX_VALUE);
+        BatchOptions options = BatchOptions.timeout(name, saturated);
         assertNotSame(par.batch(options), par.batch(options));
+        clock.advance(Duration.ofSeconds(1));
+        for (BatchStart start : ImmutableList.of(par.batch(name, saturated), par.batch(options))) {
+            checkSettings(start, name, INPUT.size(), JoinPolicy.FAIL_FAST, "none", Long.MAX_VALUE - 1);
+        }
+        long parentDeadline = clock.read() + LIMIT.toNanos();
         par.batch("root", LIMIT)
                 .map(Collections.singleton(1), ignored -> {
-                    for (BatchStart start : ImmutableList.of(
-                            par.batch(name, LIMIT),
-                            par.batch(options),
-                            par.batch(name, Duration.ofSeconds(Long.MAX_VALUE)),
-                            par.batch(BatchOptions.timeout(name, LIMIT)),
-                            par.batchInheriting(name),
-                            par.batch(BatchOptions.inheritTimeout(name)))) {
-                        checkSettings(start, name, INPUT.size(), JoinPolicy.FAIL_FAST, "none");
+                    clock.advance(Duration.ofSeconds(2));
+                    Duration remaining = Duration.ofNanos(parentDeadline - clock.read());
+                    for (Duration timeout :
+                            ImmutableList.of(Duration.ofNanos(1), Duration.ofSeconds(3), remaining, LIMIT, saturated)) {
+                        Duration effective = timeout.compareTo(remaining) < 0 ? timeout : remaining;
+                        long deadline = clock.read() + effective.toNanos();
+                        for (BatchStart start : ImmutableList.of(
+                                par.batch(name, timeout), par.batch(BatchOptions.timeout(name, timeout)))) {
+                            checkSettings(start, name, INPUT.size(), JoinPolicy.FAIL_FAST, "none", deadline);
+                        }
+                    }
+                    for (BatchStart start :
+                            ImmutableList.of(par.batchInheriting(name), par.batch(BatchOptions.inheritTimeout(name)))) {
+                        checkSettings(start, name, INPUT.size(), JoinPolicy.FAIL_FAST, "none", parentDeadline);
                     }
                     return 1;
                 })
@@ -415,21 +446,25 @@ class BatchDeclarationPropertyTest {
                 assertThrows(IllegalArgumentException.class, () -> changed.parallelism(-1));
                 assertThrows(NullPointerException.class, () -> changed.joinPolicy(null));
                 assertThrows(NullPointerException.class, () -> changed.binding(KEY, null));
-                checkSettings(changed, "scope", Math.min(INPUT.size(), width), policy, "after");
-                checkSettings(untouched, "scope", 1, JoinPolicy.FAIL_FAST, "original");
+                long deadline = clock.read() + LIMIT.toNanos();
+                checkSettings(changed, "scope", Math.min(INPUT.size(), width), policy, "after", deadline);
+                checkSettings(untouched, "scope", 1, JoinPolicy.FAIL_FAST, "original", deadline);
             }
         }
     }
 
     private static void checkSettings(
-            BatchStart start, String name, int parallelism, JoinPolicy policy, String binding) {
+            BatchStart start, String name, int parallelism, JoinPolicy policy, String binding, long deadline) {
         IllegalStateException failure = new IllegalStateException();
         List<Integer> widths = new ArrayList<>();
+        List<Long> deadlines = new ArrayList<>();
         List<String> bindings = new ArrayList<>();
         TaskBatchResult<Integer> result = start.map(INPUT, i -> {
-                    widths.add(verifyNotNull(TaskExecutionContext.current())
-                            .multiTaskContext()
-                            .effectiveParallelism());
+                    MultiTaskContext unit =
+                            verifyNotNull(TaskExecutionContext.current()).multiTaskContext();
+                    widths.add(unit.effectiveParallelism());
+                    deadlines.add(unit.deadlineNanos());
+                    assertEquals(deadline, unit.cancellationToken().deadlineNanos());
                     bindings.add(KEY.find().orElse("none"));
                     if (i == 1) {
                         throw failure;
@@ -439,6 +474,7 @@ class BatchDeclarationPropertyTest {
                 .runAll();
         int entered = policy == JoinPolicy.FAIL_FAST ? 1 : INPUT.size();
         assertEquals(Collections.nCopies(entered, parallelism), widths);
+        assertEquals(Collections.nCopies(entered, deadline), deadlines);
         assertEquals(Collections.nCopies(entered, binding), bindings);
         assertSame(failure, result.termination().failure());
         assertEquals(name, result.completions().get(0).taskName());

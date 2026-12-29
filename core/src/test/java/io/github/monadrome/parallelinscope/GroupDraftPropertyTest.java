@@ -281,7 +281,7 @@ class GroupDraftPropertyTest {
             for (int signal = 0; signal < 4; signal++) {
                 Source request = new Source();
                 Source source = new Source();
-                GroupStart start = runtime.group("request", LIMIT);
+                GroupDraft.Start start = runtime.groupDraft("request", LIMIT);
                 assertSame(start, start.binding(INPUT, B));
                 assertSame(start, start.cancelOn(request));
                 assertSame(start, start.joinPolicy(policy));
@@ -311,17 +311,28 @@ class GroupDraftPropertyTest {
                     assertEquals(0, result.valuesOrThrow().size());
                 } else {
                     AtomicInteger entered = new AtomicInteger();
-                    GroupStep step = start.adopt(A, source).par(B, par, () -> {
+                    GroupDraft.Step step = start.adopt(A, source).par(B, par, () -> {
                         entered.incrementAndGet();
                         return INPUT.get();
                     });
-                    CombinedGroupStep<Object> complete = step.combine(END, par, values -> entered.incrementAndGet());
+                    GroupDraft.Combined<Object> complete = step.combine(END, par, values -> entered.incrementAndGet());
                     assertEquals(0, request.listeners);
                     assertEquals(0, source.listeners);
                     if (signal == 0) {
                         source.fail(new IllegalArgumentException("business"));
                     }
-                    TaskGroupResult<Object> result = complete.runAll();
+                    TaskGroupResult<Object> result;
+                    try (TaskGroup<Object> group = complete.submitAll()) {
+                        // All handoffs are inline. Waiting here would hang on a lost request with the clock stopped.
+                        String input = "policy=" + policy + " signal=" + signal;
+                        assertTrue(group.convergenceFuture().isDone(), input);
+                        assertTrue(source.isDone(), input);
+                        result = group.finish();
+                    } finally {
+                        if (!source.isDone()) {
+                            source.cancel(false);
+                        }
+                    }
                     assertEquals(1, request.listeners);
                     assertEquals(1, source.listeners);
                     if (signal != 0) {

@@ -283,6 +283,23 @@ class GroupAdoptionPropertyTest {
         return outcomes;
     }
 
+    private static long nextTick(long previous) {
+        // Disjoint time windows rule out using the same timestamp for connection and settlement.
+        for (int attempt = 0; attempt < 1_000_000; attempt++) {
+            long now = System.nanoTime();
+            if (now - previous > 0) {
+                return now;
+            }
+        }
+        throw new AssertionError("monotonic clock did not advance");
+    }
+
+    private static void assertInWindow(String event, long before, long observed, long after) {
+        assertTrue(
+                observed - before >= 0 && after - observed >= 0,
+                () -> event + " at " + observed + " outside [" + before + ", " + after + "]");
+    }
+
     @ParameterizedTest
     @MethodSource("connectionOutcomes")
     void convergenceTimesAreFixedEvenWhenCancellationPrecedesConnection(boolean preCancelled, TaskTermination.Kind kind)
@@ -293,10 +310,14 @@ class GroupAdoptionPropertyTest {
         if (preCancelled) {
             start.cancelOn(Futures.immediateVoidFuture());
         }
-        try (TaskGroup<Void> group = start.adopt(A, source).submitAll()) {
+        GroupDraft.Step draft = start.adopt(A, source);
+        long beforeConnection = System.nanoTime();
+        try (TaskGroup<Void> group = draft.submitAll()) {
+            long afterConnection = System.nanoTime();
             assertEquals(preCancelled, group.convergenceFuture().isDone());
             assertFalse(group.awaitExecutionExit(Duration.ZERO));
             IOException failure = new IOException("source");
+            long beforeSettlement = nextTick(afterConnection);
             switch (kind) {
                 case SUCCESS:
                     assertTrue(source.producer.set(A));
@@ -308,6 +329,7 @@ class GroupAdoptionPropertyTest {
                     assertTrue(source.producer.cancel(false));
                     break;
             }
+            long afterSettlement = System.nanoTime();
             TaskGroupReport report = group.convergenceFuture().get(2, TimeUnit.SECONDS);
             assertTrue(group.awaitExecutionExit(Duration.ZERO));
             TaskGroupResult<Void> result = group.finish();
@@ -315,6 +337,8 @@ class GroupAdoptionPropertyTest {
             TaskExitObservation<?> published = verifyNotNull(result.members().get(A.name()));
             assertNotEquals(0L, published.startTimeNanos());
             assertNotEquals(0L, published.endTimeNanos());
+            assertInWindow("connection", beforeConnection, published.startTimeNanos(), afterConnection);
+            assertInWindow("settlement", beforeSettlement, published.endTimeNanos(), afterSettlement);
             assertEquals(preCancelled ? 0L : published.startTimeNanos(), initial.startTimeNanos());
             assertEquals(preCancelled ? 0L : published.endTimeNanos(), initial.endTimeNanos());
             assertEquals(
