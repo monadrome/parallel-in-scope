@@ -163,6 +163,8 @@ through the public API before changing production code.
 - Give each commit one purpose. Split independently acceptable or revertible changes even in
   one PR. Keep code, tests and docs for a working step together. Fixed line limits can split
   dependent edits while allowing unrelated changes. Review and verify the whole change.
+- Deliver independent tooling and unrelated contract clarifications separately so a blocked
+  check on one does not hold up the other.
 - Commit only this change's files, preserving unrelated edits and staging. Use Conventional
   Commits with a lowercase summary (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
 - List every added or changed contract MUST/MUST NOT in behavior-changing commits or PR
@@ -270,8 +272,18 @@ holds in the initial commit message, or in the PR description when an existing P
 work. The independent reviewer must explicitly confirm the skip against the complete
 diff. Record the reviewer, range and confirmation in the PR description's Verification
 section or, for direct delivery, in the delivery report. A PR comment is unnecessary.
-If the author or reviewer cannot establish eligibility, or a reviewer questions or
-rejects the skip, use **Run required**. An unreviewed or unrecorded skip cannot pass.
+If the author or any reviewer cannot establish eligibility, or a reviewer questions or
+rejects the skip, use **Run required** for that revision. An unreviewed or unrecorded
+skip cannot pass.
+
+**Corrected wording.** If the only trigger was a review objection to wording, the author
+may correct it before starting the run and ask for reassessment of the recorded skip.
+The entire change must be a documentation clarification. The unattended issue runner
+cannot reassess. In the normal re-review, every required reviewer must check the full
+corrected range, explicitly resolve the objection and confirm that library requirements,
+behavior and evidence are unchanged and no trigger remains. Record the
+objection and its resolution with the skip. Otherwise run the verification. Reassessment
+cannot clear a failed or blocked check.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
 A run that an external blocker keeps from finishing after a retry is reported blocked with its
