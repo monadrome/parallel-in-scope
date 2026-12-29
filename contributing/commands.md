@@ -24,7 +24,7 @@ python3 scripts/check-verification-integrity.py  # test weakening and verificati
 python3 scripts/process-metrics.py report  # read existing delivery records
 python3 scripts/process-metrics.py record --topic <topic> --route <route>  # only for an explicitly requested workflow evaluation
 python3 scripts/check-pit-inventory.py  # after mvn -pl core -am clean compile
-scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
+scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # broad core PIT audit with archived evidence
 gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
 python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
 python3 scripts/check-all.py --working-tree  # preview file checks while editing
@@ -47,8 +47,9 @@ uncommitted content. Inspect the relevant files before running that checker dire
 After committing, run [static preflight](../verification/static-policy.md) without that flag
 to check the committed range and run any required script tests in a clean clone.
 
-Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:
-it archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and
+For a PR, [select the affected methods](../verification/pit.md#pit-scope)
+before running PIT. For a broad core audit, use `scripts/run-pit-core.sh`.
+The runner archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and
 `run-meta.txt` under `<archive-dir>/batch-<name>/`. Use `scripts/run-pit-core.sh --list-batches`
 to inspect the selectors. The inventory check verifies the compiled classes
 against them. Confirm the actual mutation results in the XML. Procedure, durability, and dispositions:

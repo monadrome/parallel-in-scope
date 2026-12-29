@@ -15,27 +15,33 @@ tests and the runtime-consumer matrix; for a consumer-only change, record PIT as
 `skipped` with this scope rule as the reason. The `blocking-queues` artifact lives
 in its own repository and is outside core PIT scope.
 
-## Decide applicability and scope
+## Decide applicability and scope <a id="pit-scope"></a>
 
-Record the affected contract or failure mode, production classes to mutate, tests
-allowed to kill the mutants, and why that scope covers the change. Use this table
-before running PIT:
+For a PR, select **100% of the added or changed executable core methods** from
+the merge base with the target branch to the proposed head. Include every mutation
+site in each selected method, including unchanged lines. This is a selection rule.
+The [acceptance criteria](#pit-dispositions) apply to the results regardless of
+the class score. Whole classes often bring unrelated work into a PR. Restricting
+mutation to edited lines can miss a guard elsewhere in the same method.
+
+Before running PIT, record the affected contract, selected methods or classes,
+tests and rationale. Apply all matching rows. Direct delivery retains the
+full changed and affected production classes.
 
 | Change | Required scope |
 |---|---|
-| Production behavior or a behavior-preserving refactor | Changed executable classes, including nested implementations, and tests exercising their affected contracts. |
-| Shared cancellation, context, scheduling, executor binding, or lifecycle mechanism | Include affected collaborating production classes and caller-facing tests of the shared contract, even when those files did not change. |
-| Tests or helpers that strengthen, replace, remove, or otherwise change mutation evidence | Re-run against the production classes whose evidence changed; include the remaining tests for that contract. |
-| Dependency, JDK, compiler, test framework, or PIT configuration | Assess affected behavior and previous evidence. Run fresh analysis over affected classes; if the impact cannot be bounded, use the broader core scope described below. |
+| Production behavior or a behavior-preserving refactor | Include changed methods, constructors, initializers and nested or generated implementations. Include tests of the affected contracts. |
+| Shared cancellation, context, scheduling, executor binding, or lifecycle mechanism | Include affected collaborator methods and caller-facing tests even when their files did not change. |
+| Tests or helpers that strengthen, replace, remove, or otherwise change mutation evidence | Select the production methods whose evidence changed, even for a test-only PR. Include the remaining tests for that contract. |
+| Dependency, JDK, compiler, test framework, or PIT configuration | Assess affected behavior and previous evidence. Run fresh analysis over affected classes. Use the broader core scope below if the impact is unclear. |
 | Documentation, formatting, or a demonstrably non-executable annotation/comment change | PIT may be skipped with a concrete reason. Assess annotation changes for generated behavior or changed test discovery first. |
-| Deleted class or code with no applicable mutation sites | Verify remaining callers and behavior with relevant tests; mutate affected executable collaborators where applicable. Report absent mutation sites explicitly. |
+| Deleted code or code with no applicable mutation sites | Verify remaining callers and behavior with relevant tests. Mutate affected executable collaborators where applicable. Report absent mutation sites explicitly. |
 
-Expand the scope when a relevant path has `NO_COVERAGE`, a narrow test selection
-omits a contract-level test, a survivor reveals another participating class, or
-an incoming commit changes the same mechanism. Changing a collaborator's behavior
-can invalidate evidence even when the mutated class itself is unchanged. A
-reimplementation invalidates the previous implementation's evidence: each shape is
-verified on its own.
+Check `NO_COVERAGE` and survivors for missing tests or collaborators. Expand only
+where evidence is missing or stale. If the impact of a change cannot be bounded
+to methods, include the containing classes or the affected core partition.
+Reassess callers when a collaborator or an incoming commit changes the mechanism.
+Verify each reimplementation against its own tests and mutation results.
 
 Reverse verification (revert the fix, watch the regression go red) covers only the
 changed lines; review plus per-fix reverse verification can miss zero coverage on a
@@ -50,10 +56,22 @@ scope. Queue behavior belongs to the standalone
 [blocking-queues](https://github.com/monadrome/blocking-queues) repository and follows
 its own verification policy; unrelated changes do not require a queue sweep.
 
-Use focused runs during iteration. Before accepting a cross-cutting change, run
-the complete affected scope, in one run or documented batches. A maintainer may
-request a broader audit; this policy does not introduce a scheduled CI job or
-authorize a release build.
+Use focused runs during iteration. Before accepting a cross-cutting change,
+verify the complete affected scope. A maintainer can request a broader audit.
+This policy adds no scheduled CI job and grants no release build permission.
+
+### PR execution and stopping rule <a id="pit-pr-execution"></a>
+
+Run the selected scope once per set of relevant inputs, together or in documented
+batches. One complete run with supported dispositions suffices. Preserve valid
+evidence for unaffected methods. After a fix, test change or scope correction,
+run only the affected methods and tests, subject to the freshness rules below.
+
+For a timeout, allow **one focused rerun** on unchanged inputs to establish the
+cause. Group related timeouts. Splitting a stalled partition counts as that retry.
+Do not start another retry from the rerun. If evidence remains inconclusive, stop
+and report the affected sites and blocker. Continue independent partitions.
+Never repeat a run to improve its score or turn a timeout green.
 
 ### Partition long-running core runs
 
@@ -63,10 +81,10 @@ the same checkout. Keep each partition's command, XML, log, and metadata under
 its own directory; do not let a later partition overwrite an earlier result.
 Use explicit `targetClasses` and `targetTests` for every partition. A timeout or
 missing XML makes that partition `inconclusive`; it does not make the remaining
-partitions pass and it must not be hidden by Maven's exit status. Retry a stalled
-partition once after addressing the reported cause, then retain the raw timeout
-and continue with independent partitions so one mutation site cannot block the
-whole audit.
+partitions pass. Retain the raw timeout even when Maven exits successfully.
+For PRs, [count the split as the focused rerun](#pit-pr-execution). For other
+runs, retry a stalled partition once after addressing the cause. Continue
+with independent partitions in either case.
 
 For example, a focused partition can be run with the same explicit mutator set:
 
@@ -108,6 +126,14 @@ The command is offline-safe when dependencies are already installed.
 `targetClasses`, `targetTests`, and `mutators` are POM properties so command-line
 overrides work; inline plugin values would shadow those overrides.
 
+For a PR, narrow `targetClasses` first. Within that selection, use a list such as
+`-DexcludedMethods=unchangedReader,unchangedWriter` only for names proven outside
+scope across **all** selected types and overloads. Keep ambiguous names or split
+the class selection. Include compiler-generated code for changed lambdas and
+initializers. Check the XML by class, method and descriptor against the planned
+scope. Explain any method without eligible sites and correct accidental omissions.
+Filtering an XML report after execution saves no mutation work.
+
 Core runs MUST include `VOID_METHOD_CALLS`: deleting an interrupt, execution-exit
 notification, or resource release can expose a contract failure. The POM default
 omits it to reduce equivalent queue mutants; that default is insufficient for a
@@ -136,7 +162,7 @@ the PIT log. Record the source
 revision and any uncommitted input changes, command, JDK, scope, mutators, and
 exclusions beside the results; report timestamps alone do not prove freshness.
 The repeatable core runner is [scripts/run-pit-core.sh](../scripts/run-pit-core.sh), the
-default for core partitions because it archives each batch's XML, log, monitor data, and run
+default for broad core partitions because it archives each batch's XML, log, monitor data, and run
 metadata; durable evidence is kept under
 [verification/pit-audit/](pit-audit/2026-10-31/README.md) with its per-batch XML,
 logs, checksums, and run metadata. The build job runs
@@ -172,12 +198,12 @@ as `KILLED`, or infer a pass from Maven's exit status or a headline mutation sco
 | `RUN_ERROR`, unknown, or other incomplete status | Investigate the worker/tool failure; affected evidence remains inconclusive. |
 
 Missing XML, an interrupted or partial run, zero evaluated mutants for a claimed
-executable scope, or an unaccounted expected class cannot establish a pass. Correct
-the scope or tool failure and rerun; record genuinely absent mutation sites as a
-reasoned skip. Retry failures only after addressing their cause, or once for a
-known transient.
+executable scope, or an unaccounted expected class or method cannot establish a
+pass. Record genuinely absent mutation sites as a reasoned skip. For timeouts,
+follow the [PR](#pit-pr-execution) or partition rule above. For other failures,
+retry only after correcting the cause or once for a known transient.
 
-## Dispositions and completion
+## Dispositions and completion <a id="pit-dispositions"></a>
 
 Every `SURVIVED` and `NO_COVERAGE` entry MUST have a disposition with evidence.
 Identify it by class, method, mutator, mutation description, and the matching XML
@@ -216,9 +242,9 @@ symbols and report artifacts instead of source-path line numbers in durable pros
   completion. A residual nonblocking limitation needs an explicit maintainer
   disposition; it is not a silent pass or an equivalent mutant.
 
-Do not set a universal percentage target or suppress a mutant merely to raise the
-score. A passing verification requires justified scope, current complete evidence,
-no unresolved blocking gap, and evidence-backed dispositions for all exceptions.
+Do not set a universal score threshold or suppress a mutant to raise the score.
+A pass requires justified scope, complete current evidence, no unresolved
+blocking gap and evidence-backed dispositions for all exceptions.
 An unresolved execution failure is `blocked` or `inconclusive`, with the affected
 scope named. A reasoned non-applicable check is `skipped`.
 
