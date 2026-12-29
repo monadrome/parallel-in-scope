@@ -95,10 +95,12 @@ claimed the execution, it can still enter the callable after cancellation.
 The record stays outstanding until that execution exits.
 
 `SlidingWindowSubmitterTest` checks both orders in a window of one. A queued
-command cancelled before its claim skips the callable. When the second command
-pauses during context replay, cancelling its view lets the third command finish
-before the second enters user code. All three futures can then be settled while
-the batch still awaits the second execution's exit.
+command cancelled before its claim skips the callable. In the second test,
+the batch uses [`AWAIT_ALL`](cancellation-propagation.md#join-policy). Calling
+`cancel(false)` on the second result during context replay lets the third
+command finish before the second enters user code. All three futures can then
+be settled while the batch still awaits the second execution's exit. Under
+the default `FAIL_FAST` policy, cancelling an element can cancel its siblings.
 
 ## Residuals
 
