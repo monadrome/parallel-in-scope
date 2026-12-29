@@ -61,7 +61,6 @@ final class CancellationToken extends CancellationTarget {
 
     private final AtomicReference<Delivery> delivery = new AtomicReference<>(Delivery.PENDING);
     private volatile @Nullable ListenableFuture<?> boundWork;
-    private volatile LateDeadline lateDeadline = LateDeadline.CANCEL_WORK;
     private volatile boolean escalateMemberTimeout;
     private volatile @Nullable RequestCancellationLink requestCancellationLink;
     private volatile boolean cancelledByCaller;
@@ -182,12 +181,6 @@ final class CancellationToken extends CancellationTarget {
         return deadline.elapsed();
     }
 
-    /** Who stops submission if a dispatched deadline loses the terminal transition. */
-    enum LateDeadline {
-        CANCEL_WORK,
-        DEFER_TO_WINNER
-    }
-
     /** A binding may compete with cancellation only through this token's single transition. */
     @FunctionalInterface
     interface Commit {
@@ -196,18 +189,16 @@ final class CancellationToken extends CancellationTarget {
 
     /**
      * Arm the deadline before connecting the strategy to the cancellation bridge. An expired
-     * deadline cancels all work without connecting. A dispatched losing timer can still be
-     * responsible for stopping submission when the strategy permits that cascade.
+     * deadline cancels all work without connecting. An ordinary join can complete
+     * its business outcome before the deadline stops a pending submission.
      */
     ListenableFuture<?> bindOutcome(
             ListenableFuture<?> allFutures,
             ScheduledExecutorService timer,
-            Function<Commit, ListenableFuture<?>> connectOutcome,
-            LateDeadline lateDeadline) {
+            Function<Commit, ListenableFuture<?>> connectOutcome) {
         if (state() == COMPLETED) {
             return allFutures;
         }
-        this.lateDeadline = lateDeadline;
         boundWork = allFutures;
         if (deadlineExpired() || !deadline.register(this, checkNotNull(timer))) {
             confirmDeadline();
@@ -452,7 +443,7 @@ final class CancellationToken extends CancellationTarget {
         deliver(affected);
         for (CancellationToken token : participants) {
             ListenableFuture<?> work = token.boundWork;
-            if (work != null && token.lateDeadline == LateDeadline.CANCEL_WORK && token.state() == COMPLETED) {
+            if (work != null && token.state() == COMPLETED) {
                 // Even a completed business outcome can still have a blocked submitter.
                 work.cancel(true);
             }

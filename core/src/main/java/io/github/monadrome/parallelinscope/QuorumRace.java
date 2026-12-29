@@ -79,18 +79,14 @@ final class QuorumRace extends AbstractFuture<Object> {
     ListenableFuture<?> bindRace(
             CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
         ListenableFuture<?> allFutures = ScopeJoin.allWork(candidates, submitCanceller);
-        return token.bindOutcome(
-                allFutures,
-                timer,
-                commit -> {
-                    decisionCommit = won -> {
-                        // A losing decision can help drain once publication permits it.
-                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
-                        return () -> token.drain(allFutures);
-                    };
-                    return this;
-                },
-                CancellationToken.LateDeadline.DEFER_TO_WINNER);
+        return token.bindOutcome(allFutures, timer, commit -> {
+            decisionCommit = won -> {
+                // A losing decision can help drain once the listener pass finishes.
+                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
+                return () -> token.drain(allFutures);
+            };
+            return this;
+        });
     }
 
     /**

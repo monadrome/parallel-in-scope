@@ -860,8 +860,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> token.drain(allFutures);",
-          "replace": "                        allFutures.cancel(true);\n                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
+          "find": "                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return () -> token.drain(allFutures);",
+          "replace": "                allFutures.cancel(true);\n                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return null;"
         }
       ],
       "expect": "failure",
@@ -956,8 +956,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> token.drain(allFutures);",
-          "replace": "                        return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> token.drain(allFutures) : null;"
+          "find": "                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return () -> token.drain(allFutures);",
+          "replace": "                return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> token.drain(allFutures) : null;"
         }
       ],
       "expect": "failure",
@@ -967,18 +967,18 @@
     {
       "id": "race-late-deadline-defers-to-race",
       "protocol": "Batch race decision",
-      "claim": "A race's deadline action that lost the transition never cancels the bound work; the winner of every other transition cancels it, and a losing deadline's cascade interrupts a loser before child tokens learn of the decision, both before the race completes and in the gap where the race is done but the token bridge has not yet notified child tokens.",
+      "claim": "A losing alarm must leave outstanding work to the winner during both state notification and race completion, including an explicit canceller still notifying listeners.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                CancellationToken.LateDeadline.DEFER_TO_WINNER);",
-          "replace": "                CancellationToken.LateDeadline.CANCEL_WORK);"
+          "find": "if (work != null && token.state() == COMPLETED) {",
+          "replace": "if (work != null) {"
         }
       ],
       "expect": "failure",
-      "tests": "BatchRaceFreezeOrderTest",
-      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener; aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers fires it from a race listener ahead of the token bridge."
+      "tests": "BatchRaceFreezeOrderTest,CancellationTokenTest#alreadyDispatchedTimerLoserStillCascadesWithInterrupt",
+      "note": "Both race windows record that the loser is still pending immediately after the alarm. An explicitly cancelled join checks the same window for its submission signal."
     },
     {
       "id": "wait-window-exit-waits-for-interrupt",

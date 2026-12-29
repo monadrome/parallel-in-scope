@@ -162,9 +162,11 @@ class BatchRaceFreezeOrderTest {
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler());
         AtomicReference<CancellationToken.@Nullable State> childAtLoserCancel = new AtomicReference<>();
         loser.addListener(() -> childAtLoserCancel.set(child.state()), Runnable::run);
+        AtomicReference<Boolean> pendingAfterAlarm = new AtomicReference<>();
         token.addStateListener(state -> {
             if (state == CancellationToken.State.QUORUM_REACHED) {
                 clock.advance(java.time.Duration.ofSeconds(2));
+                pendingAfterAlarm.set(!loser.isDone());
             }
         });
 
@@ -172,15 +174,12 @@ class BatchRaceFreezeOrderTest {
 
         assertThat(race.isDone()).isTrue();
         assertThat(loser.isCancelled()).isTrue();
+        assertThat(pendingAfterAlarm).hasValue(true);
         assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
     }
 
-    /**
-     * The same late deadline fired after the race is done but before the token bridge has told the
-     * child tokens: race completion alone is not that barrier, so a losing race deadline never
-     * cancels.
-     */
+    /** A losing deadline cannot preempt the deciding thread even inside a race completion listener. */
     @Test
     void aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers() {
         ManualClock clock = new ManualClock();
@@ -192,13 +191,17 @@ class BatchRaceFreezeOrderTest {
         TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
         AtomicReference<CancellationToken.@Nullable State> childAtLoserCancel = new AtomicReference<>();
         loser.addListener(() -> childAtLoserCancel.set(child.state()), Runnable::run);
-        QuorumRace race = PreparedStates.raceOver(
-                token, batch, 1, clock.scheduler(), () -> clock.advance(java.time.Duration.ofSeconds(2)));
+        AtomicReference<Boolean> pendingAfterAlarm = new AtomicReference<>();
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler(), () -> {
+            clock.advance(java.time.Duration.ofSeconds(2));
+            pendingAfterAlarm.set(!loser.isDone());
+        });
 
         winner.set("reply");
 
         assertThat(race.isDone()).isTrue();
         assertThat(loser.isCancelled()).isTrue();
+        assertThat(pendingAfterAlarm).hasValue(true);
         assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
     }
