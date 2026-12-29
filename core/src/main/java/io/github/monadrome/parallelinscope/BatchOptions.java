@@ -46,6 +46,7 @@ public final class BatchOptions {
      * Returns batch options that inherit the enclosing scope's deadline.
      *
      * @param name the batch name
+     * @return options that require an enclosing task at execution time
      * @throws NullPointerException if {@code name} is null
      * @throws IllegalArgumentException if {@code name} is blank
      */
@@ -62,6 +63,7 @@ public final class BatchOptions {
      *
      * @param name the batch name
      * @param timeout the positive execution timeout
+     * @return options with a single timeout shared by all submission windows
      * @throws NullPointerException if {@code name} or {@code timeout} is null
      * @throws IllegalArgumentException if {@code name} is blank, or if {@code timeout} is negative or zero
      */
@@ -77,6 +79,8 @@ public final class BatchOptions {
     /**
      * Returns a copy of these options with the given requested parallelism.
      *
+     * @param parallelism the positive limit on submitted, unfinished elements
+     * @return a copy with the new limit and all other settings preserved
      * @throws IllegalArgumentException if {@code parallelism} is not positive
      */
     public BatchOptions parallelism(int parallelism) {
@@ -94,6 +98,8 @@ public final class BatchOptions {
      * cancellation result can coexist with an execution still closing resources; inspect {@link
      * TaskBatchResult#executionExitConfirmed()} for the frozen direct-execution exit status.
      *
+     * @param closeGrace the nonnegative wait budget after results settle
+     * @return a copy with an explicit cleanup budget
      * @throws NullPointerException if {@code closeGrace} is null
      * @throws IllegalArgumentException if {@code closeGrace} is negative
      */
@@ -110,6 +116,8 @@ public final class BatchOptions {
      * IO or user code stops. The source takes effect at execution admission, before
      * any execution can start; an empty batch returns successfully without registering.
      *
+     * @param signal the caller-owned completion signal
+     * @return a copy that listens to the signal during execution
      * @throws NullPointerException if {@code signal} is null
      */
     public BatchOptions cancelOn(ListenableFuture<?> signal) {
@@ -125,6 +133,8 @@ public final class BatchOptions {
      * still cancel every unfinished element. The batch termination is the first failure in input
      * order, which {@link TaskBatchResult#orThrow()} throws.
      *
+     * @param joinPolicy how a mapper failure affects the remaining work
+     * @return a copy with the selected policy
      * @throws NullPointerException if {@code joinPolicy} is null
      */
     public BatchOptions joinPolicy(JoinPolicy joinPolicy) {
@@ -135,6 +145,9 @@ public final class BatchOptions {
      * Declares a non-null value shared by reference. The last binding for a key wins.
      * Explicit values override every base, regardless of call order.
      *
+     * @param <T> the value type associated with the key
+     * @param key the identity used for lookup
+     * @param value the non-null object to share with tasks
      * @return new options with this setting
      * @throws NullPointerException if the key or value is null
      */
@@ -164,6 +177,7 @@ public final class BatchOptions {
      * Inherits only the listed keys from the immediate parent. No keys means inherit none.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to include, or no keys to disable inheritance
      * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
@@ -175,6 +189,7 @@ public final class BatchOptions {
      * Inherits all keys except those listed. No keys means inherit all.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to exclude, or no keys to inherit everything
      * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
@@ -186,6 +201,7 @@ public final class BatchOptions {
      * Uses a detached snapshot in place of inheritance. The receiving scope owns these
      * bindings. Its explicit bindings still take precedence.
      *
+     * @param context the snapshot to use instead of the immediate parent
      * @return new options with this setting
      * @throws NullPointerException if the context is null
      */
@@ -215,7 +231,11 @@ public final class BatchOptions {
         return settings.resolveContext(parent, owner);
     }
 
-    /** The batch name; every element of the batch shares it. */
+    /**
+     * The batch name; every element of the batch shares it.
+     *
+     * @return the name shared by the batch elements
+     */
     public String name() {
         return name;
     }
@@ -224,12 +244,18 @@ public final class BatchOptions {
      * Requested parallelism; always positive. The default {@link Integer#MAX_VALUE} places no limit
      * beyond the batch size — the effective limit is the task count. Set a lower value to bound the
      * sliding window.
+     *
+     * @return the configured limit before capping it at the input size
      */
     public int parallelism() {
         return parallelism;
     }
 
-    /** The explicit execution timeout; empty means the enclosing scope's deadline is inherited. */
+    /**
+     * The explicit execution timeout; empty means the enclosing scope's deadline is inherited.
+     *
+     * @return the configured timeout, or empty for inheritance
+     */
     public Optional<Duration> timeout() {
         return Optional.ofNullable(timeout);
     }
@@ -237,12 +263,18 @@ public final class BatchOptions {
     /**
      * The explicit post-convergence cleanup budget used by {@link MappedBatch#runAll}; empty means the budget
      * is derived from the batch's remaining deadline.
+     *
+     * @return the explicit grace period, or empty to use the remaining deadline
      */
     public Optional<Duration> closeGrace() {
         return Optional.ofNullable(settings.closeGrace);
     }
 
-    /** The join policy; {@link JoinPolicy#FAIL_FAST} unless set. */
+    /**
+     * The join policy; {@link JoinPolicy#FAIL_FAST} unless set.
+     *
+     * @return the configured policy, initially {@link JoinPolicy#FAIL_FAST}
+     */
     public JoinPolicy joinPolicy() {
         return settings.joinPolicy;
     }

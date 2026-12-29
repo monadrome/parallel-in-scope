@@ -59,7 +59,11 @@ public final class ParRuntimeStats {
             this.upper = upper;
         }
 
-        /** Returns the inclusive range used for the metric label. */
+        /**
+         * Returns the inclusive range used for the metric label.
+         *
+         * @return the label for this range of logical task counts
+         */
         public String range() {
             return range;
         }
@@ -95,17 +99,31 @@ public final class ParRuntimeStats {
         other = verifyNotNull(operations.get(OTHER));
     }
 
-    /** Whether this runtime collects duration samples. */
+    /**
+     * Whether this runtime collects duration samples.
+     *
+     * @return {@code true} if duration measurements are available through {@link Counts#timings()}
+     */
     public boolean timingsEnabled() {
         return timingsEnabled;
     }
 
-    /** Returns the fixed set of configured operation names including the fallback {@code other}. */
+    /**
+     * Lists the names available for looking up counts with {@link #scope(String, Kind)}.
+     *
+     * @return the immutable set of operation buckets, including {@code other}
+     */
     public ImmutableSet<String> operations() {
         return operations.keySet();
     }
 
-    /** Returns the live counts for this name and kind. Unconfigured names share {@code other}. */
+    /**
+     * Returns the live counts for this name and kind. Unconfigured names share {@code other}.
+     *
+     * @param name the batch or group name to resolve
+     * @param kind the scope kind within that operation
+     * @return the live counters for this name or the shared fallback bucket
+     */
     public Counts scope(String name, Kind kind) {
         checkNotNull(name, "name cannot be null");
         checkNotNull(kind, "kind cannot be null");
@@ -123,7 +141,12 @@ public final class ParRuntimeStats {
         return total;
     }
 
-    /** Returns the number of scope results across all operations, including failures and cancellations. */
+    /**
+     * Counts each returned result once, including failures and cancellations.
+     * Reading the result later leaves this count unchanged.
+     *
+     * @return the cumulative count of returned results across all scope kinds
+     */
     public long completedScopes() {
         return sum(c -> c.confirmed.total() + c.unconfirmed.total());
     }
@@ -137,47 +160,84 @@ public final class ParRuntimeStats {
         return total;
     }
 
-    /** Returns the number of successful scopes, including winning races. */
+    /**
+     * Returns the number of successful scopes, including winning races.
+     *
+     * @return the count of successful scope decisions, regardless of individual race losses
+     */
     public long successfulScopes() {
         return sum(c -> c.confirmed.successful() + c.unconfirmed.successful());
     }
 
-    /** Returns the number of cancelled scopes. */
+    /**
+     * Counts cancelled scopes. A successful race with cancelled losers adds zero here.
+     *
+     * @return the number of cancelled scope results across all operations
+     */
     public long cancelledScopes() {
         return sum(c -> c.confirmed.cancelled() + c.unconfirmed.cancelled());
     }
 
-    /** Returns the number of scopes with at least one unconfirmed direct execution exit. */
+    /**
+     * Counts scopes with at least one unconfirmed direct exit. Compare {@link #unconfirmedExits()}
+     * to see how many executions were outstanding across those scopes.
+     *
+     * @return the count of affected scopes, each counted once regardless of outstanding work
+     */
     public long unconfirmedScopes() {
         return sum(c -> c.unconfirmed.total());
     }
 
-    /** Returns the number of failed scope results, excluding cancellations. */
+    /**
+     * Returns the number of failed scope results, excluding cancellations.
+     *
+     * @return the number of results with a failed scope decision
+     */
     public long failedScopes() {
         return sum(c -> c.confirmed.failed() + c.unconfirmed.failed());
     }
 
-    /** Returns the number of logical tasks, including skipped tasks and declared combines. */
+    /**
+     * Returns the number of logical tasks, including skipped tasks and declared combines.
+     *
+     * @return the total number of logical tasks represented by returned results
+     */
     public long totalTasks() {
         return sum(c -> c.tasks.total() + c.combine.total());
     }
 
-    /** Returns the number of successful logical tasks, including successful combines. */
+    /**
+     * Returns the number of successful logical tasks, including successful combines.
+     *
+     * @return the number of successful tasks across all operations and scope kinds
+     */
     public long successfulTasks() {
         return sum(c -> c.tasks.successful() + c.combine.successful());
     }
 
-    /** Returns the number of failed logical tasks, including failed combines. */
+    /**
+     * Returns the number of failed logical tasks, including failed combines.
+     *
+     * @return the count of individual failures, including those in successful races
+     */
     public long failedTasks() {
         return sum(c -> c.tasks.failed() + c.combine.failed());
     }
 
-    /** Returns the number of cancelled logical tasks, including cancelled combines. */
+    /**
+     * Returns the number of cancelled logical tasks, including cancelled combines.
+     *
+     * @return the count of individual cancellations, including losers in successful races
+     */
     public long cancelledTasks() {
         return sum(c -> c.tasks.cancelled() + c.combine.cancelled());
     }
 
-    /** Returns the cumulative number of direct executions unconfirmed at result freeze. */
+    /**
+     * Counts direct exits still unconfirmed at result freeze. Later exits leave the count unchanged.
+     *
+     * @return the sum of unconfirmed execution counts at return across all operations
+     */
     public long unconfirmedExits() {
         return sum(Counts::unconfirmedExits);
     }
@@ -208,6 +268,8 @@ public final class ParRuntimeStats {
         /**
          * Number of returned scopes in the given size range. Each scope contributes to one range.
          *
+         * @param bucket the logical task count range, including any declared combine
+         * @return the count of scopes in this bucket for this operation and kind
          * @throws NullPointerException if the bucket is null
          */
         public long size(SizeBucket bucket) {
@@ -218,6 +280,7 @@ public final class ParRuntimeStats {
         /**
          * Returns live duration measurements for this operation and kind.
          *
+         * @return the live timers for both scope and task measurements
          * @throws IllegalStateException if neither timing nor lifecycle metrics were enabled
          */
         public Timings timings() {
@@ -225,27 +288,47 @@ public final class ParRuntimeStats {
             return timings;
         }
 
-        /** Scope decisions with all direct execution exits confirmed. */
+        /**
+         * Scope decisions with all direct execution exits confirmed.
+         *
+         * @return the outcomes of scopes with no unconfirmed exits at return
+         */
         public Outcomes confirmed() {
             return confirmed;
         }
 
-        /** Scope decisions with at least one direct execution exit unconfirmed. */
+        /**
+         * Scope decisions with at least one direct execution exit unconfirmed.
+         *
+         * @return the outcomes of scopes with outstanding exit confirmations at return
+         */
         public Outcomes unconfirmed() {
             return unconfirmed;
         }
 
-        /** Element, candidate or member outcomes, including positions never submitted. */
+        /**
+         * Element, candidate or member outcomes, including positions never submitted.
+         *
+         * @return the outcome counters for all logical tasks except combines
+         */
         public Outcomes tasks() {
             return tasks;
         }
 
-        /** Declared combine outcomes, including skipped combines. */
+        /**
+         * Declared combine outcomes, including skipped combines.
+         *
+         * @return the outcome counters for combines alone, including those that never ran
+         */
         public Outcomes combine() {
             return combine;
         }
 
-        /** Number of direct execution slots unconfirmed at return, summed across these calls. */
+        /**
+         * Number of direct execution slots unconfirmed at return, summed across these calls.
+         *
+         * @return the cumulative count of unconfirmed exits for this operation and kind
+         */
         public long unconfirmedExits() {
             return unconfirmedExits.sum();
         }
@@ -337,22 +420,38 @@ public final class ParRuntimeStats {
 
         private Timings() {}
 
-        /** Elapsed caller time from scope entry through result freezing, including cleanup. */
+        /**
+         * Elapsed caller time from scope entry through result freezing, including cleanup.
+         *
+         * @return the timer for the whole interval through result freezing
+         */
         public Timer scopeDuration() {
             return scopeDuration;
         }
 
-        /** Subset of caller time spent at the bounded execution exit and observation barriers. */
+        /**
+         * Subset of caller time spent at the bounded execution exit and observation barriers.
+         *
+         * @return the timer for the cleanup portion of {@link #scopeDuration()}
+         */
         public Timer cleanupDuration() {
             return cleanupDuration;
         }
 
-        /** Timings of elements, candidates or group members. */
+        /**
+         * Timings of elements, candidates or group members.
+         *
+         * @return the task timers and observation counts excluding combines
+         */
         public TaskTimings tasks() {
             return tasks;
         }
 
-        /** Timings of declared terminal combines. */
+        /**
+         * Timings of declared terminal combines.
+         *
+         * @return the separate timers and observation counts for combines
+         */
         public TaskTimings combine() {
             return combine;
         }
@@ -373,7 +472,11 @@ public final class ParRuntimeStats {
 
         private TaskTimings() {}
 
-        /** Preparation to start, including window and input waits. See {@link TaskExitObservation#waitTime()}. */
+        /**
+         * Preparation to start, including window and input waits. See {@link TaskExitObservation#waitTime()}.
+         *
+         * @return the timer for the full wait of started, observed tasks
+         */
         public Timer waitDuration() {
             return waitDuration;
         }
@@ -383,6 +486,8 @@ public final class ParRuntimeStats {
          * Only started tasks with a frozen observation and a handoff contribute to both parts
          * of the wait. Adopted sources have no handoff and contribute only to the full wait
          * and execution timers.
+         *
+         * @return the timer for the part of the wait before executor handoff
          */
         public Timer preSubmissionDuration() {
             return preSubmissionDuration;
@@ -392,27 +497,46 @@ public final class ParRuntimeStats {
          * From just before calling the executor to execution start, including inline dispatch.
          * This can include scheduling and context setup as well as queueing. Uses the same
          * samples as {@link #preSubmissionDuration()}.
+         *
+         * @return the timer for the part of the wait from executor handoff to task start
          */
         public Timer dispatchDuration() {
             return dispatchDuration;
         }
 
-        /** Start to exit. See {@link TaskExitObservation#executionTime()}. */
+        /**
+         * Start to exit. See {@link TaskExitObservation#executionTime()}.
+         *
+         * @return the execution timer for the tasks sampled by {@link #waitDuration()}
+         */
         public Timer executionDuration() {
             return executionDuration;
         }
 
-        /** Available observations with the never-started marker, including skipped combines. */
+        /**
+         * Available observations with the never-started marker, including skipped combines.
+         *
+         * @return the count of positions confirmed never to have started
+         */
         public long neverStarted() {
             return neverStarted.sum();
         }
 
-        /** Positions without a final observation at freeze. Their execution state is unknown here. */
+        /**
+         * A missing observation alone cannot tell you whether execution exited.
+         *
+         * @return the count of positions with no observation when the result was frozen
+         */
         public long missingObservations() {
             return missingObservations.sum();
         }
 
-        /** Sum of {@link #neverStarted()} and {@link #missingObservations()}. */
+        /**
+         * Adds {@link #neverStarted()} and {@link #missingObservations()}.
+         * Started tasks with zero elapsed time still contribute timing samples.
+         *
+         * @return the number of positions contributing no wait or execution duration
+         */
         public long untimed() {
             return neverStarted() + missingObservations();
         }
@@ -453,12 +577,20 @@ public final class ParRuntimeStats {
 
         Timer() {}
 
-        /** Number of samples, including genuine zero durations. */
+        /**
+         * Number of samples, including genuine zero durations.
+         *
+         * @return the cumulative sample count, including zero-length intervals
+         */
         public long count() {
             return count.sum();
         }
 
-        /** Sum of durations in nanoseconds. Floating point avoids overflow of a long total. */
+        /**
+         * Sum of durations in nanoseconds. Floating point avoids overflow of a long total.
+         *
+         * @return the cumulative elapsed nanoseconds as a floating-point sum
+         */
         public double totalNanos() {
             return totalNanos.sum();
         }
@@ -478,29 +610,51 @@ public final class ParRuntimeStats {
 
         private Outcomes() {}
 
-        /** Number of successful outcomes. */
+        /**
+         * Number of successful outcomes.
+         *
+         * @return the cumulative count of successes in this set of outcomes
+         */
         public long successful() {
             return successes.sum();
         }
 
-        /** Number of failures of the given kind. */
+        /**
+         * Number of failures of the given kind.
+         *
+         * @param kind the failure classification to count
+         * @return the number of failures in this category
+         */
         public long failed(FailureCause.Kind kind) {
             return verifyNotNull(failures.get(checkNotNull(kind, "kind cannot be null")))
                     .sum();
         }
 
-        /** Number of cancellations for the given reason. */
+        /**
+         * Number of cancellations for the given reason.
+         *
+         * @param kind the cancellation reason to count
+         * @return the number of cancellations for that reason
+         */
         public long cancelled(CancellationReason.Kind kind) {
             return verifyNotNull(cancellations.get(checkNotNull(kind, "kind cannot be null")))
                     .sum();
         }
 
-        /** Number of failures across all causes. */
+        /**
+         * Number of failures across all causes.
+         *
+         * @return the sum of the failure counts across all categories
+         */
         public long failed() {
             return sumReasons(failures.values());
         }
 
-        /** Number of cancellations across all reasons. */
+        /**
+         * Number of cancellations across all reasons.
+         *
+         * @return the sum of the cancellation counts across all reasons
+         */
         public long cancelled() {
             return sumReasons(cancellations.values());
         }
@@ -513,7 +667,11 @@ public final class ParRuntimeStats {
             return total;
         }
 
-        /** Number of outcomes of all kinds. */
+        /**
+         * Reads all three outcome counts. Concurrent updates can make separate reads disagree.
+         *
+         * @return the sum of successes, failures and cancellations
+         */
         public long total() {
             return successful() + failed() + cancelled();
         }

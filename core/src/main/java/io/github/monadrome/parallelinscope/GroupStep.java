@@ -84,12 +84,13 @@ public interface GroupStep {
      * call always throws without inspecting arguments, the calling thread, or the draft stage,
      * and leaves the source caller-owned.
      *
-     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
-     *     only for a one-shot source; keep periodic work outside the group.
-     * @throws UnsupportedOperationException always
      * @param <T> member result type declared by the key
      * @param key declaration key
      * @param source rejected scheduled source
+     * @return never returns normally
+     * @throws UnsupportedOperationException always
+     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
+     *     only for a one-shot source; keep periodic work outside the group.
      */
     @Deprecated
     @DoNotCall(
@@ -122,13 +123,14 @@ public interface GroupStep {
      * This overload likewise always throws without inspecting arguments, the calling thread, or the
      * draft stage, and leaves the source caller-owned.
      *
-     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
-     *     only for a one-shot source; keep periodic work outside the group.
-     * @throws UnsupportedOperationException always
      * @param <T> member result type declared by the key
      * @param key declaration key
      * @param producer rejected producer attribution
      * @param source rejected scheduled source
+     * @return never returns normally
+     * @throws UnsupportedOperationException always
+     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
+     *     only for a one-shot source; keep periodic work outside the group.
      */
     @Deprecated
     @DoNotCall(
@@ -201,6 +203,7 @@ public interface GroupStep {
      * Executes the group and returns frozen results after convergence and bounded cleanup. Waiting is
      * uninterruptible and restores the caller's interrupt flag; failures are returned as outcome data.
      *
+     * @return the frozen member outcomes without a terminal combine
      * @throws IllegalArgumentException if the group inherits a deadline and submission has no enclosing scoped task
      * @throws IllegalStateException if this stage is stale, used from another thread, or the runtime is closed
      */

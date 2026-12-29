@@ -42,48 +42,96 @@ public final class TaskTermination<T> {
         this.cancellationReason = cancellationReason;
     }
 
-    /** Creates a successful termination carrying {@code value}, which may be null. */
+    /**
+     * Creates a successful termination carrying {@code value}, which may be null.
+     *
+     * @param <T> the successful value type
+     * @param value the task value, possibly null
+     * @return a success even when the value is null
+     */
     public static <T> TaskTermination<T> success(@Nullable T value) {
         return new TaskTermination<>(Kind.SUCCESS, value, null, null);
     }
 
-    /** Creates a failed termination using its closed failure cause. */
+    /**
+     * Creates a failed termination using its closed failure cause.
+     *
+     * @param <T> the successful value type
+     * @param failureCause the classification and original throwable
+     * @return a failure carrying the supplied cause
+     */
     public static <T> TaskTermination<T> failed(FailureCause failureCause) {
         return new TaskTermination<>(
                 Kind.FAILED, null, checkNotNull(failureCause, "failureCause cannot be null"), null);
     }
 
-    /** Creates a cancelled termination; cancellation may happen before or after user code starts. */
+    /**
+     * Creates a cancelled termination; cancellation may happen before or after user code starts.
+     *
+     * @param <T> the successful value type
+     * @param reason the recorded cancellation reason
+     * @return a cancellation independent of execution exit
+     */
     public static <T> TaskTermination<T> cancelled(CancellationReason reason) {
         return new TaskTermination<>(Kind.CANCELLED, null, null, checkNotNull(reason, "reason cannot be null"));
     }
 
-    /** Returns the branch kind. */
+    /**
+     * Returns the branch kind.
+     *
+     * @return one of {@code SUCCESS}, {@code FAILED} or {@code CANCELLED}
+     */
     public Kind kind() {
         return kind;
     }
 
-    /** Returns the successful value, or null for a non-success branch or a successful null value. */
+    /**
+     * Check {@link #successful()} to distinguish a successful null from a missing value.
+     *
+     * @return the value on success, possibly null, or {@code null} on failure or cancellation
+     */
     public @Nullable T value() {
         return value;
     }
 
-    /** Returns the closed failure cause, or null unless {@link #kind()} is {@code FAILED}. */
+    /**
+     * Identifies which stage failed and preserves the original throwable.
+     *
+     * @return the recorded failure, or {@code null} for success or cancellation
+     */
     public @Nullable FailureCause failureCause() {
         return failureCause;
     }
 
-    /** Returns the cancellation reason, or null unless {@link #kind()} is {@code CANCELLED}. */
+    /**
+     * Identifies the cancellation recorded for this task, which can differ from its scope.
+     *
+     * @return the recorded reason, or {@code null} for success or failure
+     */
     public @Nullable CancellationReason cancellationReason() {
         return cancellationReason;
     }
 
-    /** Returns whether this is the success branch. */
+    /**
+     * Returns whether this is the success branch.
+     *
+     * @return {@code true} for any successful value, including null
+     */
     public boolean successful() {
         return kind == Kind.SUCCESS;
     }
 
-    /** Applies one handler for each branch without exposing a mutable or extensible union. */
+    /**
+     * Validates all three handlers, then calls only the one matching the task outcome.
+     * An exception from that handler propagates to the caller.
+     *
+     * @param <R> the common handler result type
+     * @param onSuccess receives the successful value, which may be null
+     * @param onFailure receives the failure classification and its original cause
+     * @param onCancelled receives the cancellation reason
+     * @return the value produced by the matching handler
+     * @throws NullPointerException if any handler is null, including an unused handler
+     */
     public <R> R fold(
             Function<? super @Nullable T, ? extends R> onSuccess,
             Function<? super FailureCause, ? extends R> onFailure,

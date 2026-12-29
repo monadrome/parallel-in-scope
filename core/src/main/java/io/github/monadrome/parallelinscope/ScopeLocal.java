@@ -61,6 +61,7 @@ public final class ScopeLocal<T> {
     /**
      * Reads this key in the current task.
      *
+     * @return the non-null object bound to this key in the current task
      * @throws NoSuchElementException if unbound, including outside any task
      * @throws IllegalStateException if the owning scope has revoked this binding
      */
@@ -71,6 +72,7 @@ public final class ScopeLocal<T> {
     /**
      * Reads once, returning an empty optional only for an unbound key.
      *
+     * @return the current binding, or empty when unbound or outside a task
      * @throws IllegalStateException if the owning scope has revoked this binding
      */
     public Optional<T> find() {

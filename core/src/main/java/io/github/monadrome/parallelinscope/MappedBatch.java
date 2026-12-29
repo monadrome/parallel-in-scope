@@ -23,6 +23,7 @@ public interface MappedBatch<R> {
      * Cleanup is bounded by the configured grace or remaining deadline. Check
      * {@link TaskBatchResult#executionExitConfirmed()} before releasing resources used by tasks.
      *
+     * @return one outcome per input position, or an empty result for no inputs
      * @throws NullPointerException if an input element is null
      * @throws IllegalArgumentException if inheriting a timeout without an enclosing task
      * @throws IllegalStateException if stale, called on another thread or the runtime is closed
@@ -35,6 +36,10 @@ public interface MappedBatch<R> {
      * values in input order, including any nulls. See {@link Combiner} for executor handoff
      * and failure behavior.
      *
+     * @param <C> the terminal value type
+     * @param combinePar the entry in this runtime that executes the combine
+     * @param combiner the operation applied to all values in input order, including nulls
+     * @return the single-use stage that runs both the mappers and the combine
      * @throws NullPointerException if combinePar or combiner is null
      * @throws IllegalArgumentException if combinePar belongs to another runtime
      * @throws IllegalStateException if stale or called on another thread
@@ -56,6 +61,8 @@ public interface MappedBatch<R> {
      * <p>A nonpositive k or an explicit {@link JoinPolicy#AWAIT_ALL} is rejected without
      * consuming the stage. Input size is checked only after consumption.
      *
+     * @param k the required number of successes, from one through the number of input positions
+     * @return the race decision, accepted positions and all candidate outcomes
      * @throws NullPointerException if an input element is null
      * @throws IllegalArgumentException if k is outside the input range, the batch is empty,
      *     the policy is AWAIT_ALL or an inherited timeout has no enclosing task

@@ -170,7 +170,11 @@ public final class ParRuntime implements AutoCloseable {
         return new ExecutorRuntime(executor);
     }
 
-    /** Returns a mutable builder for a runtime topology. */
+    /**
+     * Starts a runtime topology. Register application-owned executors before {@link Builder#build()}.
+     *
+     * @return a new builder with no registered executors
+     */
     public static Builder builder() {
         return new Builder();
     }
@@ -178,6 +182,7 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the configured default {@link Par}.
      *
+     * @return the entry selected by {@link Builder#defaultPar(ParId)}
      * @throws IllegalStateException if this runtime has no default entry
      */
     public Par defaultPar() {
@@ -188,6 +193,8 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the {@link Par} registered under the given id.
      *
+     * @param id the registration key to resolve
+     * @return the registered entry owned by this runtime
      * @throws NullPointerException if {@code id} is null
      * @throws IllegalArgumentException if no entry is registered under {@code id}
      */
@@ -200,6 +207,8 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the {@link Par} registered under the given id, or empty when none is.
      *
+     * @param id the registration key to look up
+     * @return the entry if registered, otherwise an empty optional
      * @throws NullPointerException if {@code id} is null
      */
     public Optional<Par> find(ParId id) {
@@ -226,7 +235,11 @@ public final class ParRuntime implements AutoCloseable {
         return executorDependencies;
     }
 
-    /** Returns the immutable id-to-entry topology; ids are the registration keys. */
+    /**
+     * Returns the immutable id-to-entry topology; ids are the registration keys.
+     *
+     * @return an immutable map of all registrations, including any default entry
+     */
     public ImmutableMap<ParId, Par> pars() {
         return pars;
     }
@@ -247,6 +260,7 @@ public final class ParRuntime implements AutoCloseable {
      * @param timeout the group's explicit execution budget, positive; a duration whose deadline
      *     does not fit the clock range resolves to the latest representable deadline, never to "no
      *     deadline"
+     * @return the stage for configuring group settings before the first member
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is blank or the timeout is not positive
      */
@@ -269,6 +283,7 @@ public final class ParRuntime implements AutoCloseable {
      * #group(String, Duration)} for the general contract.
      *
      * @param groupName the group name; diagnostics and result identity
+     * @return a fresh group declaration that resolves its deadline at submission
      * @throws NullPointerException if {@code groupName} is null
      * @throws IllegalArgumentException if the name is blank
      */
@@ -297,6 +312,8 @@ public final class ParRuntime implements AutoCloseable {
      * Returns whether shutdown has begun.
      *
      * <p>A {@code true} result means new executions are rejected.
+     *
+     * @return {@code true} once shutdown has begun, even if executions are still draining
      */
     public boolean closed() {
         return closed.get();
@@ -367,6 +384,8 @@ public final class ParRuntime implements AutoCloseable {
      * Adds admissions still starting work and runs whose tracked futures have yet to settle.
      * A run can contribute to both counts during startup. Use {@link #awaitQuiescence(Duration)}
      * to confirm drain after closing.
+     *
+     * @return a count of admissions plus unsettled runs, which can overlap
      */
     public int inFlight() {
         return activeAdmissions.get() + activeBatches.get();
@@ -375,6 +394,7 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the live statistics of this runtime, also available after close.
      *
+     * @return cumulative result counters for all configured operations and the fallback bucket
      * @throws IllegalStateException if no statistics, timing or lifecycle option was configured
      */
     public ParRuntimeStats stats() {
@@ -387,6 +407,7 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns this runtime's live measurements by scope kind, also available after close.
      *
+     * @return lifecycle counts and durations, including calls that threw before returning a result
      * @throws IllegalStateException if {@link Builder#recordScopeLifecycleMetrics()} was not configured
      */
     public ScopeLifecycleMetrics scopeLifecycleMetrics() {
@@ -913,6 +934,8 @@ public final class ParRuntime implements AutoCloseable {
         /**
          * Sets the default registered entry.
          *
+         * @param id the id that must be registered by build time
+         * @return this builder with the default selected
          * @throws NullPointerException if {@code id} is null
          * @throws IllegalStateException if a default entry was already configured
          */
@@ -950,6 +973,7 @@ public final class ParRuntime implements AutoCloseable {
         /**
          * Builds an immutable runtime without taking ownership of registered executors.
          *
+         * @return a runtime bound to the registered application-owned executors
          * @throws IllegalArgumentException if the configured default id is not registered, or a
          *     registered thread pool, including one behind a recognized TTL wrapper, uses {@link
          *     ThreadPoolExecutor.DiscardPolicy} or {@link ThreadPoolExecutor.DiscardOldestPolicy}

@@ -72,7 +72,12 @@ public final class ScopeLifecycleMetrics {
         return result.build();
     }
 
-    /** Returns the live measurements across all operations of the supplied kind. */
+    /**
+     * Returns the live measurements across all operations of the supplied kind.
+     *
+     * @param kind the scope kind to inspect
+     * @return live counts and timers aggregated across operation names
+     */
     public Counts scope(Kind kind) {
         return verifyNotNull(scopes.get(checkNotNull(kind, "kind cannot be null")));
     }
@@ -93,37 +98,71 @@ public final class ScopeLifecycleMetrics {
             this.kind = kind;
         }
 
-        /** Attempts entering the shared execution path before runtime admission, including refusals. */
+        /**
+         * Counts attempts before admission, including refusals. Subtract {@link #delivered()} and
+         * each stage's {@link #undelivered(Stage)} to estimate the number still in progress.
+         * Concurrent reads can briefly give a negative estimate.
+         *
+         * @return the cumulative number of attempts, including ones still in progress
+         */
         public long started() {
             return started.sum();
         }
 
-        /** Frozen results, including failed and cancelled results, summed over all operation buckets. */
+        /**
+         * Frozen results, including failed and cancelled results, summed over all operation buckets.
+         *
+         * @return the number of results returned, regardless of the scope outcome
+         */
         public long delivered() {
             return results.completedScopes(kind);
         }
 
-        /** Attempts that ended by throwing at the given stage without delivering a result. */
+        /**
+         * Attempts that ended by throwing at the given stage without delivering a result.
+         *
+         * @param stage the stage of the primary exception
+         * @return the count of attempts that threw at this stage
+         */
         public long undelivered(Stage stage) {
             return undeliveredDuration(stage).count();
         }
 
-        /** Whole caller time including recovery, grouped by the stage of the primary exception. */
+        /**
+         * Whole caller time including recovery, grouped by the stage of the primary exception.
+         *
+         * @param stage the stage of the primary exception
+         * @return a timer covering the full attempt through exceptional recovery
+         */
         public Timer undeliveredDuration(Stage stage) {
             return verifyNotNull(undelivered.get(checkNotNull(stage, "stage cannot be null")));
         }
 
-        /** Scopes that attempted exceptional recovery, including cancellation without waiting. */
+        /**
+         * Scopes that attempted exceptional recovery, including cancellation without waiting.
+         *
+         * @return the number of scopes that entered recovery, including those that skipped waiting
+         */
         public long cleanupAttempts() {
             return attempts.sum();
         }
 
-        /** Scopes where exceptional recovery threw. A wait timeout alone does not count. */
+        /**
+         * Scopes where exceptional recovery threw. A wait timeout alone does not count.
+         *
+         * @return the count of scopes where recovery itself threw
+         */
         public long cleanupFailures() {
             return failures.sum();
         }
 
-        /** Waits with two check results. Incomplete or skipped checks contribute no sample. */
+        /**
+         * Waits with two check results. Incomplete or skipped checks contribute no sample.
+         *
+         * @param path normal cleanup or exceptional recovery
+         * @param outcome the pair of exit and publication check results
+         * @return the count of waits matching both the path and the observed outcome
+         */
         public long cleanupWaits(Path path, WaitOutcome outcome) {
             return bucket(path, outcome).sum();
         }

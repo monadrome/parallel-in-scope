@@ -33,6 +33,7 @@ public final class ParId {
      * Creates an id from a non-blank string.
      *
      * @param value the exact id to use as a lookup key
+     * @return a lookup key preserving the exact supplied string
      * @throws NullPointerException if {@code value} is null
      * @throws IllegalArgumentException if {@code value} is blank
      */
@@ -40,7 +41,11 @@ public final class ParId {
         return new ParId(Validation.requireName(value, "Par id"));
     }
 
-    /** The exact name supplied at construction, without normalization. */
+    /**
+     * The exact name supplied at construction, without normalization.
+     *
+     * @return the registration key text, including any surrounding whitespace
+     */
     public String value() {
         return value;
     }

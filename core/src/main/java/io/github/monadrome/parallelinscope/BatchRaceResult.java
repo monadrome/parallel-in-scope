@@ -44,12 +44,20 @@ public final class BatchRaceResult<T> {
         this.winnerIndices = winnerIndices;
     }
 
-    /** Terminal values or failures of every candidate, in input order. */
+    /**
+     * Reads candidates in input order. Use {@link #winnerIndices()} for acceptance order.
+     *
+     * @return the outcome of each candidate, including cancelled losers
+     */
     public ImmutableList<ImmediateResult<T>> results() {
         return elements.results();
     }
 
-    /** Returns the race's three-state logical termination. */
+    /**
+     * Returns the race's three-state logical termination.
+     *
+     * @return the race decision, which can be successful even when some candidates failed
+     */
     public ScopeTermination termination() {
         return termination;
     }
@@ -57,17 +65,27 @@ public final class BatchRaceResult<T> {
     /**
      * Final observations in input order; null means execution exit or observation publication was not
      * confirmed before returning.
+     *
+     * @return one slot per input, with {@code null} for each unconfirmed observation
      */
     public List<@Nullable TaskExitObservation<T>> completions() {
         return elements.completions();
     }
 
-    /** Whether every direct execution exited or was atomically prevented from starting at return. */
+    /**
+     * Whether every direct execution exited or was atomically prevented from starting at return.
+     *
+     * @return {@code true} if no direct execution had an unconfirmed exit at return
+     */
     public boolean executionExitConfirmed() {
         return elements.executionExitConfirmed();
     }
 
-    /** Executions whose exit was not confirmed at return, counted by task name. */
+    /**
+     * Executions whose exit was not confirmed at return, counted by task name.
+     *
+     * @return a frozen count by task name, empty when all direct exits were confirmed
+     */
     public ImmutableMap<String, Integer> unexitedExecutions() {
         return elements.unexitedExecutions();
     }
@@ -76,6 +94,8 @@ public final class BatchRaceResult<T> {
      * The input positions the race accepted as successes, in acceptance order. A successful race
      * holds exactly {@code k} distinct positions; an unsuccessful race holds the successes it
      * accepted before it stopped, possibly none.
+     *
+     * @return the zero-based positions accepted before the decision, in acceptance order
      */
     public ImmutableList<Integer> winnerIndices() {
         return winnerIndices;

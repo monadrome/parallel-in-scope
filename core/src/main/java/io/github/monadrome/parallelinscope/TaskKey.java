@@ -28,6 +28,9 @@ public final class TaskKey<T> {
     /**
      * Creates a fresh key. Keep this object for both declaration and typed lookup.
      *
+     * @param <T> the result type for typed lookup
+     * @param name a nonblank name unique within the group
+     * @return a new key distinct from every other key with the same name
      * @throws NullPointerException if the name is null
      * @throws IllegalArgumentException if the name is blank
      */
@@ -35,7 +38,11 @@ public final class TaskKey<T> {
         return new TaskKey<>(name);
     }
 
-    /** The task name, unique among members and the combine within a group. */
+    /**
+     * Use a unique name among members and the combine. Typed lookup still requires this key object.
+     *
+     * @return the name supplied to {@link #named(String)}
+     */
     public String name() {
         return name;
     }

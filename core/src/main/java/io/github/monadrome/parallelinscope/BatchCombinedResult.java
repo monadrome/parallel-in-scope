@@ -73,7 +73,11 @@ public final class BatchCombinedResult<E, C> {
         return terminal;
     }
 
-    /** Returns the frozen scope outcome, with recorded failures taking precedence over cancellation. */
+    /**
+     * Returns the frozen scope outcome, with recorded failures taking precedence over cancellation.
+     *
+     * @return the outcome of the elements and combine considered together
+     */
     public ScopeTermination termination() {
         return termination;
     }
