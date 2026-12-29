@@ -40,10 +40,10 @@ wins.
   token already bound before the handoffs (bind-before-submit unchanged).
 - MUST let each index be claimed by exactly one path: normal refill, cancellation abandonment,
   and handoff-failure abandonment are mutually exclusive.
-- MUST restrict the submission cancellation callback to the unclaimed suffix. The
-  callback claims that suffix before publishing submission failures. It never submits
-  elements or takes an index back from a handoff. The handoff remains responsible for
-  its index. The batch's join policy can still cancel a handed-off element.
+- MUST restrict the submission cancellation callback to the unclaimed suffix.
+  If the callback wins settlement, it claims the remaining suffix before publishing
+  submission failures. It never submits elements or takes an index back from a
+  handoff. The batch's join policy can still cancel a handed-off element.
 - MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
   timeout, cancellation, propagated cancellation, or a won race): the token commits before it
   cancels anything, so a refill that the cancellation cascade itself runs abandons the
@@ -73,20 +73,25 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-Cancelling the submission signal stops further refills. The callback reports
-`SUBMISSION_REJECTED` for each submission failure it wins. Publishing the stop
-and claiming the suffix are separate steps. A competing refill can see the
-stop first and cancel the remaining elements before the callback claims them.
-A handoff that has already passed its checks can still reach `execute()`.
+The submission signal can show cancellation before its direct listener runs
+`abandonUnclaimed`. Refills check the driver's `settled` flag. A refill can
+still pass that check while the signal is already cancelled.
+
+The listener publishes the stop if it changes `settled` from false to true.
+It then takes the remaining suffix with `nextIndex.getAndSet(size)` and reports
+`SUBMISSION_REJECTED` for each submission failure it wins. Between those steps,
+a refill can observe the stop and cancel remaining elements. A refill that
+already passed its checks can still reach `execute()`.
 
 `BatchWindowPropertyTest` checks submission cancellation directly on the
 submitter. In a batch bound by `Par`, the [join policy](cancellation-propagation.md#join-policy)
 also applies. For example, queue the first of two elements in a window of one
-and cancel the submission signal before running that command. The callback
-rejects the second element. Under `AWAIT_ALL` the first can run. Under the
-default `FAIL_FAST`, the rejection triggers cancellation of the queued first
-element and its command skips the mapper. If cancellation wins the result
-of a running mapper, the result stays cancelled even if the mapper returns.
+and let cancellation of the submission signal finish before running that
+command. The callback rejects the second element. Under `AWAIT_ALL` the first
+can run. Under the default `FAIL_FAST`, the rejection triggers cancellation of
+the queued first element and its command skips the mapper. If cancellation
+wins the result of a running mapper, the result stays cancelled even if the
+mapper returns.
 
 Cancelling an individual element is a separate operation. If the driver
 encounters a terminal element on its refill turn, it cancels the remaining
