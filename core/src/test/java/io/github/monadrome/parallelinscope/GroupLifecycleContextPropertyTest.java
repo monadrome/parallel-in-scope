@@ -254,12 +254,16 @@ class GroupLifecycleContextPropertyTest {
                                         .adopt(GroupScheduleFixture.SOURCE, pending)
                                         .submitAll()) {
                                     assertFalse(child.convergenceFuture().isDone());
-                                    assertEquals(2, fixture.clock.pendingHandles());
+                                    assertEquals(1, fixture.clock.pendingHandles());
                                     if (origin == Origin.CHECKPOINT) {
                                         fixture.clock.advanceWithoutFiring(GroupScheduleFixture.LIMIT);
                                         assertThrows(
                                                 java.util.concurrent.CancellationException.class,
                                                 Checkpoints::checkpoint);
+                                        assertFalse(child.convergenceFuture().isDone());
+                                        assertFalse(pending.isDone());
+                                        assertFalse(trigger.isDone());
+                                        fixture.clock.advance(Duration.ZERO);
                                     } else if (origin == Origin.REQUEST) {
                                         assertTrue(request.set("stop"));
                                     } else {

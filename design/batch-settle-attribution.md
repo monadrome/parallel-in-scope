@@ -125,10 +125,11 @@ the later one reads `ABORTED_BY_FAIL_FAST`. This is the same residual window as 
 always a user failure: its pin runs before its own bind listener, and in this shape `FAIL_FAST`
 can only be committed by bind's aggregate callback.
 
-A delayed timer leaves room for a user failure even after expiry. A
-[checkpoint backstop](interruption-contract.md#checkpoint-waits) can close that window,
-including through [group escalation](task-group-cancellation.md#group-deadline).
-A clock-only fallback remains an [open policy question (P0020)](decision-log.md#execution-lifetime-and-diagnostics).
+Expiry on another branch leaves room for a user failure until the batch
+itself accepts cancellation. A [checkpoint](interruption-contract.md#checkpoint-waits)
+can confirm the path. The [settle listener](task-group-cancellation.md#outcome-attribution-mapping)
+only reads the local decision. Looking up an ancestor or consulting the clock
+here could reclassify an exception passed sideways by application code.
 
 ## 5. Rejected alternatives
 

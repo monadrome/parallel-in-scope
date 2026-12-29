@@ -1,18 +1,16 @@
 # Guava ListenableFuture Cancellation Propagation Mechanics
 
-> The correctness of `CancellationToken.bindOutcome` depends on a set of Guava cancellation-propagation
-> semantics that are not intuitive. This document records those mechanics and their correct use.
-> Every conclusion has been verified line by line against the `guava-33.7.2-jre` source (the
-> version the parent POM pins), with source locations appended per section.
-> For how the cancellation mechanism's layers connect and which contract owns each question, see
-> the [cancellation model overview](cancellation-model.md).
+The [cancellation map](cancellation-model.md) connects the layers. A
+[deadline](#deadline-clock-domain) records expiry once. Each [token](#token-commit)
+decides locally whether to stop. Cancelling a Guava future delivers that decision
+to work that can still settle.
 
 ## 1. The bind protocol <a id="bind-protocol" data-invariant></a>
 
 `ScopeJoin.bind` selects the ordinary join rule. `QuorumRace.bindRace`
 owns the quorum decision. Both give `CancellationToken.bindOutcome` an aggregate
-that tracks all work and a way to connect their outcome. The token arms the
-deadline and provides a single commit operation. A strategy, the deadline
+that tracks all work and a way to connect their outcome. The scope registers
+for expiry and provides a single commit operation. A strategy, the deadline
 and a cancellation request compete at the same transition. A second flag
 for the winning strategy could disagree with the reason visible to children.
 
@@ -23,7 +21,7 @@ coexist with a completed token. A dispatched deadline that loses the commit
 can still stop ordinary submission. In a race it defers to the deciding
 thread to preserve [child cancellation order](batch-race.md#race-decision).
 
-The protocol assembles four roles.
+Binding connects the following roles before the first handoff.
 
 - **Private outcome signals**: the token, combine gate and admission tracker MUST NOT
   give an aggregate a task failure to render. Guava can log Errors and secondary failures
@@ -37,19 +35,18 @@ The protocol assembles four roles.
   Cancelling a pending signal still cancels the task. A completion action via
   `whenAllComplete` would introduce an
   interruptible runner on the thread delivering the last input.
-- **Unified cancel handle**: a still-pending aggregate built as
-  `allSettled(allSettled(futures), submitCanceller)` over signals. `successfulAsList` stays
-  pending until every input completes, so at the moment "one member has failed" it is still
-  pending, and cancelling it cascades to all inputs, including the submit canceller (§3).
-  [Commit and cascade](#token-commit) determines when to cancel it.
-- **Business outcome**: chosen by the scope's join policy (§1.1) and observed through a
-  direct-executor `addCallback`. Under `FAIL_FAST` it is `allAsList` over those signals: `onSuccess`
-  attempts `COMPLETED` and `onFailure` attempts `FAIL_FAST` and cascades. Under
-  `AWAIT_ALL` it is `successfulAsList` over the signals, which never fails: `onSuccess` commits
-  `COMPLETED` once every future settled, and `onFailure` is reached only when the aggregate is
-  cancelled through the futureToken bridge after another transition already committed.
-- **Deadline timer**: [deadline enforcement](#deadline-clock-domain) handles immediate expiry,
-  scheduler selection, rejection and revocation. The timer uses the same handle as fail-fast.
+- **Unified cancel handle.** `allSettled(allSettled(futures), submitCanceller)`
+  stays pending through a member failure while any work remains. Cancelling it reaches
+  the submission signal even after all task futures have settled (§3). The
+  [cascade](#token-commit) MUST cover that signal under either join policy and in races.
+- **Business outcome.** For ordinary joins a direct-executor `addCallback` observes
+  the task signals. Under `FAIL_FAST`, `allAsList` attempts `COMPLETED` on success
+  and `FAIL_FAST` on failure. Under `AWAIT_ALL`, `successfulAsList` attempts
+  `COMPLETED` once every task settles. Cancellation through `futureToken` can
+  reach `onFailure` after another transition already committed. Neither join
+  includes the submission signal in the business outcome.
+- **Deadline registration.** [Deadline enforcement](#deadline-clock-domain) handles
+  immediate expiry, shared scheduling, rejection and release.
 - **futureToken bridge**: the token's own completion future is connected to the business outcome
   with `setFuture`, so cancel-before-bind still reaches the chain and a second bind does no
   collateral damage (§4).
@@ -76,14 +73,15 @@ Both policies share the commit, cascade, interruption, attribution and freeze st
   aggregate callback can decide. A directly cancelled batch element can itself trigger
   `FAIL_FAST` through the aggregate.
 - MUST: under `AWAIT_ALL`, an individual failure or cancellation does not decide the scope
-  or cancel siblings; the scope token commits `COMPLETED` when every bound future has settled, and a
+  or cancel siblings. The scope token commits `COMPLETED` when every bound task has settled, and a
   batch's sliding window keeps refilling.
 - MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
   and the internal scope `close()` can cancel the scope under either policy.
 - MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
   member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
-  scope token (`failFastCancel`), which cancels the only still-bound future, the never-submitted
-  combine; it reads `ABORTED_BY_FAIL_FAST`. A group calls this after the settling member's
+  scope token (`failFastCancel`), which cancels the never-submitted combine and
+  any pending submission signal. The combine reads `ABORTED_BY_FAIL_FAST`.
+  A group calls this after the settling member's
   success count is published, before that member is counted by the convergence barrier, so
   convergence never waits for a combine nothing would settle.
 - MUST NOT: a nested scope inherit its parent's policy; each scope declares its own.
@@ -113,7 +111,7 @@ Rejected alternatives (2026-11-28):
 - **Committing the combine skip on the combine's own token.** A batch combine's view is bound to
   the batch token so that fail-fast reads `ABORTED_BY_FAIL_FAST`; a child token would read
   `CANCELLED_BY_PARENT_SCOPE` under fail-fast. Committing on the scope token after every member
-  settled reaches only the combine, under one rule for batches and groups.
+  settled leaves the combine as the only unfinished task under one rule for batches and groups.
 - **Renaming `ABORTED_BY_FAIL_FAST` to `ABORTED_BY_SIBLING`** (maintainer, 2026-11-28). The name
   reads oddly only for the skipped combine under `AWAIT_ALL`, where the scope token does commit
   `FAIL_FAST`; the rename would break every caller's `switch` and the published documentation for
@@ -226,16 +224,17 @@ is preserved along the chain via `wasInterrupted()`:
 
 MUST: every framework cancellation of bound work requests interruption with `cancel(true)`.
 This includes deadlines, fail-fast, quorum, explicit and request-source cancellation, and
-ancestor propagation. `cancelBoundWork` applies this to `allFutures`. The token records no
-interruption intent. There MUST NOT be a non-interrupting entry or a flag on `cancelOn`.
+ancestor propagation. The token records no interruption intent. There MUST NOT be a
+non-interrupting entry or a flag on `cancelOn`.
 [Runner delivery](interruption-contract.md#cancel-interrupt-delivery) governs the handoff.
 
 Rationale: whether an execution can tolerate interruption is a property of the execution, which
 the cancellation source does not know; the liveness of deadlines and fail-fast depends on
 interruption, so turning interruption off for only one source is half a cover — an
-interruption-averse execution would still be interrupted by the other three sources. At
-cancellation time the result is already settled; not interrupting only keeps the thread
-occupied a while longer, and a late value has no reader.
+interruption-averse execution would still be interrupted by other sources. Once
+future cancellation wins, a late value has no reader. Before it wins, the
+[task's own outcome](task-group-cancellation.md#outcome-attribution-mapping)
+can still settle.
 
 Rejected: keeping `cancelOn(signal, boolean interrupt)` and an interruption intent in the token
 (a `Decision` publishing state and intent together, intent propagating down the parent chain,
@@ -247,7 +246,13 @@ need appears, and the new design takes effect consistently across all cancellati
 
 ## 5.2 The deadline clock domain (an internal time seam) <a id="deadline-clock-domain" data-invariant></a>
 
-At construction `CancellationToken` takes the earlier of the requested and parent deadlines.
+The package-private `Deadline` holds an absolute cutoff on a monotonic clock.
+Inheritance and requests at or after the parent's cutoff MUST reuse the same
+deadline. A strictly earlier request gets a separate deadline in the same clock
+domain. A nested scope with its own shorter budget can time out and return
+control to its caller. [A group member](task-group-cancellation.md#group-deadline)
+with a shorter budget can instead stop its group.
+
 Bind accepts no duration. An explicit timeout (`Par.batch`, `BatchOptions.timeout`,
 `TaskOptions.timeout`, `ParRuntime.group`) MUST resolve to a finite deadline. Clamp the
 sum at `Long.MAX_VALUE - 1` even on overflow. Reaching the `Long.MAX_VALUE` no-deadline
@@ -261,12 +266,38 @@ as expired exactly when `Deadlines.remaining` returns zero. Equality expires a f
 deadline. A raw comparison would also expire an unbounded token when the clock
 reads `Long.MAX_VALUE`, even though its remaining budget stays at `Long.MAX_VALUE`.
 
-Bind checks expiry synchronously. If already expired it attempts `TIMEOUT`, cancels bound
-work before returning and arms no timer. Otherwise only a running token with a finite
-deadline needs a timer. Its action attempts `TIMEOUT` under [commit and cascade](#token-commit).
-Completion of `futureToken` revokes the timer so the scheduler cannot retain the token
-until expiry. [Checkpoints and blocking waits](interruption-contract.md#checkpoint-waits)
-can enforce expiry independently, even on an unbound token.
+Reading the remaining budget MUST have no cancellation side effects. Passing the
+cutoff allows the timer, bind, task entry, a checkpoint, a timed wait or an abort
+registration to confirm expiry. They share one `ACTIVE` → `EXPIRED` transition.
+A scope's completion, failure or cancellation MUST NOT expire or reset its deadline.
+Expiry alone says nothing about which [local decisions](#token-commit) have committed.
+
+**Registration and release.** Each nonempty scope registers independently before
+handoff if it still needs deadline notification. Bind checks expiry synchronously.
+If already expired it resolves the cancellation path and cancels the bound work
+before returning, without arming a timer. A registration racing expiry MUST either
+participate in the broadcast or observe expiry itself. The first registration for a
+live finite deadline arms its timer. At most one timer per deadline may be effective
+at a time. Independent timers would duplicate scheduling and let notification order
+choose the origin of an inherited timeout.
+
+A scope MUST keep its registration until its logical work has settled **and** it
+has discharged its cancellation responsibilities, including descendant notification,
+aborts and cancellation of bound work. Count queued and unsubmitted tasks, any
+declared combine (even if skipped) and the batch submission signal. A completed
+business outcome can still leave a refill blocked in `execute()`. The timeout must
+be able to [cancel that signal](sliding-window-refill.md) without waiting for the
+handoff to return. [Execution exit and observation publication](task-termination-and-scope.md#completion-layers)
+are separate and do not hold the registration open.
+
+Only the last release can disarm a shared timer. A nested scope still running
+after its parent completed keeps its own registration. A task that outlives its
+future can also start a nested scope later. On a cancelled path the child accepts
+the cancellation before entering user code. On a completed path without
+cancellation, it registers against the original cutoff, rearming for the remaining
+budget if necessary. After expiry it can commit `TIMEOUT` itself. A completed
+parent stays completed. Transferring the parent's timer to one child would miss
+other branches and children created after release.
 
 The runtime MUST dispatch timeout actions off the timer thread. A blocked
 callback or [diagnostic handler](task-group-api-and-options.md#logging) MUST NOT
@@ -294,17 +325,13 @@ have their own nonblocking limit and never run on its workers.
   arm the deadline — when the ancestor retired on the real clock the delay value is still
   valid, and a retired manual clock would never advance again, so the fallback cannot fire
   later.
-- MUST: a terminal token's bind does not arm a timer. After a terminal state no transition can
-  win, and the deadline is meaningless; cancellation arrives at the bound work intact through
-  the futureToken/setFuture bridge and the onFailure callback. Skipping the arming also keeps a
-  terminal token's bind from touching a scheduler that may have closed with its owning runtime
-  (a group start can hit cancellation and closure after admission).
-  MUST: the liveness check and the schedule between arming are check-then-act: cancellation can
-  land in between and retire the scheduler with the runtime closing. When both schedulers
-  reject, if the token concurrently went terminal, bind absorbs the rejection (terminal already
-  implies cancellation; the timer has nothing to do); if the token is still RUNNING, the
-  deadline cannot be enforced and the rejection must propagate as usual — silently dropping a
-  deadline violates the timeout contract.
+- Binding an already terminal token MUST arm no timer. A cancellation committed before
+  bind still reaches the new work via the [Guava bridge](#setfuture-cancel-bridge).
+  This avoids touching a scheduler that may have closed with its owning runtime.
+  Cancellation can race scheduling as the runtime closes. When both schedulers
+  reject, absorb rejection if cancellation already covers the work. Otherwise
+  bind MUST propagate the rejection for a running token. Silently dropping a
+  deadline would strand waiters.
 - MUST: a cleanup budget derived from a deadline (the closeGrace default) derives its relative
   budget inside the token's own clock domain, then spends that budget as a real bounded wait.
   Never cross-subtract the token's deadline with `System.nanoTime()`: inside a manual clock
@@ -312,7 +339,7 @@ have their own nonblocking limit and never run on its workers.
 - Nested ParRuntimes: `MultiTaskContext.resolve` inherits the parent token's clock and
   scheduler when a cancellation parent exists; only a root submission takes the local runtime's
   pair — cross-runtime nesting does not mix domains. An empty nested group's token has no
-  parent link (avoiding a lingering parent listener), but its clock and scheduler still come
+  parent link, but its clock and scheduler still come
   from the parent domain — that token never binds and never schedules a timer; taking the
   parent domain only keeps the pairing rule exception-free.
 - Bounded cleanup waits and observation timestamps (submitTime/start/end, report times) MUST
@@ -384,21 +411,9 @@ Rejected alternative directions: re-exposing the token or adding a public `Cance
 (forming a second future system); an ambient `RequestScope` or a second parent tree (adding
 attribution and sealing protocols); requiring immutable options to clear the source
 automatically (the source field is held for the request's lifetime anyway).
-Historical source: `proposal:P0001`; the removal of the interruption parameter is in §5.1.
-
-Claims rejected in review: counting the second cancellation from a terminal-race loser was
-requested — the loser only calls `futureToken.cancel(true)` once more; that future's value is
-never read, its listeners (parent propagation, timer revocation) all re-read state, and with
-COMPLETED already committed parent propagation is a no-op, equivalent to not calling. Supporting
-`cancel(false)` for adopted members was requested — the public surface has no member handle and
-adopted members are not handed to executors, so there is no selectable interruption intent.
-Upgrading every ordinary bound direct-cancel or parent-propagated `cancel(false)` to `true` was
-rejected — Guava first cancels the inputs with `wasInterrupted()=false` along the
-futureToken→allAsList chain, and the aggregate callback's `cancel(true)` landing on an
-already-terminal future is a no-op; that distinction lost its object with §5.1's intent removal
-and is not reopened. The combine timeout regression need not assert attribution for a
-fault injection that wrote `TIMEOUT` directly. A business exception cannot commit that state
-([settlement rules](task-group-cancellation.md#outcome-attribution-mapping)).
+The request input came from `proposal:P0001`. The [interruption rule](#every-framework-cancellation-interrupts)
+also applies to adopted members. There is no public member handle to select a different
+interruption policy.
 
 ## 6. Cheat sheet
 
@@ -419,62 +434,68 @@ through the first failure (§3). Check each combiner's direction in §6 before c
 
 ### Commit and cascade <a id="token-commit" data-invariant></a>
 
-Each token decides independently. The winner of `transitionTo`'s
-`compareAndSet(RUNNING, terminal)` MUST release the
-[parent](#parent-listener-release) and [request](#explicit-request-cancellation-inputs)
-links and synchronously notify state listeners, in that order. The winning source performs
-its cancellation actions after notification. Listeners can themselves trigger cancellation,
-including [group timeout escalation](task-group-cancellation.md#group-deadline).
-`isCancelled()` cannot identify the winner. Classification reads the
-[committed state](task-group-cancellation.md#outcome-attribution-mapping).
+Each token MUST keep its first transition out of `RUNNING`. A parent's decision
+takes effect in a child when the child commits `PROPAGATED_CANCELLED`. Until
+then the child can complete, reach quorum or independently commit `FAIL_FAST`.
+After acceptance, later events cannot displace the recorded origin. The
+[request link](#explicit-request-cancellation-inputs) is severed on any terminal
+transition. `COMPLETED` propagates no cancellation.
 
-- Explicit cancellation and parent propagation cancel `futureToken` with `cancel(true)` on
-  winning. A cancelling parent attempts `PROPAGATED_CANCELLED` in each linked child.
-  A terminal child keeps its decision. A `COMPLETED` parent never propagates
-  cancellation (`shouldInterruptCurrentThread()` is false).
-- The ordinary fail-fast aggregate's `onFailure` MUST cascade even when its `FAIL_FAST`
-  transition loses. It may be the only path to the submit canceller after explicit
-  cancellation. A repeated cancellation of a terminal future is harmless. The ordinary
-  timer also cascades on losing. Neither loser can overwrite state or repeat notification.
-- [Race binding](batch-race.md#mechanism) has its own order. A losing scheduled timer
-  MUST NOT cascade ahead of the deciding thread.
+**Path confirmation.** A thread observing expiry or pending cancellation MUST
+confirm the current path before the framework lets task code respond. Apply
+existing decisions in parent-to-child order. For shared expiry, begin with the
+outermost still-running scope on that path sharing the deadline, then propagate
+to the descendants. Even if a nested registration receives the timer first, it
+cannot claim an independent timeout ahead of that scope. A [shorter member
+deadline](task-group-cancellation.md#group-deadline) also requires confirmation
+by the group. The order lets the enclosing scope recognize a cancellation
+acknowledgement before it can trigger fail-fast.
 
-## 8. Terminal release of the parent listener's child reference (the result-retention contract) <a id="parent-listener-release"></a>
+A [checkpoint](interruption-contract.md#checkpoint-waits) can fill in missing
+decisions on its path without waiting for another thread. It MUST NOT run
+existing aborts, walk sibling branches or submit a broadcast. The timer remains
+responsible for expiry delivery even when a checkpoint observed expiry first.
+Other cancellation sources retain their own delivery responsibility.
 
-The implementation shape of parent→child cancellation propagation: at child-token construction
-a listener is registered on `parent.futureToken`; that listener **does not capture the child
-token directly** but reaches it through the private holder `ParentCancellationLink` (holding the
-parent and a nullable child), whose child reference can be explicitly released. When the parent
-future dispatches its terminal state, propagation runs only while the child reference is non-null.
+**Delivery.** Each propagating thread MUST first publish all decisions for
+the branches it covers, then synchronously notify listeners including live
+aborts, then request cancellation of the affected futures with interruption.
+Include queued work that may never reach a checkpoint. A blocking abort can
+delay another abort and future cancellation on that thread. It cannot delay
+publication on another branch of the same traversal. Siblings have no fixed
+order. A concurrent [new registration](interruption-contract.md#checkpoint-waits)
+can respond once its own path is confirmed.
 
-- MUST: when the child token wins any terminal transition in `transitionTo`, it releases the
-  holder's child reference by setting it to null. The running parent's listener list can no
-  longer retain that token.
-- MUST NOT: the parent-side listener must not strongly reference the child token through a
-  lambda capture or method reference. Otherwise a still-running parent token would retain every
-  completed child's token through its own non-terminal listener list, and with it the success
-  result list on the child's `futureToken` (historical successful child calls' results would
-  then be retained in proportion to call count instead of active child scope count).
-- MUST NOT: do not use `WeakReference` in place of explicit child-reference release. Propagation
-  must remain effective for a still-RUNNING child even after user code has dropped the child
-  handle; a weak reference would silently lose propagation at exactly that moment.
-- MUST: at construction, install the holder first, then register the parent listener. The
-  parent may already be cancelled, in which case the listener runs synchronously inside
-  `addListener` and makes the child commit `PROPAGATED_CANCELLED`; the holder must already be
-  visible for that synchronous terminal transition to release its child reference, otherwise the
-  reference survives construction.
-- Residue (accepted): while the parent runs, its listener stack still accumulates one
-  `ParentCancellationLink` node per historical (terminal) child batch. The business results are
-  released; a node is a small constant per child; the release boundary remains the parent future's
-  terminal state.
-- Race: the parent's terminal dispatch and the child's terminal reference release can be
-  concurrent. Releasing the child reference is GC hygiene, not a synchronization protocol: the
-  decision point is still the child's terminal CAS — while the child is RUNNING the holder's child
-  reference is non-null and propagation proceeds; once the child is terminal, propagation was
-  already a no-op (the CAS fails, or cancelling an already-terminal future is a no-op). Reference
-  release changes no observable behavior.
-- bind-before-submit, first-wins attribution, and deadline-min propagation do not pass through
-  the holder and are unaffected by child-reference release.
+The delivery path MUST check for unfinished work separately from the decision.
+Seeing `EXPIRED` or `PROPAGATED_CANCELLED` does not prove that anyone notified
+descendants or cancelled their futures. A broadcast must continue through
+decisions already confirmed by checkpoints, without repeating a delivered
+callback or overwriting a competing decision.
+
+- For ordinary joins, fail-fast's `onFailure` still requests cancellation if
+  it loses the transition. It must respect pending publication and leave
+  timeout delivery to the timer. The timer MUST reach a pending submission
+  signal even if `COMPLETED` won, including under `AWAIT_ALL`. Explicit and
+  inherited cancellation also cover submission. Cancelling only the business
+  outcome can miss it.
+- [Race binding](batch-race.md#mechanism) leaves delivery to the deciding
+  thread when the timer loses to quorum or a deciding miss. The timer MUST
+  still deliver an expiry first confirmed on a checkpoint path.
+
+## 8. Parent and child lifetime <a id="parent-listener-release"></a>
+
+A parent registers its children directly. A child joining during cancellation
+MUST either be covered by propagation or observe the decision during registration.
+It keeps its cancellation parent for [origin lookup](task-group-cancellation.md#outcome-attribution-mapping)
+and its [deadline](#deadline-clock-domain) for late nesting.
+
+The parent MUST retain children strongly while it owes them delivery and release
+them once that responsibility ends. A weak reference could drop active work.
+Attaching a listener per child to the parent's `futureToken` would accumulate
+entries for completed calls and tie propagation to Guava listener order. Direct
+registration lets the parent release completed children and separate state
+publication from actions. The [Guava bridge](#setfuture-cancel-bridge) still
+connects cancellation to each token's own business outcome.
 
 ## Source index (guava-33.7.2-jre)
 

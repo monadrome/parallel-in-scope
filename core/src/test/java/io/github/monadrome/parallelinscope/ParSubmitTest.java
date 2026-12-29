@@ -148,9 +148,12 @@ class ParSubmitTest {
                             "slow",
                             () -> {
                                 started.countDown();
-                                while (true) {
-                                    Checkpoints.checkpoint();
-                                }
+                                // Exercise timer-first delivery. A checkpoint can otherwise
+                                // settle exceptionally before the Future is cancelled.
+                                assertThat(new CountDownLatch(1).await(5, TimeUnit.SECONDS))
+                                        .isFalse();
+                                Checkpoints.checkpoint();
+                                return "unexpected";
                             },
                             TaskOptions.timeout(Duration.ofMillis(50)));
 

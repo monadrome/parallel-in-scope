@@ -31,8 +31,9 @@ Use a resilience library or retry inside the task. Preserve cancellation across 
 
 All mapped elements share one batch deadline. Group members and
 combines already accept `TaskOptions.timeout(Duration)`, capped by the group's effective deadline.
-A tighter member deadline cancels the group as TIMEOUT. Use a typed group for independently budgeted
-work and client timeouts for individual blocking operations.
+A member that times out stops the group. To let a member handle a shorter
+timeout itself, set it on a [nested batch](../user-guide.md#nested) or on
+the client for an individual blocking operation.
 
 ### An unbounded timeout factory (`unbounded()`)
 
@@ -41,7 +42,7 @@ deadline a single uncooperative task can strand its caller. Requiring a timeout
 or inheritance catches a missing choice at compile time.
 
 Set a generous bound such as `par.batch("nightly-rebuild", Duration.ofHours(6))`.
-The scope removes its timer on settlement. Nested batches can use `par.batchInheriting(name)`.
+Nested batches can share that deadline with `par.batchInheriting(name)`.
 Even `ChronoUnit.FOREVER.getDuration()` resolves to a finite deadline, but the
 default cleanup wait can then be impractically long. Use `closeGrace(Duration.ZERO)`
 to skip waiting for execution exit. Reopen only with a case where every finite

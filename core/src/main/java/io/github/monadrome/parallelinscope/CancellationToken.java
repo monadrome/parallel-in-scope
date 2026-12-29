@@ -15,14 +15,15 @@ import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -37,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * package-private: no public member accepts or returns one, and the public attribution vocabulary
  * is {@link TaskTermination} with {@link CancellationReason} and {@link FailureCause}. A token may
  * be linked to a parent so that cancellation propagates to
- * child task groups, and a child never outlives its parent: the effective deadline is the minimum
+ * child task groups. A completed parent can leave live children. Their effective deadline is the minimum
  * of the requested deadline and the parent's. Before submission the strategy calls {@link #bindOutcome} to connect
  * its decision to this cancellation signal and enforce the deadline.
  */
@@ -48,14 +49,23 @@ final class CancellationToken extends CancellationTarget {
     private final SettableFuture<Object> futureToken = SettableFuture.create();
     private final AtomicReference<State> state = new AtomicReference<>(RUNNING);
     private final @Nullable CancellationToken parent;
-    private final long deadlineNanos;
     private final List<Consumer<State>> stateListeners = new CopyOnWriteArrayList<>();
-    private final @Nullable ParentCancellationLink parentCancellationLink;
+    private final Set<CancellationToken> children = ConcurrentHashMap.newKeySet();
+
+    private enum Delivery {
+        PENDING,
+        CLAIMED,
+        DRAINABLE,
+        FINISHED
+    }
+
+    private final AtomicReference<Delivery> delivery = new AtomicReference<>(Delivery.PENDING);
+    private volatile @Nullable ListenableFuture<?> boundWork;
+    private volatile LateDeadline lateDeadline = LateDeadline.CANCEL_WORK;
+    private volatile boolean escalateMemberTimeout;
     private volatile @Nullable RequestCancellationLink requestCancellationLink;
     private volatile boolean cancelledByCaller;
-    private volatile @Nullable ScheduledFuture<?> boundDeadline;
-    private final Ticker ticker;
-    private final @Nullable ScheduledExecutorService timeoutScheduler;
+    private final Deadline deadline;
 
     /**
      * Creates a token linked to a parent, or a root token if {@code parent} is {@code null}.
@@ -103,15 +113,18 @@ final class CancellationToken extends CancellationTarget {
             Ticker ticker,
             @Nullable ScheduledExecutorService timeoutScheduler) {
         this.parent = parent;
-        this.ticker = parent == null ? Objects.requireNonNull(ticker, "ticker cannot be null") : parent.ticker;
-        this.timeoutScheduler = parent == null ? timeoutScheduler : parent.timeoutScheduler;
-        this.deadlineNanos = parent == null ? deadlineNanos : Math.min(deadlineNanos, parent.deadlineNanos());
+        deadline = parent == null
+                ? new Deadline(deadlineNanos, checkNotNull(ticker, "ticker cannot be null"), timeoutScheduler)
+                : parent.deadline.cappedAt(deadlineNanos);
         if (parent != null) {
-            ParentCancellationLink link = new ParentCancellationLink(parent, this);
-            this.parentCancellationLink = link;
-            parent.futureToken.addListener(link::parentFinished, directExecutor());
-        } else {
-            this.parentCancellationLink = null;
+            parent.children.add(this);
+            // A broadcaster that missed this insertion has already published its decision.
+            if (parent.state() == COMPLETED) {
+                parent.children.remove(this);
+            } else if (parent.state().shouldInterruptCurrentThread()) {
+                confirmCancellation();
+                deliverCancellation();
+            }
         }
     }
 
@@ -134,7 +147,7 @@ final class CancellationToken extends CancellationTarget {
      * means no deadline.
      */
     long deadlineNanos() {
-        return deadlineNanos;
+        return deadline.due;
     }
 
     /**
@@ -148,23 +161,23 @@ final class CancellationToken extends CancellationTarget {
      * @return the remaining duration, saturated at zero and at the no-deadline sentinel
      */
     Duration remaining() {
-        return Duration.ofNanos(Deadlines.remaining(deadlineNanos, ticker.read()));
+        return Duration.ofNanos(deadline.remaining());
     }
 
     /** The monotonic clock of this token's deadline domain; inherited by every child token. */
     Ticker ticker() {
-        return ticker;
+        return deadline.ticker;
     }
 
     /** The deadline scheduler paired with this token's clock domain, or null when none was injected. */
     @Nullable
     ScheduledExecutorService timeoutScheduler() {
-        return timeoutScheduler;
+        return deadline.scheduler;
     }
 
     /** Whether this token's deadline has elapsed on its own clock; an unbounded token never expires. */
     boolean deadlineExpired() {
-        return Deadlines.remaining(deadlineNanos, ticker.read()) == 0L;
+        return deadline.elapsed();
     }
 
     /** Who stops submission if a dispatched deadline loses the terminal transition. */
@@ -189,92 +202,55 @@ final class CancellationToken extends CancellationTarget {
             ScheduledExecutorService timer,
             Function<Commit, ListenableFuture<?>> connectOutcome,
             LateDeadline lateDeadline) {
-        // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
-        // clock can no longer advance, so the caller's timer fires no later than the domain would.
-        ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
-        if (deadlineExpired()) {
-            transitionTo(TIMEOUT);
-            cancelBoundWork(allFutures);
-            futureToken.setException(new TimeoutException());
+        if (state() == COMPLETED) {
             return allFutures;
         }
-        if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
-            Runnable timeoutAction = () -> {
-                if (transitionTo(TIMEOUT) || lateDeadline == LateDeadline.CANCEL_WORK) {
-                    cancelBoundWork(allFutures);
-                }
-            };
-            long deadlineDelay = Deadlines.remaining(deadlineNanos, ticker.read());
-            ScheduledFuture<?> timeoutHandle = scheduleDeadline(deadlineTimer, timer, timeoutAction, deadlineDelay);
-            if (timeoutHandle != null) {
-                boundDeadline = timeoutHandle;
-                futureToken.addListener(this::releaseDeadline, directExecutor());
+        this.lateDeadline = lateDeadline;
+        boundWork = allFutures;
+        if (deadlineExpired() || !deadline.register(this, checkNotNull(timer))) {
+            deadline.confirm();
+            confirmDeadline();
+            if (state() == TIMEOUT) {
+                deliverExpiry(Collections.singletonList(this));
             }
+            allFutures.cancel(true);
+            boundWork = null;
+            return allFutures;
         }
+        // Business completion and submission can arrive in either order. The last one
+        // retires the registration, unless a checkpoint still needs the alarm to deliver.
+        allFutures.addListener(this::retireIfSettled, directExecutor());
         futureToken.setFuture(connectOutcome.apply(this::transitionTo));
+        if (delivery.get() == Delivery.FINISHED && futureToken.isCancelled()) {
+            allFutures.cancel(true);
+        }
         return allFutures;
     }
 
-    /**
-     * A throwing child can interrupt completion before the deadline listener runs. Failed
-     * admission also calls this after cancellation. The handle is published before listener
-     * registration and cancel(false) is idempotent if completion races that fallback.
-     */
+    private void retireIfSettled() {
+        ListenableFuture<?> work = boundWork;
+        if (work != null && work.isDone() && (state() == COMPLETED || delivery.get() == Delivery.FINISHED)) {
+            runListener(this::releaseDeadline);
+        }
+    }
+
+    /** Admission recovery can retire a binding even if a cancellation callback threw. */
     void releaseDeadline() {
-        ScheduledFuture<?> handle = boundDeadline;
-        if (handle != null) {
-            boundDeadline = null;
-            try {
-                handle.cancel(false);
-            } catch (Throwable failure) {
-                // A direct deadline listener may log and absorb the exception.
-                rememberCancellationFailure();
-                throw failure;
-            }
-        }
-    }
-
-    /**
-     * Schedules the deadline action on the domain scheduler, falling back to the caller's scheduler
-     * when the domain scheduler rejects because its owning runtime was already closed (a cancelled
-     * ancestor execution can still be running and nesting new work).
-     *
-     * <p>When both schedulers reject, the outcome depends on the token: a token that concurrently
-     * went terminal no longer needs the timer — the cancellation it implies reaches the bound
-     * futures through the futureToken/setFuture bridge, so the rejection is absorbed and no handle
-     * is returned. A still-RUNNING token rejected by both schedulers cannot have its deadline
-     * enforced, so the rejection propagates rather than silently dropping the deadline.
-     *
-     * @return the scheduled handle, or null when arming was skipped because the token is terminal
-     */
-    @SuppressWarnings({"ReferenceEquality", "EmptyCatch"})
-    private @Nullable ScheduledFuture<?> scheduleDeadline(
-            ScheduledExecutorService deadlineTimer,
-            ScheduledExecutorService timer,
-            Runnable timeoutAction,
-            long deadlineDelay) {
+        boundWork = null;
         try {
-            return deadlineTimer.schedule(timeoutAction, deadlineDelay, TimeUnit.NANOSECONDS);
-        } catch (RejectedExecutionException domainRetired) {
-            if (deadlineTimer != timer) {
-                try {
-                    return timer.schedule(timeoutAction, deadlineDelay, TimeUnit.NANOSECONDS);
-                } catch (RejectedExecutionException bothRetired) {
-                }
-            }
-            if (state() != RUNNING) {
-                return null;
-            }
-            throw domainRetired;
+            deadline.unregister(this);
+        } catch (Throwable failure) {
+            rememberCancellationFailure();
+            throw failure;
         }
     }
 
-    /**
-     * Cancels bound work, interrupting running executions. Every cancellation source interrupts: a
-     * deadline, fail-fast, an explicit or request cancellation, and ancestor propagation alike.
-     */
-    private void cancelBoundWork(ListenableFuture<?> allFutures) {
-        allFutures.cancel(true);
+    /** A losing join must not preempt an outstanding publication or timeout broadcast. */
+    void drain(ListenableFuture<?> allFutures) {
+        Delivery phase = delivery.get();
+        if (phase == Delivery.DRAINABLE || phase == Delivery.FINISHED || state() == COMPLETED) {
+            allFutures.cancel(true);
+        }
     }
 
     RequestCancellationLink cancelOn(ListenableFuture<?> signal) {
@@ -320,9 +296,7 @@ final class CancellationToken extends CancellationTarget {
      * with interruption.
      */
     void cancel() {
-        if (transitionTo(CANCELLED)) {
-            futureToken.cancel(true);
-        }
+        transitionTo(CANCELLED);
     }
 
     /** Cancels this token from a caller-owned request source. */
@@ -336,17 +310,10 @@ final class CancellationToken extends CancellationTarget {
         return cancelledByCaller && state() == CANCELLED;
     }
 
-    /**
-     * Cancels this token as a timeout without waiting for its own deadline to expire.
-     *
-     * <p>Intended for {@link TaskGroup}: when a member exceeds its own deadline, the group
-     * escalates that timeout onto the group token so the group's completion reason stays {@code
-     * TIMEOUT} instead of collapsing into fail-fast.
-     */
+    /** Forces a local timeout in tests that do not drive a scheduler. */
+    @VisibleForTesting
     void timeoutCancel() {
-        if (transitionTo(TIMEOUT)) {
-            futureToken.cancel(true);
-        }
+        transitionTo(TIMEOUT);
     }
 
     /**
@@ -387,66 +354,108 @@ final class CancellationToken extends CancellationTarget {
      * @return the originating terminal state, or the current state when nothing propagated
      */
     State originState() {
+        return origin().state();
+    }
+
+    private CancellationToken origin() {
         CancellationToken token = this;
-        State s = token.state();
-        while (s == PROPAGATED_CANCELLED && token.parent != null) {
+        while (token.state() == PROPAGATED_CANCELLED && token.parent != null) {
             token = token.parent;
-            s = token.state();
         }
-        return s;
+        return token;
     }
 
-    /**
-     * Returns the originating state of the nearest ancestor that has committed a cancellation, or
-     * {@code null} when no ancestor has. An ancestor commits before it cancels its bound work and
-     * before its completion propagates to this token, so during that gap this token still reads
-     * {@code RUNNING} while an ancestor has already decided.
-     *
-     * @return the nearest committed ancestor's {@link #originState()}, or {@code null}
-     */
-    @Nullable
-    State ancestorCancellation() {
-        for (CancellationToken ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
-            if (ancestor.state().shouldInterruptCurrentThread()) {
-                return ancestor.originState();
-            }
-        }
-        return null;
+    /** Only a strictly tighter group member escalates its own deadline. */
+    void escalateTimeoutToGroup() {
+        escalateMemberTimeout = true;
     }
 
-    /**
-     * Commits {@code PROPAGATED_CANCELLED} when an ancestor has already committed a cancellation
-     * whose propagation has not reached this token yet, then cancels this token's future as that
-     * propagation would. Racing the propagation is harmless: the first transition wins.
-     *
-     * <p>Used by the {@link Checkpoints} deadline backstop so that an expired deadline does not
-     * record {@code TIMEOUT} over a decision an ancestor already made.
-     *
-     * @return {@code true} if this token read {@code RUNNING} and an ancestor's committed
-     *     cancellation was then observed; this token is then no longer {@code RUNNING}, whether this
-     *     call or another transition won
-     */
-    boolean commitAncestorCancellation() {
-        if (state() != RUNNING || ancestorCancellation() == null) {
+    private void confirmEscalation() {
+        if (escalateMemberTimeout && state() == TIMEOUT && parent != null) {
+            parent.publish(TIMEOUT);
+        }
+    }
+
+    /** Find the first decision on this path. Completion cuts off older ancestors. */
+    private CancellationToken decision() {
+        CancellationToken node = this;
+        while (node.state() == RUNNING && node.parent != null) {
+            node = node.parent;
+        }
+        return node;
+    }
+
+    /** Confirm already published cancellation only. No clock read, callback or future action. */
+    @SuppressWarnings("ReferenceEquality")
+    boolean confirmCancellation() {
+        CancellationToken decided = decision();
+        if (!decided.state().shouldInterruptCurrentThread()) {
             return false;
         }
-        if (transitionTo(PROPAGATED_CANCELLED)) {
-            futureToken.cancel(true);
+        decided.confirmEscalation();
+        if (decided != this) {
+            ArrayDeque<CancellationToken> path = new ArrayDeque<>();
+            for (CancellationToken node = this; node != decided; node = verifyNotNull(node.parent)) {
+                path.push(node);
+            }
+            while (!path.isEmpty()) {
+                CancellationToken child = path.pop();
+                child.publish(PROPAGATED_CANCELLED);
+                if (!child.state().shouldInterruptCurrentThread()) {
+                    return false;
+                }
+                child.confirmEscalation();
+            }
         }
         return true;
     }
 
-    /**
-     * Registers a callback invoked synchronously right after a terminal transition commits and
-     * before the associated cancellation actions run.
-     *
-     * <p>Two users: {@link TaskGroup} listens on a member token so a member timeout escalates to
-     * the group before cascade cancellation runs, and {@link CancellationHooks} listens on an
-     * execution's token to fire its {@link Checkpoints} hooks. A listener whose registration
-     * completes after the commit's notification began is not invoked, so a caller that must not
-     * miss the commit re-reads {@link #state()} after registering. Listener failures are logged and
-     * swallowed; they must not break cancellation.
-     */
+    /** A helper can publish the shared decision. Only a deadline action claims delivery. */
+    @SuppressWarnings("ReferenceEquality")
+    void confirmDeadline() {
+        deadline.confirm();
+        while (!confirmCancellation() && state() != COMPLETED) {
+            CancellationToken owner = this;
+            while (owner.parent != null && owner.parent.deadline == deadline && owner.parent.state() != COMPLETED) {
+                owner = owner.parent;
+            }
+            owner.publish(TIMEOUT);
+            // A concurrent completion can move the boundary. Retry from the live child.
+        }
+    }
+
+    /** Publish the entire registration snapshot before invoking even the first user callback. */
+    static void deliverExpiry(List<CancellationToken> participants) {
+        List<CancellationToken> affected = new ArrayList<>();
+        for (CancellationToken token : participants) {
+            token.confirmDeadline();
+            CancellationToken source = token.origin();
+            if (source.state() == TIMEOUT) {
+                CancellationToken group = source.parent;
+                if (source.escalateMemberTimeout && group != null && group.state() == TIMEOUT) {
+                    source = group;
+                }
+                source.collect(affected);
+            }
+        }
+        deliver(affected);
+        for (CancellationToken token : participants) {
+            ListenableFuture<?> work = token.boundWork;
+            if (work != null && token.lateDeadline == LateDeadline.CANCEL_WORK && token.state() == COMPLETED) {
+                // Even a completed business outcome can still have a blocked submitter.
+                work.cancel(true);
+            }
+        }
+    }
+
+    /** Failed admission cannot rely on a pending parent broadcast to run aborts. */
+    void commitAncestorCancellation() {
+        if (confirmCancellation() && state() == PROPAGATED_CANCELLED) {
+            deliverCancellation();
+        }
+    }
+
+    /** Register before rechecking the path. Helpers can publish a decision before notification. */
     void addStateListener(Consumer<State> listener) {
         stateListeners.add(Objects.requireNonNull(listener, "listener cannot be null"));
     }
@@ -462,22 +471,112 @@ final class CancellationToken extends CancellationTarget {
         return stateListeners.size();
     }
 
-    /** Commits a terminal transition from {@code RUNNING}, notifying state listeners when it wins. */
-    private boolean transitionTo(State terminal) {
+    @VisibleForTesting
+    int linkedChildCount() {
+        return children.size();
+    }
+
+    /** State publication must never depend on an action supplied by another execution. */
+    private boolean publish(State terminal) {
         if (!state.compareAndSet(RUNNING, terminal)) {
             return false;
         }
-        ParentCancellationLink link = parentCancellationLink;
-        if (link != null) {
-            link.releaseChild();
+        if (parent != null && terminal != PROPAGATED_CANCELLED && !(terminal == TIMEOUT && escalateMemberTimeout)) {
+            parent.children.remove(this);
         }
         RequestCancellationLink cancellation = requestCancellationLink;
         if (cancellation != null) {
             cancellation.sever();
             requestCancellationLink = null;
         }
-        notifyStateListeners(terminal);
         return true;
+    }
+
+    private boolean transitionTo(State terminal) {
+        if (!publish(terminal)) {
+            return false;
+        }
+        if (terminal == COMPLETED) {
+            children.clear();
+            notifyStateListeners(terminal);
+            retireIfSettled();
+        } else {
+            deliverCancellation();
+        }
+        return true;
+    }
+
+    private void deliverCancellation() {
+        List<CancellationToken> affected = new ArrayList<>();
+        collect(affected);
+        deliver(affected);
+    }
+
+    /** Children helped by a checkpoint remain linked until their broadcast claims them. */
+    private void collect(List<CancellationToken> affected) {
+        if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
+            return;
+        }
+        int start = affected.size();
+        affected.add(this);
+        for (int i = start; i < affected.size(); i++) {
+            CancellationToken node = affected.get(i);
+            for (CancellationToken child : node.children) {
+                child.publish(PROPAGATED_CANCELLED);
+                boolean escalated = child.escalateMemberTimeout && child.state() == TIMEOUT && node.state() == TIMEOUT;
+                if ((child.state() == PROPAGATED_CANCELLED || escalated)
+                        && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
+                    affected.add(child);
+                }
+            }
+            node.children.clear();
+        }
+        if (parent != null) {
+            parent.children.remove(this);
+        }
+    }
+
+    private static void deliver(List<CancellationToken> affected) {
+        // Ordinary losing failure callbacks may drain after publication. A deadline
+        // helper must leave the aborts and interruption to the alarm.
+        if (!affected.isEmpty() && affected.get(0).originState() != TIMEOUT) {
+            for (CancellationToken node : affected) {
+                node.delivery.set(Delivery.DRAINABLE);
+            }
+        }
+        for (CancellationToken node : affected) {
+            node.notifyStateListeners(node.state());
+        }
+        Error first = null;
+        for (int i = affected.size() - 1; i >= 0; i--) {
+            try {
+                affected.get(i).finishDelivery();
+            } catch (Error failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    ParRuntime.suppressCleanupFailure(first, failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
+    private void finishDelivery() {
+        delivery.set(Delivery.DRAINABLE);
+        State committed = state();
+        // A deciding aggregate (including a race) has its own completion-before-drain order.
+        if (committed == PROPAGATED_CANCELLED || committed == TIMEOUT || committed == CANCELLED) {
+            runListener(() -> futureToken.cancel(true));
+            ListenableFuture<?> work = boundWork;
+            if (work != null) {
+                runListener(() -> work.cancel(true));
+            }
+        }
+        delivery.set(Delivery.FINISHED);
+        retireIfSettled();
     }
 
     @Override
@@ -491,48 +590,25 @@ final class CancellationToken extends CancellationTarget {
             try {
                 listener.accept(newState);
             } catch (Throwable failure) {
-                rememberCancellationFailure();
-                try {
-                    LOGGER.warn("CancellationToken state listener failed", failure);
-                } catch (Throwable ignored) {
-                }
+                listenerFailed(failure);
             }
         }
     }
 
-    /**
-     * The parent side of a parent→child cancellation link.
-     *
-     * <p>The parent's completion listener reaches the child only through this holder. {@link
-     * #parentFinished()} runs when the parent's future completes; it propagates the cancellation
-     * only while the child is still running. {@link CancellationToken#transitionTo} releases this
-     * link's child reference when the child commits any terminal state, so a completed child token —
-     * including the business results carried by its {@code futureToken} — stays collectable instead
-     * of being pinned by the parent's pending listener list for the parent's whole lifetime.
-     */
-    private static final class ParentCancellationLink {
-
-        private final CancellationToken parent;
-        private @Nullable CancellationToken child;
-
-        ParentCancellationLink(CancellationToken parent, CancellationToken child) {
-            this.parent = parent;
-            this.child = child;
+    /** Keep a broken listener from cutting off the remaining branches or cleanup metrics. */
+    private void runListener(Runnable listener) {
+        try {
+            listener.run();
+        } catch (RuntimeException failure) {
+            listenerFailed(failure);
         }
+    }
 
-        void parentFinished() {
-            CancellationToken linked = child;
-            if (linked == null || !parent.state().shouldInterruptCurrentThread()) {
-                return;
-            }
-            if (linked.transitionTo(PROPAGATED_CANCELLED)) {
-                linked.futureToken.cancel(true);
-            }
-        }
-
-        /** Drops the child reference; called exactly once by the child's own terminal transition. */
-        void releaseChild() {
-            child = null;
+    private void listenerFailed(Throwable failure) {
+        rememberCancellationFailure();
+        try {
+            LOGGER.warn("CancellationToken state listener failed", failure);
+        } catch (Throwable ignored) {
         }
     }
 

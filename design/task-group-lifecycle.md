@@ -271,12 +271,13 @@ member token parent        = group token
 member deadline            = min(requested member deadline, group deadline)
 ```
 
-An [empty group](cancellation-propagation.md#deadline-clock-domain) keeps the clock domain
-without retaining a parent listener. The structural parent supplies the waiter for [group waits](task-group-observability-and-verification.md#group-waits).
-The [token hierarchy](task-group-cancellation.md#token-structure) propagates outer cancellation
-through the parent listener wired at construction, without polling. Apply the
-[committed reason mapping](task-group-cancellation.md#outcome-attribution-mapping)
-even when the outer scope times out or the group already committed its own state.
+The structural parent supplies the waiter when a group waits for its members.
+The group [registers with its cancellation parent](cancellation-propagation.md#parent-listener-release)
+and independently with its [effective deadline](cancellation-propagation.md#deadline-clock-domain).
+An empty group keeps the clock domain and needs neither registration. Outer
+completion cannot grant a new budget to work still running after its future
+settled. Apply the [local attribution rules](task-group-cancellation.md#outcome-attribution-mapping)
+even when the outer scope has already timed out.
 
 ## 6. State machine and completion conditions <a id="group-convergence" data-invariant></a>
 

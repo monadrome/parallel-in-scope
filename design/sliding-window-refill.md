@@ -113,7 +113,9 @@ command finish before the second enters user code. All three futures can then
 be settled while the batch still awaits the second execution's exit. Under
 the default `FAIL_FAST` policy, cancelling an element can cancel its siblings.
 
-## Residuals
-
-- Each historical (terminal) child batch still accumulates one `ParentCancellationLink` node constant on
-  the parent token's listener stack — see the residual record in [cancellation propagation](cancellation-propagation.md#parent-listener-release).
+The last refill can block in `execute()` after the executor has run the task.
+All element results can then be available with `submitCanceller` still pending.
+The [deadline registration](cancellation-propagation.md#deadline-clock-domain)
+must still cover that signal under both join policies. Cancelling the signal
+releases the logical wait for submission. It cannot force a blocked executor
+call to return on the waiting caller's own thread.

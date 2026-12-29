@@ -22,14 +22,15 @@ why work should stop. Interruption helps the execution observe that decision.
 1. **Prepare and bind.** [Binding before handoff](cancellation-propagation.md#bind-protocol)
    covers inline execution and expiry during submission.
 2. **Commit and propagate.** [Token transitions](cancellation-propagation.md#token-commit)
-   order listener notification and cascade, including the losing-timer exception for races.
+   separate path confirmation from delivery. Propagation publishes decisions
+   before notifying listeners and cancelling bound futures.
    The [Guava bridge](cancellation-propagation.md#setfuture-cancel-bridge) handles cancellation
    before bind.
 3. **Deliver.** Follow the [execution claim](task-termination-and-scope.md#execution-claim),
    [runner handshake](interruption-contract.md#cancel-interrupt-delivery) and
    [borrowed-thread restoration](interruption-contract.md#borrowed-thread-isolation).
-4. **Observe.** [Wait windows and aborts](interruption-contract.md#checkpoint-waits) can
-   react during notification. [Checkpoint markers](interruption-contract.md#task-code-rules)
+4. **Observe.** [Checkpoints and new aborts](interruption-contract.md#checkpoint-waits) can
+   respond before broadcast delivery. [Checkpoint markers](interruption-contract.md#task-code-rules)
    affect late logging.
 5. **Classify and exit.** Distinguish [task reasons](task-group-cancellation.md#outcome-attribution-mapping),
    [scope selection](task-termination-and-scope.md#scope-termination) and

@@ -31,6 +31,11 @@ for (int i = 0; i < items.size(); i++) {
 deadline expiry and does nothing outside a scoped task. `rawCheckpoint()` also
 honors the thread's interrupt flag, even outside a task, and leaves it set.
 
+A checkpoint can detect a shared timeout before the timer runs. By the
+time it throws, the scopes on that call path can recognize the cancellation.
+It does not wait for siblings or run existing abort actions. Other tasks can
+still be waiting for notification.
+
 ## Give a client the remaining budget <a id="client-budget"></a>
 
 `Checkpoints.remaining()` reads the current task's budget, capped by its ancestors.
@@ -127,15 +132,23 @@ try (Statement statement = connection.createStatement();
 The abort must **prevent a later start**. Cancellation can win just before
 `execute()`. A driver whose `Statement.cancel()` only stops an active query
 would miss that case. Use a fast, nonblocking action safe to run concurrently
-with the call. It runs on the cancelling thread, which may be a timer, sibling,
-`cancelOn` completer or race winner. A slow abort delays other tasks.
+with the call. It can run on a deadline worker, a sibling, the thread completing
+`cancelOn` or a race winner. A slow abort can delay other aborts and interrupts.
 
-- Any cancellation source can trigger the abort, at most once. Success never does.
+- Any cancellation source can trigger each registration at most once.
+  Even a successful race cancels unfinished candidates.
 - If already cancelled or expired, registration runs the abort immediately on your
   thread and returns normally. Outside a task it registers nothing.
 - Closing the registration or finishing the task disarms it. An abort that already
   started may still finish. Exceptions from the abort itself are logged at `DEBUG`
   and leave the result unchanged.
+
+If a socket closes mid-read, the reader might return a shorter response
+without throwing. **Once an abort starts for this execution**, a subsequent
+return value or `Exception` counts as cancellation. An `Error` still counts
+as a failure. Before any abort starts, a normal return (including `null`)
+can still succeed if it settles first. Registering the hook alone changes
+no outcome. Once cancellation settles the task, later results cannot replace it.
 
 ## Logging after cancellation
 
@@ -170,7 +183,7 @@ The last column describes tasks affected by the event. Already settled results s
 |---|---|---|
 | A [`cancelOn` signal](../user-guide.md#request-cancellation) completed in any way and won | `CANCELLED_BY_CALLER` | Tasks cancelled by the scope report `CANCELLED_BY_PARENT_SCOPE`. |
 | A parent cancelled the nested scope for a reason other than timeout | `CANCELLED_BY_PARENT_SCOPE` | `CANCELLED_BY_PARENT_SCOPE` |
-| The effective deadline expired, including an inherited deadline | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
+| A timeout won, including one inherited from a parent | `DEADLINE_EXCEEDED` | `DEADLINE_EXCEEDED` |
 | A mapper or group member failed during `runAll()` under `FAIL_FAST` | `FAILED` | The task keeps its failure. Unfinished siblings cancelled by fail-fast report `ABORTED_BY_FAIL_FAST`, including those awaiting submission. |
 | An adopted future was cancelled directly under `FAIL_FAST` | `CANCELLED_BY_MEMBER` | The member reports `CANCELLED_BY_CALLER`. Siblings cancelled by the group report `CANCELLED_BY_PARENT_SCOPE`. |
 | A mapper or member failed, or an adopted future was cancelled directly, under `AWAIT_ALL` | `FAILED` for failure, `CANCELLED_BY_MEMBER` for direct member cancellation alone | The member keeps its failure or direct `CANCELLED_BY_CALLER`. Siblings continue. A skipped combine reports `ABORTED_BY_FAIL_FAST` if the scope was still active when the last member settled. |
@@ -178,7 +191,9 @@ The last column describes tasks affected by the event. Already settled results s
 | A race won with `k` successes | `SUCCESS` | Unfinished candidates cancelled by the win report `QUORUM_REACHED`. |
 | A miss made `k` successes impossible | The deciding candidate's failure or cancellation | Remaining candidates cancelled by that decision report `ABORTED_BY_FAIL_FAST`. |
 
-Among request, deadline and parent cancellations, the first to commit wins. In ordinary batches and
+Each scope accepts its own first decision. A nested scope can still finish
+or reach quorum after its parent times out if it wins the race with notification.
+Passing the cutoff alone does not change a result. In ordinary batches and
 groups, [a recorded failure takes priority](../user-guide.md#scope-termination). Without a failure,
 a group names the first directly cancelled member in declaration order if there is one.
 [Batch submission rejection](../user-guide.md#join-policy) can stop later submissions even under `AWAIT_ALL`.
@@ -195,7 +210,13 @@ Outer batch ["A", "B", "C"]
   └── C → inner batch [4, 5, 6]
 ```
 
-If B fails first under `FAIL_FAST`, the outer batch reports B's failure. Still-running
-A and C get `ABORTED_BY_FAIL_FAST`. Their unfinished children get
-`CANCELLED_BY_PARENT_SCOPE` from the outer batch, then respond at a checkpoint
-or interruptible wait. Blocking I/O still depends on the client.
+If B fails first under `FAIL_FAST`, the outer batch reports B's failure.
+A and C report `ABORTED_BY_FAIL_FAST` if that cancellation stops them.
+Their nested batches can accept the cancellation as `CANCELLED_BY_PARENT_SCOPE`.
+Blocking I/O still depends on the client.
+
+Passing a `CancellationException` or `InterruptedException` from one task to
+another through application code does not transfer cancellation. If a group
+member throws that exception and neither the member nor its group has accepted
+cancellation at settlement, the group records a user failure. This can trigger
+`FAIL_FAST`. Check `termination()` before deciding to retry.

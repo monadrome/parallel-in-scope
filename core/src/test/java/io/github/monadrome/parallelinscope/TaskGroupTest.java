@@ -630,18 +630,20 @@ class TaskGroupTest {
     void groupTimeoutPropagatesThroughSkippedMemberBindIntoNestedBatch() throws Exception {
         ExecutorService outer = Executors.newSingleThreadExecutor();
         ExecutorService inner = Executors.newSingleThreadExecutor();
+        ManualClock clock = new ManualClock();
         ParRuntime global = ParRuntime.builder()
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
                 .register(ParId.of("outer"), outer)
                 .register(ParId.of("inner"), inner)
                 .build();
         AtomicReference<CancellationToken> memberToken = new AtomicReference<>();
         AtomicReference<CancellationToken> nestedToken = new AtomicReference<>();
         AtomicReference<ListenableFuture<?>> nestedFuture = new AtomicReference<>();
-        CountDownLatch nestedRunning = new CountDownLatch(1);
+        CountDownLatch nestedReady = new CountDownLatch(2);
         try {
-            // The member inherits the group deadline, so its token is never bound; propagation to
-            // the nested batch rides the token constructor listener chain alone.
-            TaskGroup<Void> group = global.groupDraft("nested-propagation", Duration.ofMillis(50))
+            // The group and nested batch share an alarm. The unbound member still links them.
+            TaskGroup<Void> group = global.groupDraft("nested-propagation", TIMEOUT)
                     .par(KEY_MEMBER_INTEGER, global.par(ParId.of("outer")), () -> {
                         memberToken.set(Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext()
@@ -653,7 +655,7 @@ class TaskGroupTest {
                                             nestedToken.set(Objects.requireNonNull(TaskExecutionContext.current())
                                                     .multiTaskContext()
                                                     .cancellationToken());
-                                            nestedRunning.countDown();
+                                            nestedReady.countDown();
                                             try {
                                                 new CountDownLatch(1).await(10, TimeUnit.SECONDS);
                                             } catch (InterruptedException interrupted) {
@@ -663,35 +665,26 @@ class TaskGroupTest {
                                         },
                                         BatchOptions.inheritTimeout("nested"));
                         nestedFuture.set(nested.results().get(0));
-                        try {
-                            return nested.results().get(0).get(10, TimeUnit.SECONDS);
-                        } catch (Exception failure) {
-                            throw new RuntimeException(failure);
-                        }
+                        nestedReady.countDown();
+                        return nested.results().get(0).get(10, TimeUnit.SECONDS);
                     })
                     .submitAll();
-            assertThat(nestedRunning.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(nestedReady.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(clock.pendingHandles()).isOne();
+            clock.advance(TIMEOUT);
             TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
-            // Two timers share the group deadline: the group token's own and the nested batch's
-            // (both inherit the same instant). If the group timer wins, the group converges as
-            // TIMEOUT; if the nested timer wins, the member surfaces the nested cancellation as a
-            // failure while the group token is still RUNNING, and the group adopts the recorded
-            // member failure as a user failure. Either way the deadline reached every level
-            // (asserted below).
-            assertThat(result.termination().kind()).isIn(ScopeTermination.Kind.CANCELLED, ScopeTermination.Kind.FAILED);
-            // The member token is never bound, so only constructor-listener propagation from the
-            // group token can move it; await the cascade, which runs after the group converges.
-            Awaitility.await()
-                    .atMost(2, TimeUnit.SECONDS)
-                    .until(() -> Objects.requireNonNull(memberToken.get()).state()
-                                    == CancellationToken.State.PROPAGATED_CANCELLED
-                            && Objects.requireNonNull(nestedToken.get()).state() != CancellationToken.State.RUNNING
-                            && Objects.requireNonNull(nestedFuture.get()).isCancelled());
-            // The nested batch inherits the group deadline, so its own timer races the propagated
-            // cancellation; either terminal state attests the deadline reached the nested batch.
-            assertThat(Objects.requireNonNull(nestedToken.get()).state())
-                    .isIn(CancellationToken.State.PROPAGATED_CANCELLED, CancellationToken.State.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("member")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
+            for (CancellationToken token :
+                    List.of(Objects.requireNonNull(memberToken.get()), Objects.requireNonNull(nestedToken.get()))) {
+                assertThat(token.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+                assertThat(token.originState()).isEqualTo(CancellationToken.State.TIMEOUT);
+            }
+            assertThat(Objects.requireNonNull(nestedFuture.get()).isCancelled()).isTrue();
+            assertThat(clock.pendingHandles()).isZero();
         } finally {
             global.close();
             outer.shutdownNow();

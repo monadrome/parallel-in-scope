@@ -328,13 +328,13 @@ class VirtualDeadlineTest {
     @Test
     void memberBindSurvivesShutdownAndCancellationRacingGroupStartup() throws Exception {
         // The retained reviewer race, end to end: a nested group's tighter member bind is still
-        // arming its deadline — the third arming on the inherited domain scheduler — while both
+        // arming its deadline — the second arming on the shared scheduler — while both
         // runtimes close and an outer sibling fails fast. Startup must converge to the
         // cancellation result, never throw RejectedExecutionException out of runAll.
         ManualClock clock = new ManualClock();
         ExecutorService outerPool = Executors.newFixedThreadPool(2);
         ExecutorService innerPool = Executors.newFixedThreadPool(2);
-        PausingScheduler pausing = new PausingScheduler(3);
+        PausingScheduler pausing = new PausingScheduler(2);
         ParRuntime outer = ParRuntime.builder()
                 .register(ParId.of("outer"), outerPool)
                 .ticker(clock.ticker())
@@ -386,7 +386,7 @@ class VirtualDeadlineTest {
             // close both runtimes, and wait out the sibling's fail-fast cascade. The release must
             // not race propagation: the outer drain proves the outer member futures are cancelled,
             // and the inner drain proves the nested member future is cancelled — which Guava's
-            // cancel ordering (ParentCancellationLink listeners before the delegate cascade) guarantees
+            // cancel ordering (state publication before the delegate cascade) guarantees
             // happens only after the nested token committed its propagated terminal state.
             pausing.shutdownDelegate();
             inner.close();

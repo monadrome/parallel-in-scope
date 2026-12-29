@@ -71,7 +71,7 @@ final class ScopeJoin {
         return token.bindOutcome(
                 allFutures,
                 timer,
-                commit -> joinOutcome(futures, allFutures, failFast, commit),
+                commit -> joinOutcome(token, futures, allFutures, failFast, commit),
                 CancellationToken.LateDeadline.CANCEL_WORK);
     }
 
@@ -114,6 +114,7 @@ final class ScopeJoin {
      * COMPLETED} on success, and under fail-fast {@code FAIL_FAST} plus cancellation on failure.
      */
     private static ListenableFuture<?> joinOutcome(
+            CancellationToken token,
             List<? extends ListenableFuture<?>> futures,
             ListenableFuture<?> allFutures,
             boolean failFast,
@@ -134,7 +135,7 @@ final class ScopeJoin {
                          * futureToken bridge, after another transition already committed. */
                         if (failFast) {
                             commit.tryCommit(FAIL_FAST);
-                            allFutures.cancel(true);
+                            token.drain(allFutures);
                         }
                     }
                 },

@@ -16,10 +16,10 @@ import org.slf4j.LoggerFactory;
  * wait windows of the {@link Checkpoints} blocking adapters.
  *
  * <p>An instance holds exactly one state listener on the execution's cancellation token, added
- * when the instance is created. When the token commits a cancelled state, the listener fires every
- * hook that is still armed, on the committing thread; a successful {@code COMPLETED} commit fires
- * nothing. Each hook fires at most once. A hook added after the commit is not fired by the
- * listener: its creator re-reads the token after adding it and acts on the cancellation itself.
+ * when the instance is created. After state publication the broadcasting thread fires the
+ * hooks that are still armed. A successful {@code COMPLETED} commit fires nothing. The
+ * registering thread also checks for cancellation after adding a hook. Whichever thread
+ * claims the registration first fires it exactly once.
  *
  * <p>Only the execution's own thread creates an instance, adds hooks, and calls {@link #close()};
  * any thread may fire or remove a hook. {@link #close()} runs at execution exit, disarms every hook

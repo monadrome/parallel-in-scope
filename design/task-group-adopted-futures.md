@@ -84,8 +84,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   `wasInterrupted()` in `afterDone`. A source's listener throwing when cancelled (including an
   `Error`) MUST only be logged `WARN` and MUST NOT escape into the group's cancellation
   cascade or cleanup: the cascade cancels bound futures one by one, and an escaping `Error`
-  would leave the remaining members never cancelled — with the token already terminal, the
-  deadline no longer firing, and `runAll()` hanging forever. A throwing listener also makes
+  could strand the remaining members even after the group committed cancellation.
+  A throwing listener also makes
   Guava skip the source's later listeners (possibly including this member's settle listener),
   so when the source has completed after the cancellation, the cancelling side performs the
   settle itself, exactly once. When `runAll()` throws before admission (runtime already closed,

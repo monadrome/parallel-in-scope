@@ -65,7 +65,10 @@ class GroupCancellationPropertyTest {
                             () -> {
                                 TaskExecutionContext caller = verifyNotNull(TaskExecutionContext.current());
                                 try (TaskGroup<String> group = draft.submitAll()) {
-                                    List<Long> expected = new ArrayList<>(List.of(now + outer, groupDue));
+                                    List<Long> expected = new ArrayList<>(List.of(now + outer));
+                                    if (groupDue < now + outer) {
+                                        expected.add(groupDue);
+                                    }
                                     if (memberDue < groupDue) {
                                         expected.add(memberDue);
                                     }

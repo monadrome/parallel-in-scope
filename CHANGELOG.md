@@ -67,6 +67,15 @@
 
 ### Fixed
 
+- Nested batches and groups now share one timer for an inherited deadline.
+  A checkpoint that detects expiry first lets the enclosing scopes recognize
+  the timeout before the task responds. A late notification for a finished
+  member with a shorter timeout cannot cancel its group.
+- Cancellation now reaches a batch's pending submission signal under both
+  join policies, even when all elements have settled and a refill is still
+  blocked in the executor. A blocked handoff on the caller's own thread
+  can still delay return.
+
 - At the maximum clock reading, a checkpoint could cancel an internal task
   with no deadline even though its remaining budget was positive. Binding
   and checkpoints now agree. Public timeouts still resolve to finite

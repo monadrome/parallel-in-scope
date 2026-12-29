@@ -88,8 +88,9 @@ Required:
 5. register all `MemberState`s with the Group and publish the complete members registry;
 6. an empty group publishes `SUCCESS` immediately and returns, creating no timer and
    registering no request source; a non-empty group registers the declared request sources
-   after all preparation succeeds, then completes the group/member binds and the Group deadline
-   timer;
+   after all preparation succeeds, then completes the group and
+   [tighter member deadline registrations](task-group-cancellation.md#group-deadline)
+   before handoff.
 7. submit the same prepared future to each target executor in declaration order (still within
    the same admission);
 8. leave admission after the submission loop. [Convergence](task-group-lifecycle.md#group-convergence)
@@ -141,9 +142,10 @@ to wait on. The group draft also abandons any unconnected adopted sources.
 
 A failure to
 register the request or bind the deadline MUST terminate that token, sever the
-request and parent links, release the timer and cancel every prepared task and
-the submission signal. This includes the deferred combine and any positions
-outside the window. A signal can retain a listener before throwing, and a
+request and parent links, cancel every prepared task and the submission signal,
+and release its own deadline registration. Cancellation includes the deferred
+combine and any positions outside the window. Other scopes keep their coverage.
+A signal can retain a listener before throwing, and a
 cancelled token can still have pending work after a callback interrupted the
 cascade. Attempt each cleanup separately and suppress distinct failures on the
 original exception. Failing registration starts no mapper. The request source

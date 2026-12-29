@@ -38,7 +38,8 @@ httpPar.batch("fetch", Duration.ofSeconds(5))
 ```
 
 需要给成员或汇合单独分配预算时，用任务组的 `TaskOptions.timeout(Duration)`。
-组预算仍是上限，更紧的成员截止时间到期会使整组超时。
+组预算仍是上限，成员超时会使整组超时。若希望成员自行处理这次超时，
+把较短的超时设在[嵌套批次](../user-guide.md#nested)或客户端的单次调用上。
 
 ### 无 deadline 工厂（`unbounded()`）
 
@@ -47,7 +48,7 @@ httpPar.batch("fetch", Duration.ofSeconds(5))
 限定为显式超时或继承预算能让漏写预算在编译期暴露，`unbounded()` 会削弱这层保护。
 
 长任务可以设宽松的运维上界，例如 `par.batch("nightly-rebuild", Duration.ofHours(6))`。
-每个作用域的定时器在结果确定后移除。嵌套批次用 `par.batchInheriting(name)`。
+嵌套批次可用 `par.batchInheriting(name)` 共享这一截止时间。
 `ChronoUnit.FOREVER.getDuration()` 也会解析为有限时间，默认清理等待却可能长得近乎无限。
 取消后无需等待执行退出时设 `closeGrace(Duration.ZERO)`。
 
