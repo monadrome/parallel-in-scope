@@ -353,7 +353,7 @@ class InterruptionBoundaryPropertyTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void theFirstAncestorDecisionReachesTheLeafBeforeNotifications(boolean parentFirst) {
+    void nearestCommittedAncestorWinsDuringNestedNotifications(boolean parentFirst) {
         for (State farther : List.of(State.CANCELLED, State.TIMEOUT, State.FAIL_FAST)) {
             for (State nearer : List.of(State.TIMEOUT, State.CANCELLED)) {
                 ManualClock clock = new ManualClock();

@@ -492,6 +492,61 @@ class CancellationHooksTest {
     }
 
     @Test
+    void aTimedAdapterThrowsForAnAncestorFailFastThatHasNotReachedItsTokenYet() throws Exception {
+        ManualClock clock = new ManualClock();
+        CancellationToken group = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
+        MultiTaskContext member = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("member", Duration.ofSeconds(30)).spec(), 1)
+                .cancellationParent(group)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        CancellationToken token = member.cancellationToken();
+        CancellationToken child = new CancellationToken(token);
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        TokenPublicationGate.pauseAfterCommit(CancellationToken.State.FAIL_FAST, group, committed, release, resumed);
+        ExecutorService publisher = Executors.newSingleThreadExecutor();
+        try {
+            CountDownLatch waiting = new CountDownLatch(1);
+            var decision = publisher.submit(() -> {
+                assertThat(waiting.await(5, TimeUnit.SECONDS)).isTrue();
+                group.failFastCancel();
+                return true;
+            });
+            Semaphore unavailable = new Semaphore(0) {
+                @Override
+                public boolean tryAcquire(int permits, long timeout, TimeUnit unit) throws InterruptedException {
+                    waiting.countDown();
+                    assertThat(committed.await(5, TimeUnit.SECONDS)).isTrue();
+                    assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
+                    clock.advanceWithoutFiring(Duration.ofSeconds(31));
+                    throw new InterruptedException("wait interrupted before propagation");
+                }
+            };
+            try {
+                assertThatThrownBy(() -> runInTask(
+                                member, () -> Checkpoints.checkTryAcquire(unavailable, Duration.ofSeconds(60))))
+                        .isInstanceOf(CheckpointCancellation.class)
+                        .hasCauseInstanceOf(InterruptedException.class);
+                assertThat(Thread.interrupted()).isTrue();
+                assertThat(token.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+                assertThat(token.originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
+                assertThat(child.state()).isEqualTo(CancellationToken.State.RUNNING);
+                assertThat(resumed.isDone()).isFalse();
+            } finally {
+                release.countDown();
+            }
+            assertThat(decision.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(resumed.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(child.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+            assertThat(child.originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
+        } finally {
+            publisher.shutdownNow();
+        }
+    }
+
+    @Test
     void aTimedAdapterSeesTheAncestorFailFastDuringDeliveryEvenAfterItsOwnDeadline() throws Exception {
         ManualClock clock = new ManualClock();
         CancellationToken group = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
