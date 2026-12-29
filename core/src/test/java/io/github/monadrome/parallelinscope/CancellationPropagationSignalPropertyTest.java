@@ -420,7 +420,7 @@ class CancellationPropagationSignalPropertyTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void losingFailFastStillInterruptsBeforeTheWinningListenerReturns(boolean directCancel) {
+    void losingFailFastStillInterruptsBeforeTheWinningListenerReturns(boolean directCancel) throws Exception {
         for (int count : List.of(1, 2, 4)) {
             for (int index = 0; index <= count; index++) {
                 CancellationToken token = CancellationToken.create();
@@ -433,7 +433,9 @@ class CancellationPropagationSignalPropertyTest {
                 assertFalse(ScopeJoin.bind(token, inputs, submission, new ManualClock().scheduler())
                         .isDone());
                 List<Boolean> stopped = new ArrayList<>();
-                token.addStateListener(state -> {
+                // Once all live aborts have been notified, a losing failure can assist even if
+                // the winning cancellation is still running its bridge listener.
+                TokenPublicationGate.beforeDelegateCancellation(token, () -> {
                     if (directCancel) trigger.cancel(false);
                     else trigger.setException(new Exception());
                     stopped.add(siblings.stream().allMatch(sibling -> sibling.isCancelled() && sibling.wasInterrupted())
