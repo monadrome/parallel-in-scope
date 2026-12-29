@@ -213,7 +213,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
       "mutations": [
         {
-          "find": "            recover(failure, token, token::cancel);",
+          "find": "            recover(failure, token, token::cancelForStartupFailure);",
           "replace": "        // Leave the failed token linked to its parent."
         }
       ],
@@ -245,8 +245,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            admission.recover(failure, token, token::releaseDeadline);",
-          "replace": "            // Leave the member timer to its completion listener."
+          "find": "            admission.retireStartup(token, failure);",
+          "replace": "            admission.recover(failure, token, token::cancelForStartupFailure);"
         }
       ],
       "tests": "TaskGroupRollbackRaceTest#failedHandoffRetiresATighterDeadlineWhileParentCancellationIsInAnAbortHook",
