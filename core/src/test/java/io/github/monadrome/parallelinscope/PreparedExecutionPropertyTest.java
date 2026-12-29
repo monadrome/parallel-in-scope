@@ -262,10 +262,10 @@ class PreparedExecutionPropertyTest {
             AtomicBoolean restored = new AtomicBoolean();
             Thread worker =
                     new Thread(() -> {
-                        Thread.currentThread().interrupt();
                         try {
+                            Thread.currentThread().interrupt();
                             prepared.command.run();
-                        } catch (SecurityException failure) {
+                        } catch (Throwable failure) {
                             observed.set(failure);
                         } finally {
                             restored.set(Thread.currentThread().isInterrupted());

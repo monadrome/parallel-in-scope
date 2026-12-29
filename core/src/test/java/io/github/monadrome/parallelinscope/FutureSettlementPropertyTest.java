@@ -39,15 +39,16 @@ class FutureSettlementPropertyTest {
             for (Object value : Arrays.asList(null, new Object(), new Exception())) {
                 Promise future = new Promise();
                 CancellationException failure = new CancellationException();
-                AtomicInteger calls = new AtomicInteger();
-                future.addListener(calls::incrementAndGet, Runnable::run);
+                AtomicInteger initialCalls = new AtomicInteger();
+                AtomicInteger addedCalls = new AtomicInteger();
+                future.addListener(initialCalls::incrementAndGet, Runnable::run);
                 boolean registered = false;
                 String winner = null;
                 for (String action : order) {
                     String input = order + " at " + action + " value=" + value;
                     if (action.equals("listen")) {
                         registered = true;
-                        future.addListener(calls::incrementAndGet, Runnable::run);
+                        future.addListener(addedCalls::incrementAndGet, Runnable::run);
                     } else {
                         boolean accepted = action.equals("value")
                                 ? future.set(value)
@@ -58,7 +59,8 @@ class FutureSettlementPropertyTest {
                         if (winner == null) winner = action;
                     }
                     assertEquals(winner != null, future.isDone(), input);
-                    assertEquals(winner == null ? 0 : registered ? 2 : 1, calls.get(), input);
+                    assertEquals(winner == null ? 0 : 1, initialCalls.get(), input + " initial listener");
+                    assertEquals(winner != null && registered ? 1 : 0, addedCalls.get(), input + " added listener");
                     assertEquals("interrupt".equals(winner), future.wasInterrupted(), input);
                     boolean cancelled = "interrupt".equals(winner) || "cancel".equals(winner);
                     assertEquals(cancelled, future.isCancelled(), input);

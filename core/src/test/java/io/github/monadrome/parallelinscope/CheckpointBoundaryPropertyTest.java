@@ -205,7 +205,10 @@ class CheckpointBoundaryPropertyTest {
     @EnumSource(TimeUnit.class)
     void durationAndUnitOverloadsMatchSingleJdkAttempts(TimeUnit unit) throws Exception {
         long perUnit = unit.toNanos(1);
-        for (long amount : new long[] {-MAX / perUnit, -1, 0, 1, MAX / perUnit, Long.MAX_VALUE / 86400}) {
+        long largePositive = Math.max(1, TimeUnit.MINUTES.toNanos(1) / perUnit);
+        for (long amount :
+                new long[] {Long.MIN_VALUE / 86400, -MAX / perUnit, -1, 0, 1, largePositive, MAX / perUnit, MAX / 86400
+                }) {
             BigInteger exact = BigInteger.valueOf(amount).multiply(BigInteger.valueOf(perUnit));
             BigInteger[] parts = exact.divideAndRemainder(BigInteger.TEN.pow(9));
             Duration duration = Duration.ofSeconds(parts[0].longValueExact(), parts[1].longValueExact());
@@ -215,44 +218,70 @@ class CheckpointBoundaryPropertyTest {
             for (boolean ready : List.of(true, false)) {
                 if (!ready && amount > 0) continue;
                 int initial = ready ? 3 : 1;
-                String input = "amount=" + amount + " ready=" + ready;
                 Semaphore jdk = new Semaphore(initial);
                 boolean acquired = jdk.tryAcquire(2, bounded, TimeUnit.NANOSECONDS);
-                for (boolean byDuration : List.of(true, false)) {
-                    AtomicInteger attempts = new AtomicInteger();
-                    Semaphore actual = new Semaphore(initial) {
-                        @Override
-                        public boolean tryAcquire(int permits, long timeout, TimeUnit timeUnit)
-                                throws InterruptedException {
-                            if (attempts.incrementAndGet() > 1) throw new AssertionError(input);
-                            return super.tryAcquire(permits, timeout, timeUnit);
+                Object value = new Object();
+                CompletableFuture<Object> reference = new CompletableFuture<>();
+                if (ready) reference.complete(value);
+                else assertThrows(TimeoutException.class, () -> reference.get(bounded, TimeUnit.NANOSECONDS));
+
+                for (long cap : List.of(MAX, 10L, 3L)) {
+                    try (Context context = new Context(cap == MAX ? Entry.OUTSIDE : Entry.RUNNING)) {
+                        if (cap != MAX) context.advance(10 - cap);
+                        for (boolean byDuration : List.of(true, false)) {
+                            String input =
+                                    "amount=" + amount + " ready=" + ready + " cap=" + cap + " duration=" + byDuration;
+                            BudgetProbe permitBudget = new BudgetProbe(bounded, cap, input + " semaphore");
+                            Semaphore actual = new Semaphore(initial) {
+                                @Override
+                                public boolean tryAcquire(int permits, long timeout, TimeUnit timeUnit)
+                                        throws InterruptedException {
+                                    permitBudget.record(timeout, timeUnit);
+                                    assertEquals(2, permits, input);
+                                    return super.tryAcquire(permits, 0, TimeUnit.NANOSECONDS);
+                                }
+                            };
+                            boolean taken = byDuration
+                                    ? Checkpoints.checkTryAcquire(actual, 2, duration)
+                                    : Checkpoints.checkTryAcquire(actual, 2, amount, unit);
+                            assertEquals(acquired, taken, input);
+                            assertEquals(jdk.availablePermits(), actual.availablePermits(), input);
+                            assertEquals(1, permitBudget.attempts, input);
+
+                            BudgetProbe readBudget = new BudgetProbe(bounded, cap, input + " future");
+                            FutureTask<Object> future = new FutureTask<Object>(() -> value) {
+                                @Override
+                                public Object get() {
+                                    throw new AssertionError("unbounded read " + input);
+                                }
+
+                                @Override
+                                public Object get(long timeout, TimeUnit timeUnit)
+                                        throws ExecutionException, InterruptedException, TimeoutException {
+                                    readBudget.record(timeout, timeUnit);
+                                    return super.get(0, TimeUnit.NANOSECONDS);
+                                }
+                            };
+                            if (ready) {
+                                future.run();
+                                assertSame(
+                                        reference.get(bounded, TimeUnit.NANOSECONDS),
+                                        byDuration
+                                                ? Checkpoints.checkGet(future, duration)
+                                                : Checkpoints.checkGet(future, amount, unit),
+                                        input);
+                            } else {
+                                assertThrows(
+                                        TimeoutException.class,
+                                        () -> {
+                                            if (byDuration) Checkpoints.checkGet(future, duration);
+                                            else Checkpoints.checkGet(future, amount, unit);
+                                        },
+                                        input);
+                            }
+                            assertEquals(1, readBudget.attempts, input);
+                            assertEquals(State.RUNNING, context.token.state(), input);
                         }
-                    };
-                    boolean taken = byDuration
-                            ? Checkpoints.checkTryAcquire(actual, 2, duration)
-                            : Checkpoints.checkTryAcquire(actual, 2, amount, unit);
-                    assertEquals(acquired, taken, input);
-                    assertEquals(jdk.availablePermits(), actual.availablePermits(), input);
-                    assertEquals(1, attempts.get(), input);
-                    CompletableFuture<Object> future = new CompletableFuture<>();
-                    Object value = new Object();
-                    if (ready) future.complete(value);
-                    if (ready) {
-                        assertSame(
-                                value,
-                                byDuration
-                                        ? Checkpoints.checkGet(future, duration)
-                                        : Checkpoints.checkGet(future, amount, unit),
-                                input);
-                    } else {
-                        assertThrows(TimeoutException.class, () -> future.get(bounded, TimeUnit.NANOSECONDS), input);
-                        assertThrows(
-                                TimeoutException.class,
-                                () -> {
-                                    if (byDuration) Checkpoints.checkGet(future, duration);
-                                    else Checkpoints.checkGet(future, amount, unit);
-                                },
-                                input);
                     }
                 }
             }
@@ -260,6 +289,36 @@ class CheckpointBoundaryPropertyTest {
     }
 
     private static final long MAX = Long.MAX_VALUE;
+
+    /** Checks the forwarded timeout before a zero-time JDK poll, even when a conversion has the wrong sign. */
+    private static final class BudgetProbe {
+        final long caller;
+        final long cap;
+        final String input;
+        final long start = System.nanoTime();
+        int attempts;
+
+        BudgetProbe(long bounded, long cap, String input) {
+            this.caller = Math.max(0, bounded);
+            this.cap = cap;
+            this.input = input;
+        }
+
+        void record(long timeout, TimeUnit unit) {
+            long now = System.nanoTime();
+            assertEquals(1, ++attempts, input);
+            // The manual scope clock stays fixed. Only the caller's budget can age between
+            // these two real-clock samples or saturate when converted to an absolute deadline.
+            long least = caller == MAX ? MAX : Math.max(0, caller - (now - start));
+            long most = caller > 0 && now >= MAX - caller ? MAX : caller;
+            long lower = Math.min(least, cap);
+            long upper = Math.min(most, cap);
+            long forwarded = unit.toNanos(timeout);
+            assertTrue(
+                    forwarded >= lower && forwarded <= upper,
+                    () -> input + " expected " + lower + ".." + upper + " ns but got " + forwarded);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

@@ -274,11 +274,17 @@ class BatchRacePropertyTest {
                 if (quorum > capacity) {
                     TerminationAssertions.assertScopeFailed(
                             result.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
-                    assertSame(
-                            rejection,
-                            assertThrows(SubmissionException.class, result::winnerValuesOrThrow, input)
-                                    .getCause(),
-                            input);
+                    // Each rejected position wraps the same executor error. The first miss beyond
+                    // the tolerance decides, even if later positions have the same cause.
+                    int deciding = capacity + (tasks.size() - quorum);
+                    assertEquals(deciding, race.decidingMiss(), input);
+                    ImmediateResult<Integer> miss = result.results().get(deciding);
+                    assertSame(miss.failureCause(), result.termination().failureCause(), input);
+                    assertSame(miss.throwable(), result.termination().failure(), input);
+                    SubmissionException thrown =
+                            assertThrows(SubmissionException.class, result::winnerValuesOrThrow, input);
+                    assertSame(miss.throwable(), thrown, input);
+                    assertSame(rejection, thrown.getCause(), input);
                     assertTrue(result.winnerIndices().isEmpty(), input);
                 } else {
                     List<Integer> expected = new ArrayList<>();
