@@ -291,7 +291,7 @@ the read error alone. Check for failure before using `throwable().getClass()`.
 Batch `reportString()` replaces each line break in the first failure message with a space.
 If reading the message throws, the report prints the exception class name.
 
-### Scope termination
+### Scope termination and failure priority <a id="scope-termination"></a>
 
 For ordinary batches and groups, failures take priority over cancellation. The first failure follows input or declaration order, with the combine last. An empty `failedTaskResult()` means no recorded failure. A timeout can still leave cancelled tasks. Check `termination()` before reporting success. [Races](#race-k) decide by quorum.
 
