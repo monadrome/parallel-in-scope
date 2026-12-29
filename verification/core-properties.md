@@ -368,7 +368,7 @@ against integer arithmetic. Its four existing selectors are listed separately.
 
 | Varied inputs | Invariant | JUnit selector |
 |---|---|---|
-| Repeated race and group names, sizes 1–4 and every failure mask before the final winner | Only elements of a single race share a unit ID. Each group run, member and combine receives a fresh ID. | §TaskIdentityPropertyTest#eachAdmissionMintsFreshIdentitiesAndOnlyBatchElementsShareAUnit§ |
+| Repeated race and group names, sizes 1–4 and every failure mask before the final winner | Only elements of a single race share a unit ID. Each group run, member and combine receives a fresh ID. | `TaskIdentityPropertyTest#eachAdmissionMintsFreshIdentitiesAndOnlyBatchElementsShareAUnit` |
 | Generated case variants, colliding suffixes and independent space padding | Exact labels round-trip through maps and equal labels in different task ID spaces never alias. | `TaskIdentityPropertyTest#unitAndRunLabelsRoundTripWithoutColliding` |
 
 
