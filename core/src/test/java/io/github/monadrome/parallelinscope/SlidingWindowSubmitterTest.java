@@ -238,12 +238,14 @@ class SlidingWindowSubmitterTest {
     void cancellationAfterRefillHandoffSkipsCallableAndReleasesOnlyItsOwnSlot() throws Exception {
         MultiTaskContext unit = PreparedStates.windowUnit("refill", 1, 4);
         ExecutionExitTracker tracker = ExecutionExitTracker.create(4);
+        List<ExecutionRecord> slots =
+                List.of(tracker.register(unit), tracker.register(unit), tracker.register(unit), tracker.register(unit));
         AtomicInteger calls = new AtomicInteger();
         List<ExecutionPhaseHintFuture<Integer>> tasks = List.of(
-                ExecutionPhaseHintFuture.create(() -> 1, tracker.register(unit)),
-                ExecutionPhaseHintFuture.create(calls::incrementAndGet, tracker.register(unit)),
-                ExecutionPhaseHintFuture.create(() -> 3, tracker.register(unit)),
-                ExecutionPhaseHintFuture.create(() -> 4, tracker.register(unit)));
+                ExecutionPhaseHintFuture.create(() -> 1, slots.get(0)),
+                ExecutionPhaseHintFuture.create(calls::incrementAndGet, slots.get(1)),
+                ExecutionPhaseHintFuture.create(() -> 3, slots.get(2)),
+                ExecutionPhaseHintFuture.create(() -> 4, slots.get(3)));
         ArrayDeque<Runnable> queued = new ArrayDeque<>();
         SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(queued::add, unit, tracker, null);
         TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
@@ -251,6 +253,13 @@ class SlidingWindowSubmitterTest {
         queued.remove().run();
         assertThat(queued).containsExactly(tasks.get(1));
         assertThat(batch.results().get(1).cancel(true)).isTrue();
+        assertThat(slots)
+                .extracting(ExecutionRecord::state)
+                .containsExactly(
+                        ExecutionState.EXITED,
+                        ExecutionState.SKIPPED,
+                        ExecutionState.UNCLAIMED,
+                        ExecutionState.UNCLAIMED);
         assertThat(tracker.unexitedExecutionSummary())
                 .containsOnlyKeys("refill")
                 .containsEntry("refill", 2);
@@ -266,6 +275,8 @@ class SlidingWindowSubmitterTest {
         queued.remove().run();
         assertThat(batch.results().get(2).get(2, TimeUnit.SECONDS)).isEqualTo(3);
         assertThat(batch.results().get(3).get(2, TimeUnit.SECONDS)).isEqualTo(4);
+        assertThat(calls).hasValue(0);
+        assertThat(slots.get(1).state()).isEqualTo(ExecutionState.SKIPPED);
         assertThat(tracker.isDone()).isTrue();
     }
 
