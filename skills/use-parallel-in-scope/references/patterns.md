@@ -54,7 +54,9 @@ Bindings normally survive through task cleanup. A group or batch can opt into `r
 
 ## Keep individual outcomes <a id="outcomes"></a>
 
-Default fail-fast cancels unfinished siblings on failure. If independent items must continue, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before `.map(...)` (on `BatchOptions` for 0.6.0) and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
+Default fail-fast cancels unfinished siblings on mapper failure. If independent items must continue, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before `.map(...)` (on `BatchOptions` for 0.6.0) and inspect `results()` in input order.
+
+If `execute()` throws before a mapper starts, submission stops under either policy. That input and later inputs report `SUBMISSION_REJECTED` unless cancellation won first for that input. A saturated pool using `CallerRunsPolicy` can run a mapper inline and return normally. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
 
 Use `valuesOrThrow()` for an all-success value contract. For metrics read `terminationKindCounts()` even when execution snapshots are missing.
 See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/user-guide.md#nullability` (0.6.0 uses `docs/en/reference/nullability-annotations.md`).

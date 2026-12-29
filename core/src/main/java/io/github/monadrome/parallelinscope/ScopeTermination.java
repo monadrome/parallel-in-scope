@@ -45,7 +45,11 @@ public final class ScopeTermination {
         this.failedTask = failedTask;
     }
 
-    /** Returns the shared immutable successful scope termination, without a failure or cancellation payload. */
+    /**
+     * Returns the shared immutable successful scope termination, without a failure or cancellation payload.
+     *
+     * @return the successful outcome shared by all scopes
+     */
     public static ScopeTermination succeeded() {
         return SuccessHolder.INSTANCE.value;
     }
@@ -56,29 +60,47 @@ public final class ScopeTermination {
      * @param failureCause the closed failure classification, retaining the original throwable
      * @param failedTask the failed task identity recorded by the caller, or {@code null} when the
      *     recording path has none
+     * @return the failure with its optional task identity
      */
     public static ScopeTermination failed(FailureCause failureCause, @Nullable String failedTask) {
         return new ScopeTermination(
                 Kind.FAILED, checkNotNull(failureCause, "failureCause cannot be null"), null, failedTask);
     }
 
-    /** Creates a cancelled scope termination with one primary cancellation reason. */
+    /**
+     * Creates a cancelled scope termination with one primary cancellation reason.
+     *
+     * @param cancellationReason the primary reason for stopping the scope
+     * @return a cancelled outcome carrying that reason
+     */
     public static ScopeTermination cancelled(CancellationReason cancellationReason) {
         return new ScopeTermination(
                 Kind.CANCELLED, null, checkNotNull(cancellationReason, "cancellationReason cannot be null"), null);
     }
 
-    /** Returns the scope state. */
+    /**
+     * Returns the scope state.
+     *
+     * @return one of {@code SUCCESS}, {@code FAILED} or {@code CANCELLED}
+     */
     public Kind kind() {
         return kind;
     }
 
-    /** Returns the primary failure cause, or null unless {@link #kind()} is {@code FAILED}. */
+    /**
+     * Returns the primary failure cause, or null unless {@link #kind()} is {@code FAILED}.
+     *
+     * @return the recorded failure, or {@code null} for success or cancellation
+     */
     public @Nullable FailureCause failureCause() {
         return failureCause;
     }
 
-    /** Returns the primary cancellation reason, or null unless {@link #kind()} is {@code CANCELLED}. */
+    /**
+     * Returns the primary cancellation reason, or null unless {@link #kind()} is {@code CANCELLED}.
+     *
+     * @return the recorded reason, or {@code null} for success or failure
+     */
     public @Nullable CancellationReason cancellationReason() {
         return cancellationReason;
     }
@@ -86,6 +108,8 @@ public final class ScopeTermination {
     /**
      * Returns the original throwable of the primary failure, by identity, or null for success and
      * cancellation.
+     *
+     * @return the primary failure throwable, or {@code null} on success or cancellation
      */
     public @Nullable Throwable failure() {
         return failureCause == null ? null : failureCause.cause();
@@ -95,6 +119,8 @@ public final class ScopeTermination {
      * Returns the task identity recorded with the primary failure, or null on success, on
      * cancellation, and when the recording path supplied none. A group failure records the failed
      * member or terminal combine name; the value is diagnostic metadata, not a lookup key.
+     *
+     * @return the recorded identity, or {@code null} when no failed task was identified
      */
     public @Nullable String failedTask() {
         return failedTask;
@@ -103,6 +129,8 @@ public final class ScopeTermination {
     /**
      * Returns whether the scope's success condition held; see {@link Kind#SUCCESS}. A successful
      * {@link MappedBatch#raceK} race can still hold failed or cancelled candidates.
+     *
+     * @return {@code true} if the scope reached its success condition
      */
     public boolean successful() {
         return kind == Kind.SUCCESS;

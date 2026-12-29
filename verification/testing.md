@@ -1,5 +1,18 @@
 # Test design
 
+## Find a verification procedure <a id="procedures"></a>
+
+Choose the [local verification scope](../contributing/delivery.md#local-verification) for the whole change.
+Use the [command reference](../contributing/commands.md) to run checks from the repository root.
+
+| Question | Current procedure |
+|---|---|
+| Which JDK runs this suite? | [Java runtime coverage](#test-runtimes) |
+| How can I reproduce an ordering or cancellation race? | [Concurrency cases](#concurrency-cases), [registered claims](race-claims/README.md) and [Lincheck](lincheck.md) |
+| Which mutants need evidence? | [PIT scope and runs](pit.md) |
+| Which rules protect tests and tooling? | [Verification integrity](verification-integrity.md), [static policy](static-policy.md) and [Java conventions](java-conventions.md) |
+| How do I check guides and examples? | [Documentation build](../contributing/documentation.md#verify-docs), [rendered pages and simulations](documentation.md) and [blind navigation](doc-navigation/README.md) |
+
 ## Java runtime coverage <a id="test-runtimes"></a>
 
 The root suite runs on the build JDK and may use JUnit 6. Keep the demo and

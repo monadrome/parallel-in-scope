@@ -49,12 +49,20 @@ public final class Par {
         return new Par(runtime, id, executorRuntime);
     }
 
-    /** Returns the owning immutable ParRuntime. */
+    /**
+     * Returns the owning immutable ParRuntime.
+     *
+     * @return the runtime that owns this registration
+     */
     public ParRuntime runtime() {
         return runtime;
     }
 
-    /** Returns the logical id this entry is registered under. */
+    /**
+     * Returns the logical id this entry is registered under.
+     *
+     * @return the logical registration key for this entry
+     */
     public ParId id() {
         return id;
     }
@@ -71,6 +79,9 @@ public final class Par {
      * Starts a single-use batch declaration. The terminal operation starts the batch timeout
      * after the initial size check and before copying the elements.
      *
+     * @param name the nonblank batch name
+     * @param timeout the positive budget shared by the batch elements
+     * @return a fresh declaration bound to this entry
      * @throws NullPointerException if name or timeout is null
      * @throws IllegalArgumentException if name is blank or timeout is not positive
      */
@@ -83,6 +94,8 @@ public final class Par {
      * Starts a single-use batch that inherits the deadline of the task enclosing execution.
      * The draft itself can be created outside that task on the same thread.
      *
+     * @param name the nonblank batch name
+     * @return a fresh declaration that resolves the enclosing deadline at execution
      * @throws NullPointerException if name is null
      * @throws IllegalArgumentException if name is blank
      */
@@ -95,6 +108,8 @@ public final class Par {
      * Starts a fresh, thread-confined declaration from reusable immutable options.
      * No work is admitted until the terminal operation.
      *
+     * @param options the name, timeout and settings for this batch
+     * @return a new declaration independent of other uses of these options
      * @throws NullPointerException if options is null
      */
     @CheckReturnValue

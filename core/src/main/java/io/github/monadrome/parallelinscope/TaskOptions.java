@@ -36,7 +36,11 @@ public final class TaskOptions {
         this.timeout = timeout;
     }
 
-    /** Returns options whose deadline is inherited from the enclosing scope. */
+    /**
+     * Returns options whose deadline is inherited from the enclosing scope.
+     *
+     * @return options with no separate task timeout
+     */
     public static TaskOptions inheritTimeout() {
         return INHERITED;
     }
@@ -48,6 +52,8 @@ public final class TaskOptions {
      * resolves to the latest representable deadline, still capped by the enclosing group; it never
      * means "no deadline".
      *
+     * @param timeout the positive time limit for this task
+     * @return options with a timeout capped by the enclosing deadline
      * @throws NullPointerException if {@code timeout} is null
      * @throws IllegalArgumentException if {@code timeout} is negative or zero
      */
@@ -59,6 +65,9 @@ public final class TaskOptions {
      * Declares a non-null value shared by reference. The last binding for a key wins.
      * Explicit values override every base, regardless of call order.
      *
+     * @param <T> the value type associated with the key
+     * @param key the identity used for lookup
+     * @param value the non-null object to share with tasks
      * @return new options with this setting
      * @throws NullPointerException if the key or value is null
      */
@@ -88,6 +97,7 @@ public final class TaskOptions {
      * Inherits only the listed keys from the immediate parent. No keys means inherit none.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to include, or no keys to disable inheritance
      * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
@@ -99,6 +109,7 @@ public final class TaskOptions {
      * Inherits all keys except those listed. No keys means inherit all.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to exclude, or no keys to inherit everything
      * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
@@ -110,6 +121,7 @@ public final class TaskOptions {
      * Uses a detached snapshot in place of inheritance. The receiving scope owns these
      * bindings. Its explicit bindings still take precedence.
      *
+     * @param context the snapshot to use instead of the immediate parent
      * @return new options with this setting
      * @throws NullPointerException if the context is null
      */
@@ -122,7 +134,11 @@ public final class TaskOptions {
         return bindings.resolveContext(parent, owner);
     }
 
-    /** The explicit execution timeout; empty means the enclosing scope's deadline is inherited. */
+    /**
+     * The explicit execution timeout; empty means the enclosing scope's deadline is inherited.
+     *
+     * @return the explicit task timeout, or empty for inheritance
+     */
     public Optional<Duration> timeout() {
         return Optional.ofNullable(timeout);
     }

@@ -28,6 +28,7 @@
 ## 版本变更（Changelog） <a id="upgrades"></a><a id="0x"></a>
 
 破坏性变更见[更新日志](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。
+旧版迁移指南按目标版本查阅：[v0.2](migration-v0.2.md)、[v0.3](migration-v0.3.md)、[v0.4](migration-v0.4.md)。
 
 ## AI 编程技能安装 <a id="agent-skill"></a>
 

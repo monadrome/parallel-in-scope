@@ -35,6 +35,9 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * from these inputs and may override them with {@link TaskOptions}. Adopted producers
      * keep their original environment.
      *
+     * @param <T> the value type associated with the key
+     * @param key the identity used for lookup
+     * @param value the non-null object to share with tasks
      * @return this stage
      * @throws NullPointerException if the key or value is null
      * @throws IllegalStateException if stale or called on another thread
@@ -64,6 +67,7 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * Inherits only the listed keys from the immediate parent. No keys means inherit none.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to include, or no keys to disable inheritance
      * @return this stage
      * @throws NullPointerException if the array or any key is null
      * @throws IllegalStateException if stale or called on another thread
@@ -75,6 +79,7 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * Inherits all keys except those listed. No keys means inherit all.
      * Keys are copied now. Duplicates and absent keys have no effect.
      *
+     * @param keys the parent keys to exclude, or no keys to inherit everything
      * @return this stage
      * @throws NullPointerException if the array or any key is null
      * @throws IllegalStateException if stale or called on another thread
@@ -86,6 +91,7 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * Uses a detached snapshot in place of inheritance. The receiving scope owns these
      * bindings. Its explicit bindings still take precedence.
      *
+     * @param context the snapshot to use instead of the immediate parent
      * @return this stage
      * @throws NullPointerException if the context is null
      * @throws IllegalStateException if stale or called on another thread

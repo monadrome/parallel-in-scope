@@ -35,12 +35,20 @@ public final class ExecutorDependencyReport {
             this.to = to;
         }
 
-        /** Returns every registered id of the calling task's executor. */
+        /**
+         * Returns every registered id of the calling task's executor.
+         *
+         * @return all registration aliases of the executor at the start of this edge
+         */
         public ImmutableSet<ParId> from() {
             return from;
         }
 
-        /** Returns every registered id of the selected executor or declared producer. */
+        /**
+         * Returns every registered id of the selected executor or declared producer.
+         *
+         * @return all registration aliases of the executor at the end of this edge
+         */
         public ImmutableSet<ParId> to() {
             return to;
         }
@@ -49,6 +57,8 @@ public final class ExecutorDependencyReport {
     /**
      * Returns each distinct directed executor pair once, including acyclic edges and self-loops.
      * The list has no chronological ordering guarantee.
+     *
+     * @return the distinct directed edges observed by this runtime
      */
     public ImmutableList<Dependency> dependencies() {
         return dependencies;
@@ -57,6 +67,8 @@ public final class ExecutorDependencyReport {
     /**
      * Returns the cyclic strongly connected components of {@link #dependencies()}, ordered by
      * the first registration of each component's members. An empty list permits acyclic edges.
+     *
+     * @return the components containing a directed cycle, including self-loops
      */
     public ImmutableList<Component> cyclicComponents() {
         return cyclicComponents;

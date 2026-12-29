@@ -28,6 +28,7 @@ or [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/doc
 ## Breaking changes <a id="upgrades"></a><a id="upgrading"></a>
 
 See the [changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md) for breaking changes.
+Older migration guides cover upgrades to [v0.2](migration-v0.2.md), [v0.3](migration-v0.3.md) and [v0.4](migration-v0.4.md).
 
 ## Install the AI coding skill <a id="agent-skill"></a>
 

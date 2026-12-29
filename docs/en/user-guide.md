@@ -9,7 +9,10 @@ This guide follows development. For `0.6.0` see the [stable guide](https://githu
 | Combine a batch into one result under the same deadline | [`combine` → `runAll`](#batch-combine) |
 | Take the first *k* successful replies from replicas | [`raceK`](#race-k) |
 | Run operations with different return types | [`ParRuntime.group`](#task-group) or [adopt existing futures](#adopted-futures) |
-| Handle a timeout | [Read the outcome](#task-future-attribution) → [check exit](#cleanup) → [test it](testing/testing-your-code.md) |
+| Read partial results | [Handle one outcome](#read-outcome) → [check the whole scope](#scope-termination) |
+| Stop work on disconnect | [Set a signal](#request-cancellation) → [identify the cancellation source](reference/cooperative-cancellation.md#cancellation-sources) |
+| Handle a timeout | [Check exit before releasing resources](#resource-release) → [test cleanup](testing/testing-your-code.md) |
+| Pass request data to tasks | [Bind inputs](#scope-inputs) → [choose what to inherit](#input-inheritance) → [limit access](#binding-lifetime) |
 | Manage a service’s thread pools | [Register pools with `ParRuntime`](#runtime-setup) → [shut down safely](#shutdown) |
 | Integrate with other libraries | [Scope inputs](#scope-inputs) · [MDC](#mdc) · [Integration recipes](recipes.md) |
 
@@ -53,7 +56,7 @@ try {
 ```
 
 Expect `[1, 4, 9, 16]`. Two items can be in flight at a time. `runAll()` waits for the results,
-then `valuesOrThrow()` reads them in input order. The first failure cancels unfinished work.
+then `valuesOrThrow()` reads them in input order. The first mapper failure cancels unfinished work.
 Handle checked exceptions in the mapper, for example by wrapping `IOException` in `UncheckedIOException`.
 
 Set an explicit timeout for a top-level batch. Inside a task, `par.batchInheriting("squares")`
@@ -125,7 +128,26 @@ TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Use `valuesOrThrow()` when you need every value. To display partial quotes, read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops further submissions. Check each outcome before retrying because some items may already be cancelled. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
+Use `valuesOrThrow()` when you need every value. To display partial quotes, read `quotes.results()` in input order.
+By default, a mapper failure cancels unfinished siblings with `ABORTED_BY_FAIL_FAST`.
+This includes both running tasks and inputs still waiting for a submission slot.
+`AWAIT_ALL` keeps submitting after a mapper failure.
+Returning a fallback for a mapper error can hide the failure as a success.
+A late return cannot replace a cancellation that has already settled the task.
+
+Suppose `execute()` throws `RejectedExecutionException` before the second of six lookups
+starts, as with `AbortPolicy` on a full pool. Submission stops after two attempts.
+Without competing cancellation, inputs two through six all fail with `SUBMISSION_REJECTED`.
+The first lookup can finish under `AWAIT_ALL`. The default `FAIL_FAST` requests cancellation
+if it is still pending.
+
+A deadline or request cancellation can win while the executor is handling the submission.
+Each input already cancelled stays cancelled. Check each outcome before retrying. Use
+`FailureCause.kind()` to identify rejection. The wrapper `SubmissionException` is package-private.
+
+A saturated pool using [`CallerRunsPolicy`](reference/diagnostics.md#executor-registration)
+can run the mapper on the submitting thread. If `execute()` returns normally, the batch
+handles the mapper's outcome as usual.
 
 ### Take the first k successes <a id="race-k"></a>
 
@@ -173,7 +195,16 @@ Call from outside the worker pool and give the combine a separate buffered pool 
 
 ## Execute a heterogeneous task group <a id="task-group"></a>
 
-Use a group for different operations with different return types. Declare and run it once on the same thread. `runAll()` starts the timeout and submits the work. The combine needs spare pool capacity [as above](#batch-combine).
+Use a group when operations return different types. Declare and run it once on the same thread.
+`runAll()` starts the timeout and submits the work. [Reserve pool capacity for the combine](#batch-combine).
+
+### Configure a group with `GroupStart` <a id="group-options"></a>
+
+`ParRuntime.group(...)` returns a `GroupStart`. Set `cancelOn`, `closeGrace` and `joinPolicy` here.
+The first `par` or `adopt` returns a `GroupStep`. You can add members there, but you can no longer change group settings.
+
+For independent members, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before the first member.
+A member timeout still stops the group. A failed member prevents the combine under either policy.
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -195,8 +226,6 @@ Profile profile = result.terminalValueOrThrow();
 ### Three or more members
 
 Add another `.par(...)` before `combineValues`. Reuse the **same key object** for declaration and lookup. A new key with the same name cannot read the result. If the combine fails, [TaskGroupResult.resultOf](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java) still gives you each member’s outcome.
-
-Set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before the first member for independent work. A member timeout still stops the group. A failed member prevents the combine under either policy.
 
 ### Adopt futures already in flight <a id="adopted-futures"></a>
 
@@ -220,6 +249,9 @@ When a valid `runAll()` consumes the draft, the group takes responsibility for c
 
 ## Immediate results <a id="task-future-attribution"></a>
 
+For one input, read `batch.results().get(i)`. For a group member, read `groupResult.resultOf(key)` with the original key.
+Check [scope termination](#scope-termination) for the overall outcome and [execution exit](#resource-release) before releasing shared resources.
+
 ### Nulls and failures <a id="nullability"></a>
 
 The terminal call takes a shallow snapshot of a nonempty collection. Copying counts against
@@ -234,6 +266,8 @@ or `raceK(k)` throws `IllegalArgumentException`. A race needs at least `k` posit
 
 JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks
 exceptions for static tools. Neither enforces runtime checks.
+
+### Handle a single outcome with `fold` <a id="read-outcome"></a>
 
 Use [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) to choose separate policies for success, failure and cancellation. An exception’s type alone can mislead you. A task can throw `CancellationException` as a business failure.
 
@@ -257,7 +291,7 @@ the read error alone. Check for failure before using `throwable().getClass()`.
 Batch `reportString()` replaces each line break in the first failure message with a space.
 If reading the message throws, the report prints the exception class name.
 
-### Scope termination
+### Scope termination and failure priority <a id="scope-termination"></a>
 
 For ordinary batches and groups, failures take priority over cancellation. The first failure follows input or declaration order, with the combine last. An empty `failedTaskResult()` means no recorded failure. A timeout can still leave cancelled tasks. Check `termination()` before reporting success. [Races](#race-k) decide by quorum.
 
@@ -265,7 +299,9 @@ For ordinary batches and groups, failures take priority over cancellation. The f
 
 `runAll()` and `raceK(k)` keep waiting if the caller is interrupted during the wait and restore the flag on return. Inline tasks on a direct executor or under `CallerRunsPolicy` restore their entry flag and can lose an interrupt received during execution. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
 
-**Can I release a connection after timeout?** Only when every user has exited. `executionExitConfirmed()` freezes what was known at return about direct executions, including their `finally` blocks. Nested work can outlive its parent. Check nested calls and adopted producers separately. For task-local resources, close inside the task.
+### Release shared resources after a timeout <a id="resource-release"></a>
+
+Release a connection only when every user has exited. `executionExitConfirmed()` freezes what was known at return about direct executions, including their `finally` blocks. Nested work can outlive its parent. Check nested calls and adopted producers separately. For task-local resources, close inside the task.
 
 ```java
 TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
@@ -317,6 +353,7 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 ## Cancellation and nested batches <a id="nested"></a>
 
 Nested calls inherit cancellation and the earliest applicable deadline. A child can shorten the budget. Keep blocking parents off pools their children need.
+Use the [cancellation table](reference/cooperative-cancellation.md#cancellation-sources) to distinguish a request signal, an inherited deadline and a sibling failure.
 
 ### Cancel when a request completes <a id="request-cancellation"></a>
 
@@ -363,6 +400,8 @@ For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [bloc
 
 ## Bind inputs to a scope <a id="scope-inputs"></a>
 
+[Bind a key](#scope-keys) · [Configure members](#group-bindings) · [Choose inheritance](#input-inheritance) · [Revoke access](#binding-lifetime) · [Save a snapshot](#capture-inputs)
+
 A request helper can configure a group or a batch before you declare work. Use
 `ScopeStart<?>` if the helper only needs to update settings. Return the concrete start
 stage to keep chaining. Only the batch offers `parallelism`, and only the group offers
@@ -373,6 +412,8 @@ static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
     return start.baseContext(request).closeGrace(Duration.ofMillis(50));
 }
 ```
+
+### Bind and read a `ScopeLocal` <a id="scope-keys"></a>
 
 In 0.7.0-SNAPSHOT, keep the same typed key at declaration and lookup. This batch shares
 one tenant across every window. Race candidates and the batch combiner see the same bindings.
@@ -395,6 +436,8 @@ Use a nonblank name safe to show in exceptions. Two calls to `ScopeLocal.named("
 create independent keys. For a missing key, including outside a task, `TENANT.get()`
 throws `NoSuchElementException` and `TENANT.find()` returns `Optional.empty()`.
 
+### Give group members different inputs <a id="group-bindings"></a>
+
 For a group, bind inputs before the first member. Here the audit inherits just the
 group's trace. The combine reads the group's tenant. Use a registered `par` with
 capacity for the [combine](#batch-combine).
@@ -416,7 +459,9 @@ TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.o
 String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 ```
 
-**Choose the source of inherited inputs.** On a group or batch start, `BatchOptions`
+### Choose which inputs to inherit <a id="input-inheritance"></a>
+
+On a group or batch start, `BatchOptions`
 or `TaskOptions`, the last source choice wins. Each member and the combine applies
 its own options to the group independently. Compare these options for the order above.
 
@@ -442,7 +487,9 @@ even with an explicit timeout. It cannot recover a key its parent omitted.
 An adopted future keeps its own environment. Input settings leave deadlines,
 cancellation and TTL propagation unchanged. An unrelated executor does not capture them.
 
-**When can a task still read the value?** By default, bindings remain available through
+### Limit access with `revokeBindingsOnClose` <a id="binding-lifetime"></a>
+
+By default, bindings remain available through
 user cleanup, even if the [scope returns before the task exits](#cleanup). To cut off
 later lookups, call `revokeBindingsOnClose()` before the first member or `map`, or set
 it on `BatchOptions`. Each run revokes its own bindings after bounded cleanup and
@@ -455,7 +502,9 @@ owner revokes a binding, `get()` and `find()` both throw `IllegalStateException`
 even in a descendant. No previous value or fallback takes its place. A read racing
 close may see the value or throw. Rebinding even the same object creates a new binding.
 
-**Save values for later.** `ScopeContext.capture()` takes a consistent, shallow snapshot
+### Save a snapshot with `ScopeContext.capture` <a id="capture-inputs"></a>
+
+`ScopeContext.capture()` takes a consistent, shallow snapshot
 of live inputs. It omits revoked bindings and is empty outside a task. Earlier snapshots
 stay readable after close. `order.get(TRACE)`, `order.orElse(TRACE, "-")` and
 `order.contains(TRACE)` read only the snapshot. `with`, `without` and `select` leave

@@ -55,9 +55,9 @@ from the result.
 `parallelism` bounds submitted, unfinished work per batch. The registered executor owns
 the queue, thread creation and rejection policy.
 
-## Explicit execution context and deadlock visibility
+## Explicit execution context and executor dependencies <a id="explicit-execution-context-and-deadlock-visibility"></a>
 
-Only a running task has a `TaskExecutionContext` for nesting, deadlines and cancellation.
+Only a running task has an internal `TaskExecutionContext` for nesting, deadlines and cancellation.
 Raw submissions to an executor do not inherit this context.
 
 A single request may wait from pool A to B while another waits from B to A.

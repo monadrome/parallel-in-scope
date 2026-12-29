@@ -73,12 +73,18 @@ public final class TaskGroupResult<R> {
      * or two groups with the same name, never share one. It is the {@code groupId} of the group's
      * own completion summary, and it is never equal to any member's {@code unitId}: a group run is
      * not a task unit and the two identity spaces do not convert.
+     *
+     * @return the process-local identity shared with this run's group summary
      */
     public TaskId.GroupRun groupId() {
         return groupId;
     }
 
-    /** The name the group was declared with; not unique, use {@link #groupId()} for identity. */
+    /**
+     * The name the group was declared with; not unique, use {@link #groupId()} for identity.
+     *
+     * @return the diagnostic name, which other group runs can reuse
+     */
     public String groupName() {
         return groupName;
     }
@@ -87,6 +93,8 @@ public final class TaskGroupResult<R> {
      * The {@link System#nanoTime()} reading taken when the run was admitted, before any member was
      * prepared. Compare it only with other {@code nanoTime} readings of this process, such as
      * {@link #endTimeNanos()} and the members' submit times.
+     *
+     * @return the admission reading in nanoseconds, before member preparation
      */
     public long startTimeNanos() {
         return startTimeNanos;
@@ -96,6 +104,8 @@ public final class TaskGroupResult<R> {
      * The {@link System#nanoTime()} reading taken when the group converged on its outcome: every
      * member and the combine had a terminal result. Result convergence is independent of task execution
      * exit; see {@link #executionExitConfirmed()}.
+     *
+     * @return the convergence reading in nanoseconds, independent of execution exit
      */
     public long endTimeNanos() {
         return endTimeNanos;
@@ -105,12 +115,18 @@ public final class TaskGroupResult<R> {
      * Returns the group's finite deadline in nanoseconds on the execution's monotonic clock.
      * A group inherits its enclosing deadline if it has no timeout of its own. When both apply,
      * the earlier deadline wins. Compare deadlines only within the same clock domain.
+     *
+     * @return the effective deadline after applying any enclosing budget
      */
     public long deadlineNanos() {
         return deadlineNanos;
     }
 
-    /** Returns the shared three-state logical termination of this group scope. */
+    /**
+     * Returns the shared three-state logical termination of this group scope.
+     *
+     * @return the overall outcome, including the declared combine if present
+     */
     public ScopeTermination termination() {
         return termination;
     }
@@ -123,6 +139,8 @@ public final class TaskGroupResult<R> {
      * {@link #members()}. Read the failed task's result through {@link #failedTaskResult()}, which
      * covers both, and its observation through {@link #members()} or {@link #terminal()}
      * accordingly.
+     *
+     * @return the first failed name in declaration order, with the combine last, or null if none failed
      */
     public @Nullable String failedTaskName() {
         return termination.failedTask();
@@ -150,17 +168,29 @@ public final class TaskGroupResult<R> {
         return Optional.of(Verify.verifyNotNull(terminalResult, "a recorded failed task is a member or the combine"));
     }
 
-    /** Every member's terminal result, in declaration order. The combine is separate. */
+    /**
+     * Every member's terminal result, in declaration order. The combine is separate.
+     *
+     * @return the outcomes keyed by member name, excluding the combine
+     */
     public ImmutableMap<String, ImmediateResult<?>> results() {
         return results;
     }
 
-    /** Available final member observations; an absent entry was not confirmed before return. */
+    /**
+     * Available final member observations; an absent entry was not confirmed before return.
+     *
+     * @return the member observations confirmed by return time, keyed by name
+     */
     public ImmutableMap<String, TaskExitObservation<?>> members() {
         return members;
     }
 
-    /** Final combine observation, or null if absent or not published before return. */
+    /**
+     * Final combine observation, or null if absent or not published before return.
+     *
+     * @return the combine observation, or {@code null} when unavailable or undeclared
+     */
     public @Nullable TaskExitObservation<?> terminal() {
         return terminal;
     }
@@ -173,6 +203,8 @@ public final class TaskGroupResult<R> {
      * occupies one exit slot connected as already run: confirmation also means every adopted source settled.
      * It does not wait for asynchronous resource cleanup owned by the source's own pipeline, including a
      * ClosingFuture pipeline whose finishToFuture result has already settled.
+     *
+     * @return {@code true} if no direct execution had an unconfirmed exit at return
      */
     public boolean executionExitConfirmed() {
         return unexitedExecutions.isEmpty();
@@ -183,17 +215,27 @@ public final class TaskGroupResult<R> {
      * task name; empty exactly when {@link #executionExitConfirmed()} is true. A source that
      * ignores cancellation keeps its adopted member's slot waiting and is counted here under the
      * member's declared name.
+     *
+     * @return a frozen count by task name, empty when all direct exits were confirmed
      */
     public ImmutableMap<String, Integer> unexitedExecutions() {
         return unexitedExecutions;
     }
 
-    /** All member values on group success; failure includes failure of the declared combine. */
+    /**
+     * All member values on group success; failure includes failure of the declared combine.
+     *
+     * @return the member values on success or the group's failure or cancellation
+     */
     public ImmediateResult<GroupValues> valuesResult() {
         return values;
     }
 
-    /** Null means no combine was declared. A successful null value has a present result container. */
+    /**
+     * Null means no combine was declared. A successful null value has a present result container.
+     *
+     * @return the combine outcome, or {@code null} only when no combine was declared
+     */
     public @Nullable ImmediateResult<R> terminalResult() {
         return terminalResult;
     }
@@ -202,6 +244,8 @@ public final class TaskGroupResult<R> {
      * The terminal result of the member at a declaration position, untyped. The combine has no
      * position; read it through {@link #terminalResult()}.
      *
+     * @param index the zero-based member index in declaration order
+     * @return the outcome at that position, including a failure or cancellation
      * @throws IndexOutOfBoundsException if {@code index} is negative or not less than the member
      *     count
      */
@@ -213,6 +257,8 @@ public final class TaskGroupResult<R> {
     /**
      * The terminal result of the named member, untyped.
      *
+     * @param name the declared member name
+     * @return the member outcome for that name, regardless of group success
      * @throws NullPointerException if {@code name} is null
      * @throws IllegalArgumentException if no member was declared with that name
      */
@@ -227,6 +273,9 @@ public final class TaskGroupResult<R> {
      * Reads a member's or terminal combine's frozen result using its exact declaration key.
      * Successful, failed, and cancelled tasks are all readable; this method never waits.
      *
+     * @param <T> the result type declared by the key
+     * @param key the original member or combine key, matched by identity
+     * @return the frozen outcome with the key's declared type
      * @throws NullPointerException if the key is null
      * @throws IllegalArgumentException if the key was not declared in this group
      */
@@ -298,7 +347,11 @@ public final class TaskGroupResult<R> {
                 "task group '" + groupName() + "' ended with " + termination().diagnosticName());
     }
 
-    /** Counts task-level termination branches for members and the optional combine. */
+    /**
+     * Counts task-level termination branches for members and the optional combine.
+     *
+     * @return counts by outcome for members and any declared combine
+     */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
         // The key map includes the terminal combine when present. The name map contains only members.
         return TaskBatchResult.countTerminations(termination().successful(), keyedResults.values());
@@ -308,6 +361,8 @@ public final class TaskGroupResult<R> {
      * A one-line summary for logs: the {@link #terminationKindCounts()}, the scope termination,
      * and the failed task's name when one was recorded, as in {@code SUCCESS:1,FAILED:1 |
      * termination=FAILED, failedTask=load}. The format is diagnostic, not a parsing contract.
+     *
+     * @return a one-line summary including the scope outcome and any recorded failed task
      */
     public String reportString() {
         StringBuilder text =

@@ -178,7 +178,7 @@ details p {margin:8px 0}
   </section>
   <details><summary>How this simulation works</summary>
     <p>This deterministic browser model illustrates one possible schedule for a batch in 0.7.0-SNAPSHOT. It runs no Java. All six inputs are ready at 0 ms. Parallelism limits outstanding submissions, including work in the executor’s FIFO queue. A free worker takes the oldest submission.</p>
-    <p>Service times in input order are 120, 260, 510, 300, 150 and 180 ms. Rejection happens at handoff. A deadline wins a tie with a completion. Otherwise simultaneous completions settle in input order before refill. Observation publication is immediate on exit.</p>
+    <p>Service times in input order are 120, 260, 510, 300, 150 and 180 ms. In the rejection scenario, <code>execute()</code> throws <code>RejectedExecutionException</code> before Pricing starts. The batch stops submitting. Pricing and all later inputs report <code>SUBMISSION_REJECTED</code>. Only previously accepted calls can continue under <code>AWAIT_ALL</code>. A deadline wins a tie with a completion. Otherwise simultaneous completions settle in input order before refill. Observation publication is immediate on exit.</p>
     <p>The colored dots mark results. Stripes show code still executing after its result was cancelled. The black line marks the caller’s return after bounded cleanup. Later exits cannot update the frozen result. Real schedules and exit observations vary.</p>
   </details>
 </article>
@@ -218,6 +218,14 @@ function simulate(c) {
   function fail(t,reason) {
     settle(t,'Failed',reason);
     log(t.name+(reason === 'SUBMISSION_REJECTED' ? ' rejected at handoff.' : ' threw an exception.'));
+    if (reason === 'SUBMISSION_REJECTED') {
+      // Record every affected result before fail-fast can cancel earlier work.
+      for (const later of tasks) {
+        if (later.sent != null) continue;
+        settle(later, 'Failed', reason);
+        log(later.name+' never submitted after the rejection.');
+      }
+    }
     if (c.join === 'FAIL_FAST') cancel('ABORTED_BY_FAIL_FAST');
   }
   function dispatch() {
@@ -274,7 +282,7 @@ const ms = n => n+' ms';
 function state(t,at) {
   if (at >= t.end) {
     if (t.kind === 'Success') return ['ok','Success','✓'];
-    if (t.kind === 'Failed') return ['bad',t.reason === 'SUBMISSION_REJECTED' ? 'Rejected':'Failed','×'];
+    if (t.kind === 'Failed') return ['bad',t.sent == null ? 'Not sent' : t.reason === 'SUBMISSION_REJECTED' ? 'Rejected' : 'Failed','×'];
     return ['stop','Cancelled','−'];
   }
   if (at >= t.start) return ['live','Running'];

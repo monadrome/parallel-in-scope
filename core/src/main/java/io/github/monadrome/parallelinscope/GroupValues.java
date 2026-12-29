@@ -60,7 +60,11 @@ public final class GroupValues {
         return new GroupValues(names, keys, values);
     }
 
-    /** The number of plain members; the terminal combine never occupies a slot. */
+    /**
+     * The number of plain members; the terminal combine never occupies a slot.
+     *
+     * @return the number of positions available through {@link #valueAt(int)}
+     */
     public int size() {
         return names.size();
     }
@@ -68,6 +72,8 @@ public final class GroupValues {
     /**
      * The value at a declaration position, or null when the member succeeded with null.
      *
+     * @param index the zero-based member index in declaration order
+     * @return the successful value at that position, possibly null
      * @throws IndexOutOfBoundsException if {@code index} is negative or not less than {@link #size()}
      */
     public @Nullable Object valueAt(int index) {
@@ -78,6 +84,8 @@ public final class GroupValues {
     /**
      * The value of the named member, or null when the member succeeded with null.
      *
+     * @param name the declared member name
+     * @return the successful value for that name, possibly null
      * @throws NullPointerException if {@code name} is null
      * @throws IllegalArgumentException if no member was declared with that name
      */
@@ -90,6 +98,9 @@ public final class GroupValues {
      * returned as null; an absent key throws even when another member has the same name and type.
      * The terminal combine is not a member of this view.
      *
+     * @param <T> the value type declared by the member key
+     * @param key the original member key, matched by identity
+     * @return the typed value, possibly null on success
      * @throws NullPointerException if the key is null
      * @throws IllegalArgumentException if the key was not declared as a member of this group
      */

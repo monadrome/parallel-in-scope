@@ -19,6 +19,7 @@ public interface CombinedBatch<R, C> {
      * An executor rejection is recorded as {@link FailureCause.Kind#SUBMISSION_REJECTED}.
      * A direct executor can run the combine inline. See {@link Combiner} for the pool guard.
      *
+     * @return the input-ordered element outcomes and the terminal combine outcome
      * @throws NullPointerException if an input element is null
      * @throws IllegalArgumentException if the batch is empty or inherits a timeout without an
      *     enclosing task

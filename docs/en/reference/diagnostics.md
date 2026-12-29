@@ -58,7 +58,8 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 A nested `runAll()` or `raceK(k)` records dependencies at admission.
 Each edge goes from the caller's assigned executor to a selected executor, including
 combines and declared producers of adopted futures. Top-level calls and data flow
-from a member to its combine add no edges.
+from a member to its combine add no edges. A cycle can span requests that never
+overlapped. Use it to investigate possible starvation before concluding that tasks are blocked.
 
 - `dependencies()` lists every distinct pair. Each endpoint contains all ids registered
   for that executor object. A wrapper and its delegate are different objects.
@@ -93,7 +94,7 @@ A task failure can carry the original exception, even `InterruptedException` or
 `CancellationException`. Cancellation usually carries a `LeanCancellationException`
 naming the reason.
 
-## Library logging <a id="library-logging"></a>
+## Library logging
 
 Each runtime delivers at most one announcement at a time. This covers
 registration warnings, dependency recording errors and cleanup warnings.

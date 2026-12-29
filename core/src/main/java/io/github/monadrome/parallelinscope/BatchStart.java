@@ -26,6 +26,8 @@ public interface BatchStart extends ScopeStart<BatchStart> {
     /**
      * Limits submitted, unfinished elements, including queued work. See {@link BatchOptions#parallelism(int)}.
      *
+     * @param limit the positive limit for this batch, including queued work
+     * @return this declaration with the limit set
      * @throws IllegalArgumentException if the limit is not positive
      */
     @CanIgnoreReturnValue
@@ -36,6 +38,8 @@ public interface BatchStart extends ScopeStart<BatchStart> {
      * reference without reading it. Changes made before the terminal call affect that run.
      * Avoid mutating a non-concurrent collection during the terminal call's shallow copy.
      *
+     * @param <T> the input element type
+     * @param <R> the mapped value type
      * @param elements input elements, or null for an empty batch
      * @param function synchronous mapper called at most once per submitted element. A null
      *     return is a successful result.

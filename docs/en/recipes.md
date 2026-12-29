@@ -49,10 +49,12 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 
 `ClosingFuture.from(future)` alone leaves the value open. Give each resource one closing owner.
 
-**Wait diagnostics.** Use `adopt(key, producerPar, future)` only if that executor completes
-the future. A nested group then records the wait in the [executor dependency report](reference/diagnostics.md#observe-nested-work).
-A task on `io` waiting for another task queued behind it on `io` can form a self-loop and time out.
-Omit the producer and the runtime records no such wait.
+**Executor dependencies.** Use `adopt(key, producerPar, future)` only if that executor completes
+the future. At admission, a nested group adds the declared producer to the
+[executor dependency report](reference/diagnostics.md#observe-nested-work).
+If the caller and producer use the same executor object, the graph shows a self-loop
+even for a completed future. Multiple IDs for that object share a node. A wrapper and
+its delegate are separate nodes. Omitting the producer leaves this dependency unrecorded.
 
 ## Direct callbacks with context propagation <a id="callbacks"></a>
 
@@ -176,6 +178,10 @@ losers with `QUORUM_REACHED`.
 
 ## Runtime metrics <a id="metrics"></a>
 
+[Setup](#metrics-setup) · [Counts](#metrics-counts) · [Timing](#metrics-timing) · [Stalled calls](#metrics-stalls) · [Task details](#metrics-tasks)
+
+### Enable statistics and bind Micrometer <a id="metrics-setup"></a>
+
 Enable statistics once during application startup. Without Micrometer you can read
 `runtime.stats().completedScopes()` and `runtime.stats().failedScopes()` directly.
 By default collection is off and `stats()` throws `IllegalStateException`.
@@ -193,6 +199,8 @@ ParRuntime runtime = ParRuntime.builder()
         .build();
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
+
+### Read scope and task counts <a id="metrics-counts"></a>
 
 Keep using `par.batch("accounts", timeout)` and read values normally.
 Every public scope call returning a result contributes once, even if a later value read throws.
@@ -231,23 +239,33 @@ long n = duration.count();
 double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 ```
 
-Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes only.
-Calling `recordTimings()` alone enables counts under `other`. Scope duration includes cleanup.
-`cleanupDuration()` measures the bounded exit and observation waits. Task wait and execution
-times come from started tasks observed at return. Two zero timestamps mark an absent
-execution interval. Equal nonzero readings contribute a zero-duration sample.
-`untimed()` adds positions known to have never started and positions without a final
-observation. A missing observation alone cannot tell you whether execution exited.
-Read skipped combines under `timings.combine()`. Reads during updates are approximate.
+### Interpret timing samples <a id="metrics-timing"></a>
 
-Use `timings.tasks().preSubmissionDuration()` to see how long tasks waited before the
-executor call. This includes waiting for a batch slot. A combine can also wait for inputs.
-`dispatchDuration()` measures from the executor call to execution start, including inline
-dispatch and context setup. Check pool metrics before attributing this time to queueing.
-Both timers count the same observed executor tasks. Adopted futures have no handoff
+Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes only.
+Calling `recordTimings()` alone enables counts under `other`. Reads during updates are approximate.
+
+The example above selects `Kind.BATCH` for a plain batch. Use `timings.tasks()` for elements,
+race candidates or group members. For a combine, select `ParRuntimeStats.Kind.COMBINED_BATCH`
+or `ParRuntimeStats.Kind.GROUP` in `scope(name, kind)` and read `timings.combine()` from that selection.
+
+| Timer | What the interval includes |
+|---|---|
+| `scopeDuration()` | From scope entry through result freezing, including cleanup. |
+| `cleanupDuration()` | Bounded waits for execution exit and publication of observations. |
+| `TaskTimings.preSubmissionDuration()` | From preparation to the executor call. For a batch slot, read `timings.tasks().preSubmissionDuration()`. For a combine waiting on inputs, read `timings.combine().preSubmissionDuration()`. |
+| `TaskTimings.dispatchDuration()` | From the executor call to execution start, including inline dispatch and context setup. Check pool metrics before attributing this time to queueing. |
+
+Within each `TaskTimings` instance, the last two timers cover the same observed executor tasks. Adopted futures have no handoff
 and contribute only to `waitDuration()` and `executionDuration()`.
 
-**When calls stop returning results**, enable `recordScopeLifecycleMetrics()` on the
+Task wait and execution times come from started tasks observed at return. Two zero timestamps mark
+an absent execution interval. Equal nonzero readings contribute a zero-duration sample.
+`untimed()` adds positions known to have never started and positions without a final observation.
+A missing observation alone cannot tell you whether execution exited. Read skipped combines under `timings.combine()`.
+
+### Diagnose calls that stop returning results <a id="metrics-stalls"></a>
+
+Enable `recordScopeLifecycleMetrics()` on the
 builder above. It includes counts and timings. Read the live totals by kind across all
 operation names, even after closing the runtime. Reading them without this option throws
 `IllegalStateException`.
@@ -271,6 +289,8 @@ was still pending at its check. A later exit can be visible in the frozen result
 
 For Micrometer, bind `new ScopeLifecycleMetricsBinder(runtime).bindTo(registry)` from
 the same adapter package. Each binder can be used alone or both can share a runtime and name.
+
+### Inspect one task at a time <a id="metrics-tasks"></a>
 
 For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
 on the caller. Keep task names bounded.

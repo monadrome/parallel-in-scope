@@ -43,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  * Nested calls must separately confirm their own execution exit; confirmation is not transitive.
  * Task-local resources belong in the execution's try-with-resources. This snapshot never discovers or
  * closes user objects.
+ *
+ * @param <T> the mapped value type for each input position
  */
 public final class TaskBatchResult<T> {
     private final String batchName;
@@ -78,12 +80,20 @@ public final class TaskBatchResult<T> {
         this.termination = Verify.verifyNotNull(scopeTermination, "scope termination is derived before freezing");
     }
 
-    /** Terminal values or failures in input order. */
+    /**
+     * Reads each element in input order, regardless of completion order.
+     *
+     * @return the outcome of each input, including failures and cancellations
+     */
     public ImmutableList<ImmediateResult<T>> results() {
         return results;
     }
 
-    /** Returns the shared three-state logical termination of this batch scope. */
+    /**
+     * Returns the shared three-state logical termination of this batch scope.
+     *
+     * @return the overall outcome after all element results settled
+     */
     public ScopeTermination termination() {
         return termination;
     }
@@ -91,17 +101,27 @@ public final class TaskBatchResult<T> {
     /**
      * Final observations in input order; null means execution exit or observation publication was not
      * confirmed before returning. Missing entries remain missing in this frozen snapshot.
+     *
+     * @return one slot per input, with {@code null} for each unconfirmed observation
      */
     public List<@Nullable TaskExitObservation<T>> completions() {
         return completions;
     }
 
-    /** Whether every direct execution exited or was atomically prevented from starting at return. */
+    /**
+     * Whether every direct execution exited or was atomically prevented from starting at return.
+     *
+     * @return {@code true} if no direct execution had an unconfirmed exit at return
+     */
     public boolean executionExitConfirmed() {
         return unexitedExecutions.isEmpty();
     }
 
-    /** Executions whose exit was not confirmed at return, counted by task name. */
+    /**
+     * Executions whose exit was not confirmed at return, counted by task name.
+     *
+     * @return a frozen count by task name, empty when all direct exits were confirmed
+     */
     public ImmutableMap<String, Integer> unexitedExecutions() {
         return unexitedExecutions;
     }
@@ -163,7 +183,11 @@ public final class TaskBatchResult<T> {
         return this;
     }
 
-    /** Counts task-level termination branches without conflating cancellation causes. */
+    /**
+     * Counts task-level termination branches without conflating cancellation causes.
+     *
+     * @return the number of elements in each observed state, empty for an empty batch
+     */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
         return countTerminations(termination.successful(), results);
     }
@@ -211,6 +235,8 @@ public final class TaskBatchResult<T> {
      * failure's message, as in {@code SUCCESS:2,FAILED:1 | firstException=boom}. Line breaks become spaces.
      * If reading the message throws, the report uses the exception class name. The format
      * is diagnostic, not a parsing contract.
+     *
+     * @return the outcome counts and, when available, the first failure detail
      */
     public String reportString() {
         StringBuilder text =

@@ -33,7 +33,11 @@ public final class ScopeContext {
         this.values = values;
     }
 
-    /** Returns a context with no bindings. Use it to start a child with no inherited inputs. */
+    /**
+     * Returns a context with no bindings. Use it to start a child with no inherited inputs.
+     *
+     * @return a snapshot containing no keys
+     */
     public static ScopeContext empty() {
         return EMPTY;
     }
@@ -45,6 +49,8 @@ public final class ScopeContext {
      *
      * <p>Nested inline execution restores the enclosing task. External futures and arbitrary
      * executor submissions do not acquire a context from this API.
+     *
+     * @return a shallow snapshot of the current readable bindings, empty outside a task
      */
     public static ScopeContext capture() {
         return ResolvedBindings.current().snapshot();
@@ -53,6 +59,10 @@ public final class ScopeContext {
     /**
      * Returns a context with this binding added or replaced, leaving the original unchanged.
      *
+     * @param <T> the value type associated with the key
+     * @param key the key to add or replace
+     * @param value the non-null object to share by reference
+     * @return a snapshot with the new binding and all other keys preserved
      * @throws NullPointerException if the key or value is null
      */
     @SuppressWarnings("ReferenceEquality") // Only identity preserves the binding without invoking application code.
@@ -71,6 +81,8 @@ public final class ScopeContext {
     /**
      * Returns a context without this key. An absent key has no effect.
      *
+     * @param key the key to remove
+     * @return a snapshot retaining all other bindings
      * @throws NullPointerException if the key is null
      */
     public ScopeContext without(ScopeLocal<?> key) {
@@ -95,6 +107,8 @@ public final class ScopeContext {
      * Keeps only the listed bindings from this context. Missing and duplicate keys are ignored.
      * The result does not retain discarded entries through a link to this context.
      *
+     * @param keys the keys to keep, matched by identity
+     * @return a snapshot containing only the selected bindings that were present
      * @throws NullPointerException if the array or a key is null
      */
     public ScopeContext select(ScopeLocal<?>... keys) {
@@ -139,6 +153,9 @@ public final class ScopeContext {
     /**
      * Reads this key in this context, independently of the calling thread.
      *
+     * @param <T> the value type associated with the key
+     * @param key the key to look up in this snapshot
+     * @return the non-null value stored for this exact key
      * @throws NullPointerException if the key is null
      * @throws NoSuchElementException if the key is unbound
      */
@@ -171,6 +188,8 @@ public final class ScopeContext {
     /**
      * Returns whether this context binds the given key.
      *
+     * @param key the key to test in this snapshot
+     * @return {@code true} if this snapshot contains a binding for this exact key
      * @throws NullPointerException if the key is null
      */
     public boolean contains(ScopeLocal<?> key) {

@@ -9,7 +9,10 @@
 | 在同一截止时间内将整批结果汇总为一个值 | [`combine` → `runAll`](#batch-combine) |
 | 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](#race-k) |
 | 执行返回类型不同的操作 | [`ParRuntime.group`](#task-group)或[收养已有的 future](#adopted-futures) |
-| 处理超时 | [读取结果](#task-future-attribution) → [确认退出](#cleanup) → [编写测试](testing/testing-your-code.md) |
+| 读取部分结果 | [处理单项结果](#read-outcome) → [判断整个作用域的结局](#scope-termination) |
+| 请求断开时停止任务 | [设置信号](#request-cancellation) → [查明取消来源](reference/cooperative-cancellation.md#cancellation-sources) |
+| 处理超时 | [释放资源前确认退出](#resource-release) → [测试清理逻辑](testing/testing-your-code.md) |
+| 向任务传递请求数据 | [绑定输入](#scope-inputs) → [选择继承范围](#input-inheritance) → [限制读取期限](#binding-lifetime) |
 | 管理服务的线程池 | [用 `ParRuntime` 注册线程池](#build-the-execution-topology) → [安全停机](#shutdown) |
 | 与其他库配合使用 | [作用域输入](#scope-inputs) · [MDC](#mdc) · [集成配方](recipes.md) |
 
@@ -53,7 +56,7 @@ try {
 ```
 
 预期输出为 `[1, 4, 9, 16]`。最多同时有两个在途任务。`runAll()` 等待结果确定，
-`valuesOrThrow()` 按输入顺序读出值。首个失败会取消其余未完成任务。
+`valuesOrThrow()` 按输入顺序读出值。映射函数首次抛出异常时会取消其余未完成任务。
 在映射函数里处理受检异常，例如将 `IOException` 包装为 `UncheckedIOException`。
 
 顶层批次必须指定超时。嵌套调用可以用 `par.batchInheriting("squares")` 继承外层截止时间。
@@ -121,7 +124,22 @@ TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交。部分任务可能已被取消，重试前请逐项检查结果。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
+如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。
+映射函数失败时，默认策略会取消其余未完成项。正在运行的任务和仍在等待提交的任务都会记为
+`ABORTED_BY_FAIL_FAST`。`AWAIT_ALL` 则会继续提交。捕获映射异常后返回兜底值可能把失败记为成功。
+如果任务已经取消，随后返回的值无法改变取消结果。
+
+例如，六项查询中，线程池已满，第二次提交触发 `AbortPolicy`，`execute()` 在任务开始前
+抛出 `RejectedExecutionException`。批次随即停止提交。
+没有并发取消时，第二至第六项都记为 `SUBMISSION_REJECTED`。
+如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
+
+执行器处理提交时可能先发生超时或请求取消。先被取消的项仍然保留取消结果。
+重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
+内部包装异常 `SubmissionException` 仅在包内可见。
+
+使用 [`CallerRunsPolicy`](reference/diagnostics.md#executor-registration) 时，饱和的线程池
+可以在提交线程上执行映射函数。如果 `execute()` 正常返回，批次按通常的规则处理映射结果。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 
@@ -166,7 +184,16 @@ Report report = run.terminalValueOrThrow();
 
 ## 用 `TaskKey` 声明异构任务组 <a id="task-group"></a>
 
-不同操作返回不同类型时，用任务组。在同一线程声明并执行一次，`runAll()` 才开始计时并提交任务。汇总同样需要[预留线程池容量](#batch-combine)。
+不同操作返回不同类型时，用任务组。在同一线程声明并执行一次，`runAll()` 才开始计时并提交任务。
+记得给[汇总预留线程池容量](#batch-combine)。
+
+### 用 `GroupStart` 配置任务组 <a id="group-options"></a>
+
+`ParRuntime.group(...)` 返回 `GroupStart`，在这里设置 `cancelOn`、`closeGrace` 和 `joinPolicy`。
+第一次调用 `par` 或 `adopt` 后得到 `GroupStep`，此时可以继续添加成员，组设置已经固定。
+
+成员互相独立时，在首个成员前设置 `.joinPolicy(JoinPolicy.AWAIT_ALL)`。
+成员超时仍会停止整组。两种策略下只要有成员失败，就不会执行汇总。
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -188,8 +215,6 @@ Profile profile = result.terminalValueOrThrow();
 ### 三个及以上成员
 
 在 `combineValues` 前追加 `.par(...)`。声明和读取必须用**同一个键对象**，新建的同名键无法读取结果。汇总失败时，仍能用 [TaskGroupResult.resultOf](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java) 查看各成员的结果。
-
-成员互相独立时，在首个成员前设置 `.joinPolicy(JoinPolicy.AWAIT_ALL)`。成员超时仍会停止整组。两种策略下只要有成员失败，就不会执行汇总。
 
 ### 收养已在途的 future <a id="adopted-futures"></a>
 
@@ -213,6 +238,9 @@ TaskGroupResult<Page> result = global
 
 ## 即时结果 `ImmediateResult` <a id="task-future-attribution"></a>
 
+批次中第 `i` 项的结果用 `batch.results().get(i)` 读取。任务组成员的结果用原来的键调用 `groupResult.resultOf(key)` 读取。
+判断整体结果要看[作用域终止状态](#scope-termination)，释放共享资源前还要[确认执行已经退出](#resource-release)。
+
 ### 区分 null 和失败 <a id="nullability"></a>
 
 终结调用会浅复制非空输入集合，复制耗时计入超时预算。若并发集合在准入时发生变化，
@@ -225,6 +253,8 @@ TaskGroupResult<Page> result = global
 
 核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。
 注解供静态工具使用，不增加运行时检查。
+
+### 用 `fold` 处理单项结果 <a id="read-outcome"></a>
 
 用 [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) 分别处理成功、失败和取消。仅看异常类型可能误判，例如任务主动抛出的 `CancellationException` 可能是业务失败。
 
@@ -247,7 +277,7 @@ Quote quote = quotes.results().get(i).fold(
 批次的 `reportString()` 将首个失败消息中的每个换行符替换为空格。
 如果读取消息抛出异常，报告会显示异常类名。
 
-### 作用域终止 `ScopeTermination` <a id="scope-termination"></a>
+### 作用域终止 `ScopeTermination` 与失败优先级 <a id="scope-termination"></a>
 
 普通批次和任务组中，失败优先于取消。首个失败按输入或声明顺序确定，汇总排最后。`failedTaskResult()` 为空只表示没有记录失败，超时仍可能留下取消项。报告成功前要检查 `termination()`。[竞速](#race-k)按成功数判定。
 
@@ -255,7 +285,9 @@ Quote quote = quotes.results().get(i).fold(
 
 `runAll()` 和 `raceK(k)` 等待期间即使调用线程被中断也会继续等待，返回时恢复中断标志。直接执行器或 `CallerRunsPolicy` 内联执行任务时会恢复进入任务前的标志，可能丢失执行期间收到的中断。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
 
-**超时后可以释放连接吗？** 要等所有使用者都退出。`executionExitConfirmed()` 只记录返回时已知的直接执行退出情况，包括 `finally`。嵌套任务可能比父任务活得更久，嵌套调用和收养的生产者要单独确认。任务私有资源在任务内关闭。
+### 超时后用 `executionExitConfirmed()` 检查退出情况 <a id="resource-release"></a>
+
+等所有使用者都退出后才能释放连接。`executionExitConfirmed()` 只记录返回时已知的直接执行退出情况，包括 `finally`。嵌套任务可能比父任务活得更久，嵌套调用和收养的生产者要单独确认。任务私有资源在任务内关闭。
 
 ```java
 TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
@@ -302,6 +334,7 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 ## 取消与嵌套批次 <a id="nested"></a>
 
 嵌套调用继承取消信号并受最早截止时间约束。子任务可以缩短预算。不要让阻塞等待的父任务占满子任务所需的线程池。
+要区分请求信号、继承的超时和同伴失败，请查[取消来源表](reference/cooperative-cancellation.md#cancellation-sources)。
 
 ### 用 `cancelOn` 在请求完成时取消执行 <a id="request-cancellation"></a>
 
@@ -348,6 +381,8 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
 
 ## 给作用域绑定输入 <a id="scope-inputs"></a>
 
+[绑定键](#scope-keys) · [配置组成员](#group-bindings) · [选择继承范围](#input-inheritance) · [撤销绑定](#binding-lifetime) · [保存快照](#capture-inputs)
+
 声明任务之前，可以用同一个函数给任务组和批次配置请求参数。只修改设置时，参数用
 `ScopeStart<?>` 即可。要继续链式调用，就像下面这样返回原来的阶段类型。批次依然可以
 调用 `parallelism`，任务组依然可以调用 `par` 和 `adopt`。
@@ -357,6 +392,8 @@ static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
     return start.baseContext(request).closeGrace(Duration.ofMillis(50));
 }
 ```
+
+### 绑定和读取 `ScopeLocal` <a id="scope-keys"></a>
 
 从 0.7.0-SNAPSHOT 起，用同一个键声明和读取输入。下例的所有窗口共享一个租户。
 竞速的候选任务和批次的汇总函数也能读取这些绑定。
@@ -379,6 +416,8 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 会得到两个独立的键。键未绑定时（包括在任务外），`TENANT.get()` 抛出 `NoSuchElementException`，
 `TENANT.find()` 返回 `Optional.empty()`。
 
+### 用 `TaskOptions` 为组成员指定不同输入 <a id="group-bindings"></a>
+
 任务组在声明首个成员前绑定输入。下例让审计只继承组的链路号，汇合仍能读取组的租户。
 请选择已注册且有余量运行[汇合](#batch-combine)的 `par`。
 
@@ -399,7 +438,9 @@ TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.o
 String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 ```
 
-**选择继承来源。** 在任务组或批次的起始阶段、`BatchOptions` 和 `TaskOptions` 上，
+### 选择继承范围与 `binding` 的优先级 <a id="input-inheritance"></a>
+
+在任务组或批次的起始阶段、`BatchOptions` 和 `TaskOptions` 上，
 都以最后一次选择的来源为准。成员和汇合分别对组的输入应用各自的选项。
 上例中，给成员指定不同选项会得到以下结果。
 
@@ -424,7 +465,9 @@ String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 收养已有 future 不改变其运行环境。输入设置不影响截止时间、取消或 TTL 传递，
 外部执行器不会自动捕获这些绑定。
 
-**任务能读到什么时候？** 默认情况下，即使[作用域先于任务返回](#cleanup)，
+### 用 `revokeBindingsOnClose` 限制读取期限 <a id="binding-lifetime"></a>
+
+默认情况下，即使[作用域先于任务返回](#cleanup)，
 任务在自己的清理代码里仍能读取绑定。若要在作用域关闭时停止后续读取，
 可在声明首个成员或调用 `map` 前调用 `revokeBindingsOnClose()`，也可以在 `BatchOptions` 上设置。
 每次运行都只撤销自己建立的绑定，时机是有界清理结束后、终结方法返回或抛出异常前。
@@ -435,7 +478,9 @@ String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 也都会抛出 `IllegalStateException`，既不会读到被覆盖的值，也不会使用备用值。
 读取与撤销并发时，可能读到值，也可能抛出异常。即使用同一个对象重新绑定，也会建立新的绑定。
 
-**保存快照供以后使用。** `ScopeContext.capture()` 为同一时刻仍有效的输入生成浅快照，
+### 用 `ScopeContext.capture` 保存快照 <a id="capture-inputs"></a>
+
+`ScopeContext.capture()` 为同一时刻仍有效的输入生成浅快照，
 略过已撤销的绑定，在任务外返回空快照。撤销前保存的快照在作用域关闭后仍可读取。
 `order.get(TRACE)`、`order.orElse(TRACE, "-")` 和 `order.contains(TRACE)` 只读这份快照。
 `with`、`without` 和 `select` 不改变原快照。键、值和快照的备用值都不能为 null。

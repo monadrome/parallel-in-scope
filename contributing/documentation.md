@@ -100,6 +100,21 @@ failure mode and migration requirements.
   After regrouping topics or changing entry points, try the
   [blind navigation check](../verification/doc-navigation/README.md).
 
+## Verify documentation <a id="verify-docs"></a>
+
+From the repository root, preview the [static checks](commands.md) with
+`python3 scripts/check-all.py --working-tree`. For site changes, use a virtual
+environment and build both languages with the repository's pinned dependencies.
+
+```sh
+python3 -m pip install -r mkdocs/requirements.txt
+python3 -m mkdocs build --strict --config-file mkdocs/mkdocs.yml
+```
+
+For navigation changes, [check rendered IDs and search results](../verification/documentation.md#rendered-site).
+For simulator changes, [compare both pages with Java outcomes](../verification/documentation.md#simulators).
+After committing, follow the [delivery checks](delivery.md#commit-and-preflight).
+
 ## Instruction Layout
 
 The root `AGENTS.md` owns permissions, invariants and routing.
@@ -120,10 +135,5 @@ Remove a question once the owning document and its examples resolve it.
   confirmation from observation publication and keep one source for each rule.
 - Check whether failure is limited to user and submission failures in `task-group-api-and-options.md`. Show nested
   checked batch and unchecked group exception reads without adding throwing callbacks.
-- Explain why a pure timeout can leave `failedTaskResult()` empty and why
-  `ABORTED_BY_FAIL_FAST` covers both cancelled runs and unsubmitted tasks.
-- Check suspect 0.2 changelog entries against introducing commits. Move 0.3
-  items and remove duplicates. Leave published typos alone.
 - Share a useful compilable example with the demo or consumer without copying the entire API.
-- Check that user guides describe `SubmissionException` as package-private.
 - Check front matter when editing the bilingual design articles.

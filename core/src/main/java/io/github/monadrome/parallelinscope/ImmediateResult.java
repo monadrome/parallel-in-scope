@@ -18,6 +18,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Success may contain null. Both failure and cancellation carry a {@link #throwable() throwable}.
  * Use {@link #termination()} or {@link #fold} to distinguish them. This shallowly immutable
  * container never waits, checks interruption, or changes the execution that produced it.
+ *
+ * @param <T> the successful value type
  */
 public final class ImmediateResult<T> {
     private final TaskTermination<T> termination;
@@ -28,35 +30,66 @@ public final class ImmediateResult<T> {
         this.throwable = throwable;
     }
 
-    /** Creates an already successful result, including a null value. */
+    /**
+     * Creates an already successful result, including a null value.
+     *
+     * @param <T> the successful value type
+     * @param value the value to retain, possibly null
+     * @return a success with no stored throwable
+     */
     public static <T> ImmediateResult<T> succeeded(@Nullable T value) {
         return new ImmediateResult<>(TaskTermination.success(value), null);
     }
 
-    /** Creates a failed result preserving the original throwable in {@link #throwable()}. */
+    /**
+     * Creates a failed result preserving the original throwable in {@link #throwable()}.
+     *
+     * @param <T> the successful value type
+     * @param cause the failure classification and original throwable
+     * @return a failure exposing the same cause to transport adapters
+     */
     public static <T> ImmediateResult<T> failed(FailureCause cause) {
         checkNotNull(cause, "cause cannot be null");
         return new ImmediateResult<>(TaskTermination.failed(cause), cause.cause());
     }
 
-    /** Creates a cancelled result preserving the supplied throwable for transport reads. */
+    /**
+     * Creates a cancelled result preserving the supplied throwable for transport reads.
+     *
+     * @param <T> the successful value type
+     * @param reason the logical reason for cancellation
+     * @param failure the throwable exposed by value reads and future adapters
+     * @return a cancellation carrying both the reason and the supplied throwable
+     */
     public static <T> ImmediateResult<T> cancelled(CancellationReason reason, Throwable failure) {
         Throwable original = checkNotNull(failure, "failure cannot be null");
         return new ImmediateResult<>(
                 TaskTermination.cancelled(checkNotNull(reason, "reason cannot be null")), original);
     }
 
-    /** Returns the immutable logical termination represented by this result. */
+    /**
+     * Returns the immutable logical termination represented by this result.
+     *
+     * @return the task outcome used to select the matching {@link #fold} handler
+     */
     public TaskTermination<T> termination() {
         return termination;
     }
 
-    /** Returns the closed failure cause, or null unless this result failed. */
+    /**
+     * Distinguishes user-code failures from submission rejections.
+     *
+     * @return the recorded failure, or {@code null} for success or cancellation
+     */
     public @Nullable FailureCause failureCause() {
         return termination.failureCause();
     }
 
-    /** Returns the closed cancellation reason, or null unless this result was cancelled. */
+    /**
+     * Identifies cancellation without inferring it from the type of {@link #throwable()}.
+     *
+     * @return the recorded reason, or {@code null} for success or failure
+     */
     public @Nullable CancellationReason cancellationReason() {
         return termination.cancellationReason();
     }
@@ -65,6 +98,8 @@ public final class ImmediateResult<T> {
      * Returns the stored throwable for failure or cancellation, or null on success.
      * Use {@link #failureCause()} to identify a failure and {@link #cancellationReason()}
      * to identify a cancellation.
+     *
+     * @return the original failure or cancellation throwable, or {@code null} on success
      */
     public @Nullable Throwable throwable() {
         return throwable;
@@ -80,7 +115,17 @@ public final class ImmediateResult<T> {
         return termination.kind() == TaskTermination.Kind.SUCCESS;
     }
 
-    /** Consumes the three canonical task termination branches. */
+    /**
+     * Validates all three handlers, then calls only the one matching the task outcome.
+     * An exception from that handler propagates to the caller.
+     *
+     * @param <R> the common handler result type
+     * @param onSuccess receives the successful value, which may be null
+     * @param onFailure receives the failure classification and its original cause
+     * @param onCancelled receives the cancellation reason
+     * @return the value produced by the matching handler
+     * @throws NullPointerException if any handler is null, including an unused handler
+     */
     public <R> R fold(
             Function<? super @Nullable T, ? extends R> onSuccess,
             Function<? super FailureCause, ? extends R> onFailure,
@@ -114,6 +159,8 @@ public final class ImmediateResult<T> {
      * quiescence. Listeners run through the consumer's executor, outside the completed business scope.
      * Its {@code toString()} renders the adapter's own identity in Guava's future envelope, with
      * the same value and failure redaction as this result's diagnostic.
+     *
+     * @return a completed future that transports both failure and cancellation as failures
      */
     public ListenableFuture<@Nullable T> asFuture() {
         ListenableFuture<@Nullable T> delegate = throwable == null

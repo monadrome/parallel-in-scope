@@ -1,7 +1,11 @@
 # Open questions and proposal dispositions
 
-For current behavior start with the [topic index](AGENTS.md).
-Use this page when reconsidering a trade-off or allocating a proposal ID.
+For current behavior, find the [contract that owns the invariant](AGENTS.md#invariant-owners).
+For a former ADR number, use the [owner lookup](#former-records) to reach that contract.
+
+- To revisit an idea, check [what would justify reopening it](#deferred-questions).
+- To repeat an experiment, check [what the historical probes left unverified](#historical-probes).
+- To allocate a proposal ID, check [retired IDs](#proposal-dispositions) and the [numbering rules](proposal-lifecycle.md).
 
 ## Deferred questions <a id="deferred-questions"></a>
 
@@ -99,7 +103,7 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   Adoption alone does not justify a 1.0 release, a community platform or reopening
   benchmark, queue and comment rules.
 
-### Historical probes requiring fresh verification
+## Historical probes requiring fresh verification <a id="historical-probes"></a>
 
 The October 2026 probes used JDK 25 with production targeting Java 8 and tests
 targeting Java 11. Neither had PIT or adversarial verification.

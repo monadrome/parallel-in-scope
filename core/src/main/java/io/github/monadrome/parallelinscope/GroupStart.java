@@ -43,14 +43,26 @@ public interface GroupStart extends ScopeStart<GroupStart> {
      * lookup must use this exact key object. Names remain unique across the entire group. No
      * runtime type token is stored or checked.
      *
+     * @param <T> the result type declared by the key
+     * @param key the unique member key to reuse for typed lookup
+     * @param par a registered execution entry from this runtime
+     * @param taskCode the callable to run when the group executes
+     * @return the next stage for declaring more members or finishing the group
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the Par belongs to another runtime
      * @throws IllegalStateException if this stage is stale or used from another thread
      */
     <T> GroupStep par(TaskKey<T> key, Par par, Callable<? extends T> taskCode);
 
-    /** Declares the first keyed member with explicit task options.
+    /**
+     * Declares the first keyed member with explicit task options.
      *
+     * @param <T> the result type declared by the key
+     * @param key the unique member key to reuse for typed lookup
+     * @param par a registered execution entry from this runtime
+     * @param options the timeout and input settings for this member
+     * @param taskCode the callable to run when the group executes
+     * @return the next stage for declaring more members or finishing the group
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the Par belongs to another runtime
      * @throws IllegalStateException if this stage is stale or used from another thread
@@ -101,6 +113,10 @@ public interface GroupStart extends ScopeStart<GroupStart> {
      * <p>An unattributed source adds no executor dependency. Use {@link #adopt(TaskKey, Par,
      * ListenableFuture)} when a registered executor completes the source.
      *
+     * @param <T> the result type declared by the key
+     * @param key the unique member key to reuse for typed lookup
+     * @param source the future for one finite operation, adopted when the group runs
+     * @return the next stage for declaring more members or finishing the group
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the source is already adopted
      * @throws UnsupportedOperationException if the source is a periodic {@code
@@ -122,9 +138,13 @@ public interface GroupStart extends ScopeStart<GroupStart> {
      * call always throws without inspecting arguments, the calling thread, or the draft stage,
      * and leaves the source caller-owned.
      *
+     * @param <T> the declared result type
+     * @param key the unused member key
+     * @param source the scheduled source that remains caller-owned
+     * @return never returns normally
+     * @throws UnsupportedOperationException always
      * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
      *     only for a one-shot source; keep periodic work outside the group.
-     * @throws UnsupportedOperationException always
      */
     @Deprecated
     @DoNotCall(
@@ -140,6 +160,11 @@ public interface GroupStart extends ScopeStart<GroupStart> {
      * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
      * particular, periodic scheduled futures must not be adopted.
      *
+     * @param <T> the result type declared by the key
+     * @param key the unique member key to reuse for typed lookup
+     * @param producer the registered entry identifying the producer for dependency reporting
+     * @param source the future for one finite operation, adopted when the group runs
+     * @return the next stage for declaring more members or finishing the group
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated, the source is already adopted, or
      *     {@code producer} belongs to another runtime
@@ -155,9 +180,14 @@ public interface GroupStart extends ScopeStart<GroupStart> {
      * This overload likewise always throws without inspecting arguments, the calling thread, or the
      * draft stage, and leaves the source caller-owned.
      *
+     * @param <T> the declared result type
+     * @param key the unused member key
+     * @param producer the unused producer attribution
+     * @param source the scheduled source that remains caller-owned
+     * @return never returns normally
+     * @throws UnsupportedOperationException always
      * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
      *     only for a one-shot source; keep periodic work outside the group.
-     * @throws UnsupportedOperationException always
      */
     @Deprecated
     @DoNotCall(
