@@ -46,6 +46,78 @@ class JavaPolicyTest(unittest.TestCase):
         return subprocess.run(["java", "-cp", self.classes, "CheckJavaPolicy", self.root, self.empty, version, "-"],
                               text=True, capture_output=True)
 
+    def inspect_worker(self, body):
+        tests = self.root / "core/src/test/java"
+        tests.mkdir(parents=True)
+        for package, methods in (
+            ("org.junit.jupiter.api", "public static void assertTrue(boolean done) {}"),
+            ("org.assertj.core.api", """
+                public static Assertions assertThat(boolean done) { return null; }
+                public void isTrue() {}
+                public void isFalse() {}
+            """),
+        ):
+            folder = tests / package.replace(".", "/")
+            folder.mkdir(parents=True)
+            (folder / "Assertions.java").write_text(
+                f"package {package}; public class Assertions {{ {methods} }}", encoding="utf-8")
+        (tests / "WorkerTest.java").write_text("""
+            import java.util.concurrent.*;
+            import java.util.concurrent.atomic.AtomicReference;
+            import static org.junit.jupiter.api.Assertions.assertTrue;
+            import static org.assertj.core.api.Assertions.assertThat;
+            class Other { static void assertTrue(boolean value) {} }
+            class WorkerTest {
+                void read(Thread worker, FutureTask<Integer> result, Future<?> other) throws Exception {
+        """ + body + """
+                }
+                Object separate(Future<?> result) throws Exception { return result.get(); }
+            }
+        """, encoding="utf-8")
+        return self.inspect("class Example {}")
+
+    def test_requires_positive_completion_check_after_worker_join(self):
+        result = self.inspect_worker("""
+            worker.join(5000);
+            assertThat(worker.isAlive()).isFalse();
+            result.get();
+            assertTrue(other.isDone());
+            result.get();
+            Other.assertTrue(result.isDone());
+            result.get();
+            assertThat(result.isDone()).isFalse();
+            result.get();
+            assertTrue(result.isDone());
+            result = new FutureTask<>(() -> 2);
+            result.get();
+        """)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 5, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_join_in_finally_precedes_outer_read(self):
+        result = self.inspect_worker("""
+            try { worker.start(); } finally { worker.join(5000); }
+            if (!worker.isAlive()) { other.get(); }
+        """)
+        self.assertIn("unbounded Future.get() after Thread.join()", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_allows_checked_bounded_and_unrelated_reads(self):
+        result = self.inspect_worker("""
+            Callable<?> futureWork = () -> { worker.join(); return null; };
+            CompletableFuture.completedFuture(1).join();
+            other.get();
+            worker.join();
+            new AtomicReference<Integer>().get();
+            other.get(1, TimeUnit.SECONDS);
+            assertTrue(other.isDone());
+            other.get();
+            assertThat(result.isDone()).isTrue();
+            int value = result.get();
+            Callable<?> deferred = () -> other.get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_grant_lifetime_is_a_scope_setting_only(self):
         allowed = self.inspect("""
             interface ScopeStart { void binding(); void inheritOnly(); void revokeBindingsOnClose(); }

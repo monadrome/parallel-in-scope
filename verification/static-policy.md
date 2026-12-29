@@ -14,7 +14,7 @@ independent review. Missing inputs and parse failures need investigation.
 |---|---|---|
 | Current files | `check-project-policy.py` reads the branch manifest, POM declarations, workflow structure, release examples, navigation, race registry, review configuration and verification safeguards. | Effective Maven profiles, indirect dependencies, remote settings and actual execution |
 | Committed range | `check-change-policy.py --base <merge-base>` checks ordinary commit headers, selected governance body lines, visible proposal and ADR numbering, retirement records, refactoring rule IDs, public documentation anchors and frozen records. | Meaning of a contract, historical evidence outside the current tree and the completeness of a migration |
-| Java declarations | `CheckJavaPolicy.java` inspects compiler trees. Core production symbols resolve against the Maven classpath with annotation processing disabled. Other modules are parsed separately without resolution. | Behavioral effects, reflection and obligations behind aliases or delegated calls |
+| Java declarations | `CheckJavaPolicy.java` inspects compiler trees. Core production and test sources resolve separately with annotation processing disabled. Tests use the compiled library and Maven test classpath. Other modules are parsed separately without resolution. | Behavioral effects, reflection and obligations behind aliases or delegated calls |
 | Java callers | The compile-contract step builds positive and deliberately invalid Java 8 batch, group, option and key uses, both quickstarts and both complete MDC bridge examples. | Incomplete fragments, runtime effects and user-supplied clients |
 | Consumer migration | `check-consumer-migration.py` runs the 0.6.0 and development examples against their matching artifacts. The old example must fail against the development build on the removed report, failure, queue and batch APIs. | Other call shapes and application-specific admission policies |
 | Public removals | The API gate requires new visible text in the Unreleased section. Deleted words, reflow, comments, headings, repeated paragraphs and fenced examples alone do not qualify. | Whether the entry actually explains each break, its replacement and migration |
@@ -23,6 +23,26 @@ The project policy compares the supported declarations in this checkout. It uses
 the current Maven coordinates and workflow steps rather than trying to implement Maven
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
+
+## Future reads after join <a id="future-reads-after-join"></a>
+
+A worker can exit without completing its future. The [test rule](testing.md#control-the-interleaving)
+makes a missing result fail at the read instead of consuming the mutation timeout.
+
+In core tests the compiler check MUST reject a zero-argument `future.get()` after
+a direct `worker.join(...)` statement unless the immediately preceding statement
+in the read's block asserts completion of the same local variable or parameter.
+Use AssertJ `assertThat(future.isDone()).isTrue()` or JUnit Jupiter
+`assertTrue(future.isDone())`. For other expressions use `Futures.getDone` to
+require completion, or a timed `get` when waiting is part of the test.
+
+The check covers later statements in the block and nested blocks. A direct join
+in a `finally` block also counts after the enclosing `try`. It resolves `Thread`
+and `Future` so it MUST NOT flag an atomic reference read or treat
+`CompletableFuture.join()` as a thread join. Text matching would confuse these
+calls. Review indirect waits, aliases, callbacks and other control flow separately.
+The check stops at lambda, method and class boundaries and cannot determine which
+worker owns a future.
 
 ## Internal execution dependencies
 
