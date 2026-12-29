@@ -50,8 +50,9 @@ Read-only questions use matching subject routes only. Before edits (including `f
 `AGENTS.md` files. Untracked contributor workflows and review tools must satisfy tracked gates.
 
 Implementers and production fixers receive only pass/fail from hidden checks. Keep the
-suite, raw reports and failure output isolated. On failure block pushes, report the step
-and follow [hidden contract recovery](contributing/delivery.md#hidden-contract-recovery).
+suite, raw reports and failure output isolated. On failure, report the step and stop pushes.
+Follow [hidden contract recovery](contributing/delivery.md#hidden-contract-recovery)
+for remediation and the limited draft exception.
 Only a scoped maintainer may separately provide the public contract summary defined there.
 Base production fixes on the public contract and independent reproduction.
 

@@ -128,7 +128,8 @@ Only assurance promotion, independent review and maintenance may inspect
 `verification/contract-tests/` under its scoped `AGENTS.md`. Implementation agents use only
 step status whenever a check could expose hidden details, even during troubleshooting.
 Suppress both output streams for such checks, including repository-wide verification integrity.
-Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes, including drafts.
+Route sensitive diagnostics to scoped review. Stop all pushes, including drafts, subject
+only to the [environment exception](#blocked-delivery).
 
 1. On the first hidden job failure, check the changelog and owning contract. If both
    document an intentional public API change in the failing range, automatically launch
@@ -141,7 +142,7 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
    weaken assertions, suppress tests or alter production to obtain a pass.
 3. Require scoped verification and independent review. Return only commit IDs and step
    statuses to the implementation agent. If isolation is unavailable, the cause is unclear
-   or unrelated, or a live guarantee fails, leave the push blocked for independent review.
+   or unrelated to the documented change, or a live guarantee fails, stop for scoped review.
 4. Before integration, verify descent from the failing commit and check every incoming
    commit by path only. Reject the entire handoff if any commit is unreviewed or touches
    files outside the suite, even if later reverted. Keep test contents hidden.
@@ -235,8 +236,23 @@ When a review reaches its round limit, stop and report the open findings. Record
 affected revision, remaining risk, evidence and next action for each unresolved
 blocker. Keep the change out of direct delivery, PR readiness and merge until all
 required gates pass or have a valid skip. Where the delivery path permits a draft,
-report unresolved gates there. A draft does not override a stop on pushing,
-including [hidden regression failure](#hidden-contract-recovery).
+report unresolved gates there. Respect all stops on pushing.
+
+**Verification failures** block all pushes, including drafts. This covers
+[hidden checks](#hidden-contract-recovery) and contract-derived verification through
+test promotion. A regression, failed assertion or unknown cause always blocks the push.
+
+**Environment exception.** After one retry, an independent reviewer authorized for the
+step must confirm that an external environment problem alone prevented verification on
+the reviewed commit. A timeout, a generic environment label or another passing suite
+cannot establish that. For hidden checks, keep diagnostics isolated and communicate
+only the draft decision for that commit and step separately from the check result.
+
+With that confirmation, push a separate branch solely to open or update a draft PR
+if the delivery path already permits it and all other gates pass or have valid skips.
+Record the reviewer, commit, blocked step and required rerun under `Needs maintainer`.
+The check stays blocked. Require it to pass on the final revision before direct delivery,
+PR readiness or merge.
 
 ## Contract-Derived Verification <a id="contract-derived-verification"></a>
 
@@ -286,10 +302,10 @@ objection and its resolution with the skip. Otherwise run the verification. Reas
 cannot clear a failed or blocked check.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
-A run that an external blocker keeps from finishing after a retry is reported blocked with its
-exact cause and listed for the maintainer, and keeps its blocked status; a run that fails on the
-change is fixed, never handed off. A run passes only on its own
-final pass verdict; a failed, blocked, inconclusive, or missing result does not pass. An earlier
+If an external blocker persists after one retry, record the exact cause within the applicable
+access rules, list it for the maintainer and follow [blocked delivery](#blocked-delivery).
+Fix any failure caused by the change before handoff. A run passes only on its own final pass
+verdict. A failed, blocked, inconclusive or missing result does not pass. An earlier
 run remains valid after later commits only when its frozen scope still covers the semantic diff
 and every later change is independently confirmed skip-eligible; otherwise rerun it, and never
 rewrite its frozen inputs to make an old result cover a new head.
