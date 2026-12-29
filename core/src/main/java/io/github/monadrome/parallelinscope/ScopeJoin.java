@@ -69,10 +69,7 @@ final class ScopeJoin {
          * handle. */
         ListenableFuture<?> allFutures = allWork(futures, submitCanceller);
         return token.bindOutcome(
-                allFutures,
-                timer,
-                commit -> joinOutcome(token, futures, allFutures, failFast, commit),
-                CancellationToken.LateDeadline.CANCEL_WORK);
+                allFutures, timer, commit -> joinOutcome(token, futures, allFutures, failFast, commit));
     }
 
     /** Include the submission handle even when the task aggregate has already settled. */
