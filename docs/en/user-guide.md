@@ -205,6 +205,8 @@ The first `par` or `adopt` returns a `GroupStep`. You can add members there, but
 
 For independent members, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before the first member.
 A member timeout still stops the group. A failed member prevents the combine under either policy.
+Check the [combine's cancellation reason](reference/cooperative-cancellation.md#cancellation-sources)
+separately. Its own deadline may have expired.
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");

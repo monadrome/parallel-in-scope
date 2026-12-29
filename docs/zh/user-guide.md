@@ -194,6 +194,7 @@ Report report = run.terminalValueOrThrow();
 
 成员互相独立时，在首个成员前设置 `.joinPolicy(JoinPolicy.AWAIT_ALL)`。
 成员超时仍会停止整组。两种策略下只要有成员失败，就不会执行汇总。
+请单独查看[汇总的取消原因](reference/cooperative-cancellation.md#cancellation-sources)，汇总自身也可能已超时。
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
