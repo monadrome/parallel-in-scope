@@ -181,6 +181,13 @@ class AbortRegistrationPropertyTest {
                     assertEquals(State.FAIL_FAST, unit.cancellationToken().state(), input);
                     assertEquals(expected.stream().filter(i -> i != 2).count(), records.size(), input);
                     for (LogRecord record : records) assertEquals(Level.FINE, record.getLevel(), input);
+                    for (int id : List.of(0, 1)) {
+                        Class<?> kind = id == 0 ? AbortFailure.class : AbortError.class;
+                        long logged = records.stream()
+                                .filter(r -> kind.isInstance(r.getThrown()))
+                                .count();
+                        assertEquals(id == closed ? 0 : 1, logged, input + " failure=" + kind.getSimpleName());
+                    }
                 }
             }
         } finally {

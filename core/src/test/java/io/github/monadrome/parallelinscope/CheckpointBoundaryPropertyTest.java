@@ -374,22 +374,28 @@ class CheckpointBoundaryPropertyTest {
     @ParameterizedTest
     @ValueSource(longs = {Long.MIN_VALUE, -1, 0})
     void onePollCannotConsumeTheEventWhichArrivesAfterIt(long callerBudget) {
-        try (Context context = new Context(Entry.RUNNING)) {
-            AtomicInteger calls = new AtomicInteger();
-            CountDownLatch latch = new CountDownLatch(1) {
-                @Override
-                public boolean await(long time, TimeUnit unit) throws InterruptedException {
-                    calls.incrementAndGet();
-                    boolean ready = super.await(time, unit);
-                    countDown();
-                    return ready;
+        for (int releases = 1; releases <= 4; releases++) {
+            try (Context context = new Context(Entry.RUNNING)) {
+                AtomicInteger calls = new AtomicInteger();
+                CountDownLatch latch = new CountDownLatch(releases) {
+                    @Override
+                    public boolean await(long time, TimeUnit unit) throws InterruptedException {
+                        calls.incrementAndGet();
+                        boolean ready = super.await(time, unit);
+                        countDown();
+                        return ready;
+                    }
+                };
+                for (int attempt = 1; attempt <= releases; attempt++) {
+                    String input = "releases=" + releases + " attempt=" + attempt;
+                    assertFalse(Checkpoints.checkAwait(latch, callerBudget, TimeUnit.NANOSECONDS), input);
+                    assertEquals(attempt, calls.get(), input);
+                    assertEquals(releases - attempt, latch.getCount(), input);
+                    assertEquals(State.RUNNING, context.token.state(), input);
                 }
-            };
-            assertFalse(Checkpoints.checkAwait(latch, callerBudget, TimeUnit.NANOSECONDS));
-            assertEquals(1, calls.get());
-            assertEquals(State.RUNNING, context.token.state());
-            assertTrue(Checkpoints.checkAwait(latch, Duration.ZERO));
-            assertEquals(2, calls.get());
+                assertTrue(Checkpoints.checkAwait(latch, Duration.ZERO));
+                assertEquals(releases + 1, calls.get());
+            }
         }
     }
 
@@ -423,28 +429,44 @@ class CheckpointBoundaryPropertyTest {
     @ParameterizedTest
     @EnumSource(Entry.class)
     void anInterruptedWaitRestoresTheFlagAndPreservesItsCause(Entry event) {
-        try (Context context = new Context(event == Entry.OUTSIDE ? Entry.OUTSIDE : Entry.RUNNING)) {
-            InterruptedException wake = new InterruptedException();
-            CountDownLatch latch = new CountDownLatch(1) {
-                @Override
-                public void await() throws InterruptedException {
-                    throw wake;
-                }
+        for (boolean timed : List.of(false, true)) {
+            try (Context context = new Context(event == Entry.OUTSIDE ? Entry.OUTSIDE : Entry.RUNNING)) {
+                InterruptedException wake = new InterruptedException();
+                CountDownLatch latch = new CountDownLatch(1) {
+                    @Override
+                    public void await() throws InterruptedException {
+                        throw wake;
+                    }
 
-                @Override
-                public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
-                    if (event == Entry.CANCELLED) context.token.cancel();
-                    if (event == Entry.EXPIRED) context.advance(10);
-                    Thread.interrupted();
-                    throw wake;
+                    @Override
+                    public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
+                        if (event == Entry.CANCELLED) context.token.cancel();
+                        if (event == Entry.EXPIRED) context.advance(10);
+                        Thread.interrupted();
+                        throw wake;
+                    }
+                };
+                if (timed && event == Entry.EXPIRED) {
+                    assertFalse(Checkpoints.checkAwait(latch, Duration.ofSeconds(60)));
+                } else {
+                    Executable await = () -> {
+                        if (timed) Checkpoints.checkAwait(latch, Duration.ofSeconds(60));
+                        else Checkpoints.checkAwait(latch);
+                    };
+                    LeanCancellationException translated =
+                            assertThrows(LeanCancellationException.class, await, "timed=" + timed);
+                    assertEquals(
+                            event == Entry.CANCELLED || event == Entry.EXPIRED,
+                            translated instanceof CheckpointCancellation);
+                    assertSame(wake, translated.getCause());
                 }
-            };
-            LeanCancellationException translated =
-                    assertThrows(LeanCancellationException.class, () -> Checkpoints.checkAwait(latch));
-            assertEquals(
-                    event == Entry.CANCELLED || event == Entry.EXPIRED, translated instanceof CheckpointCancellation);
-            assertSame(wake, translated.getCause());
-            assertTrue(Thread.currentThread().isInterrupted());
+                assertTrue(Thread.currentThread().isInterrupted(), "timed=" + timed);
+                assertEquals(
+                        event == Entry.CANCELLED
+                                ? State.CANCELLED
+                                : event == Entry.EXPIRED ? State.TIMEOUT : State.RUNNING,
+                        context.token.state());
+            }
         }
     }
 

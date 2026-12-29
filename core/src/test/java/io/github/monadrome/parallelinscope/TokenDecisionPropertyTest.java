@@ -16,7 +16,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -184,28 +183,34 @@ class TokenDecisionPropertyTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2})
     void callbacksSeeTheDecisionAndPendingWorkEvenWithReentryAndFailure(int throwingIndex) {
-        CancellationToken token = CancellationToken.create();
-        SettableFuture<Object> work = SettableFuture.create();
-        assertFalse(ScopeJoin.bind(token, List.of(work), Futures.immediateVoidFuture(), new ManualClock().scheduler())
-                .isDone());
-        List<Integer> visits = new ArrayList<>();
-        Consumer<State> removed = state -> visits.add(-1);
-        token.addStateListener(removed);
-        for (int i = 0; i < 3; i++) {
-            int id = i;
-            token.addStateListener(state -> {
-                token.cancel();
-                visits.add(state == State.CANCELLED && token.state() == state && !work.isDone() ? id : -2);
-                if (id == throwingIndex) throw new AssertionError("listener");
-            });
+        for (State winner : List.of(State.CANCELLED, State.TIMEOUT, State.FAIL_FAST)) {
+            CancellationToken token = CancellationToken.create();
+            SettableFuture<Object> work = SettableFuture.create();
+            assertFalse(
+                    ScopeJoin.bind(token, List.of(work), Futures.immediateVoidFuture(), new ManualClock().scheduler())
+                            .isDone());
+            List<Integer> visits = new ArrayList<>();
+            Consumer<State> removed = state -> visits.add(-1);
+            token.addStateListener(removed);
+            for (int i = 0; i < 3; i++) {
+                int id = i;
+                token.addStateListener(state -> {
+                    token.cancel();
+                    visits.add(state == winner && token.state() == state && !work.isDone() ? id : -2);
+                    if (id == throwingIndex) throw new AssertionError("listener");
+                });
+            }
+            token.removeStateListener(removed);
+            if (winner == State.TIMEOUT) token.timeoutCancel();
+            else if (winner == State.FAIL_FAST) token.failFastCancel();
+            else token.cancel();
+            token.addStateListener(state -> visits.add(-3));
+            token.timeoutCancel();
+            Collections.sort(visits);
+            assertEquals(List.of(0, 1, 2), visits, winner.name());
+            assertEquals(winner, token.state());
+            assertTrue(work.isCancelled(), winner.name());
         }
-        token.removeStateListener(removed);
-        token.cancel();
-        token.addStateListener(state -> visits.add(-3));
-        token.timeoutCancel();
-        Collections.sort(visits);
-        assertEquals(List.of(0, 1, 2), visits);
-        assertTrue(work.isCancelled());
     }
 
     private static final class Work extends FailurePreservingFuture<Object> {
@@ -286,24 +291,30 @@ class TokenDecisionPropertyTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void losingFailFastStillInterruptsBeforeTheWinningListenerReturns(boolean directCancel) {
-        CancellationToken token = CancellationToken.create();
-        Work trigger = new Work();
-        Work sibling = new Work();
-        Work submission = new Work();
-        assertFalse(ScopeJoin.bind(token, List.of(trigger, sibling), submission, new ManualClock().scheduler())
-                .isDone());
-        List<Boolean> stopped = new ArrayList<>();
-        token.addStateListener(state -> {
-            if (directCancel) trigger.cancel(false);
-            else trigger.setException(new Exception());
-            stopped.add(sibling.isCancelled()
-                    && sibling.wasInterrupted()
-                    && submission.isCancelled()
-                    && submission.wasInterrupted());
-        });
-        token.cancel();
-        assertEquals(List.of(true), stopped);
-        assertEquals(State.CANCELLED, token.state());
+        for (int count : List.of(1, 2, 4)) {
+            for (int index = 0; index <= count; index++) {
+                CancellationToken token = CancellationToken.create();
+                Work trigger = new Work();
+                List<Work> siblings = new ArrayList<>();
+                for (int i = 0; i < count; i++) siblings.add(new Work());
+                List<Work> inputs = new ArrayList<>(siblings);
+                inputs.add(index, trigger);
+                Work submission = new Work();
+                assertFalse(ScopeJoin.bind(token, inputs, submission, new ManualClock().scheduler())
+                        .isDone());
+                List<Boolean> stopped = new ArrayList<>();
+                token.addStateListener(state -> {
+                    if (directCancel) trigger.cancel(false);
+                    else trigger.setException(new Exception());
+                    stopped.add(siblings.stream().allMatch(sibling -> sibling.isCancelled() && sibling.wasInterrupted())
+                            && submission.isCancelled()
+                            && submission.wasInterrupted());
+                });
+                token.cancel();
+                assertEquals(List.of(true), stopped, "siblings=" + count + " trigger=" + index);
+                assertEquals(State.CANCELLED, token.state());
+            }
+        }
     }
 
     @ParameterizedTest
@@ -337,8 +348,16 @@ class TokenDecisionPropertyTest {
         }
     }
 
-    @Test
-    void registrationFailureDetachesEvenAnAlreadyStoredCallback() {
+    private static boolean settle(SettableFuture<Void> source, String event) {
+        if (event.equals("success")) return source.set(null);
+        if (event.equals("failure")) return source.setException(new Exception());
+        if (event.equals("cancellation")) return source.cancel(false);
+        throw new AssertionError(event);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"success", "failure", "cancellation"})
+    void registrationFailureDetachesEvenAnAlreadyStoredCallback(String event) {
         for (Throwable failure : List.of(new Exception(), new IllegalArgumentException(), new AssertionError())) {
             CancellationToken token = CancellationToken.create();
             SettableFuture<Void> signal = SettableFuture.create();
@@ -351,7 +370,7 @@ class TokenDecisionPropertyTest {
             };
             String input = failure.getClass().getName();
             assertSame(failure, assertThrows(Throwable.class, () -> token.cancelOn(rejecting)), input);
-            assertTrue(signal.set(null), input);
+            assertTrue(settle(signal, event), input);
             assertEquals(State.RUNNING, token.state(), input);
             token.cancel();
             assertFalse(token.cancelledByCaller(), input);
@@ -361,18 +380,22 @@ class TokenDecisionPropertyTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void sourceCompletionDuringNotificationCannotReattributeTheWinner(boolean callerFirst) {
-        CancellationToken token = CancellationToken.create();
-        SettableFuture<Object> signal = SettableFuture.create();
-        token.cancelOn(signal);
-        List<Boolean> observed = new ArrayList<>();
-        token.addStateListener(state -> {
-            signal.set(null);
-            observed.add(token.cancelledByCaller());
-        });
-        if (callerFirst) signal.set(null);
-        token.cancel();
-        assertEquals(List.of(callerFirst), observed);
-        assertEquals(State.CANCELLED, token.state());
-        assertEquals(callerFirst, token.cancelledByCaller());
+        for (String event : List.of("success", "failure", "cancellation")) {
+            CancellationToken token = CancellationToken.create();
+            SettableFuture<Void> signal = SettableFuture.create();
+            token.cancelOn(signal);
+            List<Boolean> observed = new ArrayList<>();
+            token.addStateListener(state -> {
+                settle(signal, event);
+                observed.add(token.cancelledByCaller());
+            });
+            if (callerFirst) assertTrue(settle(signal, event), event);
+            token.cancel();
+            assertTrue(signal.isDone(), event);
+            assertEquals(event.equals("cancellation"), signal.isCancelled(), event);
+            assertEquals(List.of(callerFirst), observed, event);
+            assertEquals(State.CANCELLED, token.state(), event);
+            assertEquals(callerFirst, token.cancelledByCaller(), event);
+        }
     }
 }

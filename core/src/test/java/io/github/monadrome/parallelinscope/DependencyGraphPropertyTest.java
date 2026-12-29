@@ -61,6 +61,8 @@ class DependencyGraphPropertyTest {
         check(registration, edges);
         Collections.reverse(registration);
         check(registration, edges);
+        Collections.reverse(edges);
+        check(registration, edges);
     }
 
     private ExecutorDependencyGraph graph(List<Integer> registration) {

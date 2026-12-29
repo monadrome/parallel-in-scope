@@ -149,34 +149,47 @@ class RuntimeAdmissionPropertyTest {
     @Test
     void closeSeparatesCapturedWorkFromNewSubmissions() throws Exception {
         for (int repeats : new int[] {1, 2, 5}) {
-            List<Runnable> commands = new ArrayList<>();
-            List<Integer> executed = new ArrayList<>();
-            ExecutorService queue = new ForwardingExecutorService() {
-                @Override
-                protected ExecutorService delegate() {
-                    return direct;
-                }
+            for (int size : new int[] {1, 2, 4}) {
+                List<Runnable> commands = new ArrayList<>();
+                List<Integer> executed = new ArrayList<>();
+                ExecutorService queue = new ForwardingExecutorService() {
+                    @Override
+                    protected ExecutorService delegate() {
+                        return direct;
+                    }
 
-                @Override
-                public void execute(Runnable task) {
-                    commands.add(task);
+                    @Override
+                    public void execute(Runnable task) {
+                        commands.add(task);
+                    }
+                };
+                try (var runtime = ParRuntime.builder().register(FIRST, queue).build()) {
+                    var par = runtime.par(FIRST);
+                    var options = TaskOptions.timeout(Duration.ofMinutes(1));
+                    List<TaskFuture<Boolean>> accepted = new ArrayList<>();
+                    for (int i = 1; i <= size; i++) {
+                        int position = i;
+                        accepted.add(par.submit("accepted", () -> executed.add(position), options));
+                    }
+                    assertThat(commands).hasSize(size);
+                    for (int i = 0; i < repeats; i++) runtime.close();
+                    assertThatIllegalStateException()
+                            .isThrownBy(() -> par.submit("late", () -> executed.add(-1), options));
+                    assertThat(commands).hasSize(size);
+                    List<Integer> expected = new ArrayList<>();
+                    for (int index = size - 1; index >= 0; index--) {
+                        assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+                        assertThat(accepted.get(index).isDone()).isFalse();
+                        commands.get(index).run();
+                        expected.add(index + 1);
+                        assertThat(Futures.getDone(accepted.get(index))).isTrue();
+                        assertThat(executed)
+                                .as("size=%s closes=%s", size, repeats)
+                                .containsExactlyElementsOf(expected);
+                    }
+                    assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+                    assertThat(queue.isShutdown()).isFalse();
                 }
-            };
-            try (var runtime = ParRuntime.builder().register(FIRST, queue).build()) {
-                var par = runtime.par(FIRST);
-                var options = TaskOptions.timeout(Duration.ofMinutes(1));
-                var accepted = par.submit("accepted", () -> executed.add(1), options);
-                assertThat(commands).hasSize(1);
-                for (int i = 0; i < repeats; i++) runtime.close();
-                assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
-                assertThatIllegalStateException().isThrownBy(() -> par.submit("late", () -> executed.add(2), options));
-                assertThat(commands).hasSize(1);
-                assertThat(accepted.isDone()).isFalse();
-                commands.get(0).run();
-                assertThat(Futures.getDone(accepted)).isTrue();
-                assertThat(executed).containsExactly(1);
-                assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
-                assertThat(queue.isShutdown()).isFalse();
             }
         }
     }

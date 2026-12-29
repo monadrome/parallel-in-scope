@@ -367,52 +367,58 @@ class BatchPolicyPropertyTest {
                 () -> par.batchInheriting("batch")
                         .map(INPUT.subList(0, 1), i -> i)
                         .runAll());
-        for (String scenario : ImmutableList.of("success", "failure", "rejection", "expired")) {
-            queue.reset();
-            queue.rejectAt = "rejection".equals(scenario) ? 0 : -1;
-            AtomicInteger calls = new AtomicInteger();
-            IllegalArgumentException problem = new IllegalArgumentException();
-            java.util.function.Supplier<Integer> body = () -> {
-                calls.incrementAndGet();
-                if ("failure".equals(scenario)) {
-                    throw problem;
+        for (boolean reject : new boolean[] {false, true}) {
+            for (boolean fail : new boolean[] {false, true}) {
+                for (Duration queued :
+                        ImmutableList.of(Duration.ZERO, LIMIT.minusNanos(1), LIMIT, LIMIT.plusNanos(1))) {
+                    String input = "reject=" + reject + ", fail=" + fail + ", queued=" + queued;
+                    queue.reset();
+                    queue.rejectAt = reject ? 0 : -1;
+                    AtomicInteger calls = new AtomicInteger();
+                    IllegalArgumentException problem = new IllegalArgumentException();
+                    java.util.function.Supplier<Integer> body = () -> {
+                        calls.incrementAndGet();
+                        if (fail) {
+                            throw problem;
+                        }
+                        return 7;
+                    };
+                    TaskFuture<Integer> single = par.submit("single", body::get, TaskOptions.timeout(LIMIT));
+                    queue.attempts = 0;
+                    TaskBatch<Integer> batch = par.submitBatch(Collections.singleton(0), i -> body.get(), OPTIONS);
+                    clock.advance(queued);
+                    queue.accepted.forEach(Runnable::run);
+                    assertTrue(single.isDone(), input);
+                    assertTrue(batch.results().get(0).isDone(), input);
+                    TaskTermination<Integer> one = verifyNotNull(single.termination());
+                    TaskTermination<Integer> other =
+                            batch.finish().results().get(0).termination();
+                    assertEquals(one.kind(), other.kind(), input);
+                    boolean expired = queued.compareTo(LIMIT) >= 0;
+                    for (TaskTermination<Integer> outcome : ImmutableList.of(one, other)) {
+                        if (reject) {
+                            TerminationAssertions.assertSubmissionFailure(outcome);
+                            assertSame(
+                                    queue.rejection,
+                                    verifyNotNull(outcome.failureCause())
+                                            .cause()
+                                            .getCause(),
+                                    input);
+                        } else if (expired) {
+                            TerminationAssertions.assertCancelled(outcome, DEADLINE_EXCEEDED);
+                        } else if (fail) {
+                            TerminationAssertions.assertUserFailure(outcome);
+                            assertSame(
+                                    problem,
+                                    verifyNotNull(outcome.failureCause()).cause(),
+                                    input);
+                        } else {
+                            assertEquals(7, outcome.value(), input);
+                        }
+                    }
+                    assertEquals(reject || expired ? 0 : 2, calls.get(), input);
                 }
-                return 7;
-            };
-            TaskFuture<Integer> single = par.submit("single", body::get, TaskOptions.timeout(LIMIT));
-            queue.attempts = 0;
-            TaskBatch<Integer> batch = par.submitBatch(Collections.singleton(0), i -> body.get(), OPTIONS);
-            if ("expired".equals(scenario)) {
-                clock.advance(LIMIT);
             }
-            queue.accepted.forEach(Runnable::run);
-            assertTrue(single.isDone(), scenario);
-            assertTrue(batch.results().get(0).isDone(), scenario);
-            TaskTermination<Integer> one = verifyNotNull(single.termination());
-            TaskTermination<Integer> other = batch.finish().results().get(0).termination();
-            for (TaskTermination<Integer> outcome : ImmutableList.of(one, other)) {
-                switch (scenario) {
-                    case "success":
-                        assertEquals(7, outcome.value());
-                        break;
-                    case "failure":
-                        assertSame(
-                                problem, verifyNotNull(outcome.failureCause()).cause());
-                        break;
-                    case "rejection":
-                        TerminationAssertions.assertSubmissionFailure(outcome);
-                        assertSame(
-                                queue.rejection,
-                                verifyNotNull(outcome.failureCause()).cause().getCause());
-                        break;
-                    case "expired":
-                        TerminationAssertions.assertCancelled(outcome, DEADLINE_EXCEEDED);
-                        break;
-                    default:
-                        throw new AssertionError(scenario);
-                }
-            }
-            assertEquals("success".equals(scenario) || "failure".equals(scenario) ? 2 : 0, calls.get(), scenario);
         }
     }
 }

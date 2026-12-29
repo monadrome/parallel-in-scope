@@ -226,27 +226,35 @@ class BatchCombinePropertyTest {
     @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void cancellationAtTheCombineExecutorLeavesSuccessfulElementsReadable(JoinPolicy policy) {
-        SettableFuture<Void> stop = SettableFuture.create();
-        AtomicInteger entries = new AtomicInteger();
-        combiner.action = command -> stop.set(null);
-        BatchCombinedResult<Integer, Integer> result = map.batch("assembly", LIMIT)
-                .joinPolicy(policy)
-                .cancelOn(stop)
-                .map(INPUT, i -> i == 1 ? null : i)
-                .combine(combine, values -> entries.incrementAndGet())
-                .runAll();
-        assertEquals(1, combiner.commands.size());
-        combiner.commands.get(0).run();
-        TaskBatchResult<Integer> elements = result.batchResult();
-        TerminationAssertions.assertScopeCancelled(elements.termination(), CANCELLED_BY_CALLER);
-        TerminationAssertions.assertScopeCancelled(result.termination(), CANCELLED_BY_CALLER);
-        TerminationAssertions.assertCancelled(result.terminalResult().termination(), CANCELLED_BY_PARENT_SCOPE);
-        assertEquals(Map.of(TaskTermination.Kind.SUCCESS, 3), elements.terminationKindCounts());
-        assertEquals(Arrays.asList(0, null, 2), elements.valuesOrThrow());
-        assertSame(elements, elements.orThrow());
-        assertThrows(CancellationException.class, result::orThrow);
-        assertThrows(CancellationException.class, result::terminalValueOrThrow);
-        assertEquals(0, entries.get());
+        for (int mask = 0; mask < 1 << INPUT.size(); mask++) {
+            String input = "null mask=" + mask;
+            List<Integer> expected = new ArrayList<>();
+            for (int position : INPUT) {
+                expected.add((mask & (1 << position)) == 0 ? position : null);
+            }
+            SettableFuture<Void> stop = SettableFuture.create();
+            AtomicInteger entries = new AtomicInteger();
+            combiner.commands.clear();
+            combiner.action = command -> stop.set(null);
+            BatchCombinedResult<Integer, Integer> result = map.batch("assembly", LIMIT)
+                    .joinPolicy(policy)
+                    .cancelOn(stop)
+                    .map(INPUT, expected::get)
+                    .combine(combine, values -> entries.incrementAndGet())
+                    .runAll();
+            assertEquals(1, combiner.commands.size(), input);
+            combiner.commands.get(0).run();
+            TaskBatchResult<Integer> elements = result.batchResult();
+            TerminationAssertions.assertScopeCancelled(elements.termination(), CANCELLED_BY_CALLER);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CANCELLED_BY_CALLER);
+            TerminationAssertions.assertCancelled(result.terminalResult().termination(), CANCELLED_BY_PARENT_SCOPE);
+            assertEquals(Map.of(TaskTermination.Kind.SUCCESS, INPUT.size()), elements.terminationKindCounts(), input);
+            assertEquals(expected, elements.valuesOrThrow(), input);
+            assertSame(elements, elements.orThrow(), input);
+            assertThrows(CancellationException.class, result::orThrow, input);
+            assertThrows(CancellationException.class, result::terminalValueOrThrow, input);
+            assertEquals(0, entries.get(), input);
+        }
     }
 
     enum HandoffFailure {
@@ -416,7 +424,7 @@ class BatchCombinePropertyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2})
+    @ValueSource(ints = {1, 2, 3})
     void mapperRefillAndCombineUseTheAdmittingCallersTtlAndRestoreTheWorker(int width) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         TransmittableThreadLocal<String> ttl = new TransmittableThreadLocal<>();

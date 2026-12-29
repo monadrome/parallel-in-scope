@@ -29,7 +29,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class GroupAdoptionPropertyTest {
@@ -271,9 +273,20 @@ class GroupAdoptionPropertyTest {
         assertTrue(runtime.awaitQuiescence(Duration.ofSeconds(2)));
     }
 
+    private static List<Arguments> connectionOutcomes() {
+        List<Arguments> outcomes = new ArrayList<>();
+        for (boolean preCancelled : new boolean[] {false, true}) {
+            for (TaskTermination.Kind kind : TaskTermination.Kind.values()) {
+                outcomes.add(Arguments.of(preCancelled, kind));
+            }
+        }
+        return outcomes;
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void convergenceTimesAreFixedEvenWhenCancellationPrecedesConnection(boolean preCancelled) throws Exception {
+    @MethodSource("connectionOutcomes")
+    void convergenceTimesAreFixedEvenWhenCancellationPrecedesConnection(boolean preCancelled, TaskTermination.Kind kind)
+            throws Exception {
         Source source = new Source();
         source.refuse = true;
         GroupDraft.Start start = runtime.groupDraft("times", LIMIT).closeGrace(Duration.ZERO);
@@ -283,7 +296,18 @@ class GroupAdoptionPropertyTest {
         try (TaskGroup<Void> group = start.adopt(A, source).submitAll()) {
             assertEquals(preCancelled, group.convergenceFuture().isDone());
             assertFalse(group.awaitExecutionExit(Duration.ZERO));
-            assertTrue(source.producer.set(A));
+            IOException failure = new IOException("source");
+            switch (kind) {
+                case SUCCESS:
+                    assertTrue(source.producer.set(A));
+                    break;
+                case FAILED:
+                    assertTrue(source.producer.setException(failure));
+                    break;
+                case CANCELLED:
+                    assertTrue(source.producer.cancel(false));
+                    break;
+            }
             TaskGroupReport report = group.convergenceFuture().get(2, TimeUnit.SECONDS);
             assertTrue(group.awaitExecutionExit(Duration.ZERO));
             TaskGroupResult<Void> result = group.finish();
@@ -293,7 +317,23 @@ class GroupAdoptionPropertyTest {
             assertNotEquals(0L, published.endTimeNanos());
             assertEquals(preCancelled ? 0L : published.startTimeNanos(), initial.startTimeNanos());
             assertEquals(preCancelled ? 0L : published.endTimeNanos(), initial.endTimeNanos());
-            assertEquals(preCancelled, !result.resultOf(A).successful());
+            assertEquals(
+                    !preCancelled && kind == TaskTermination.Kind.SUCCESS,
+                    result.resultOf(A).successful());
+            assertEquals(
+                    preCancelled ? TaskTermination.Kind.CANCELLED : kind,
+                    result.resultOf(A).termination().kind());
+            if (preCancelled || kind == TaskTermination.Kind.CANCELLED) {
+                assertEquals(
+                        preCancelled
+                                ? CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE
+                                : CancellationReason.Kind.CANCELLED_BY_CALLER,
+                        verifyNotNull(result.resultOf(A).cancellationReason()).kind());
+            } else if (kind == TaskTermination.Kind.FAILED) {
+                assertSame(failure, result.resultOf(A).throwable());
+            } else {
+                assertSame(A, result.resultOf(A).valueOrThrow());
+            }
         } finally {
             source.producer.set(A);
         }
@@ -455,10 +495,21 @@ class GroupAdoptionPropertyTest {
         }
     }
 
+    private static List<Arguments> bindingLifetimes() {
+        List<Arguments> choices = new ArrayList<>();
+        for (boolean revoke : new boolean[] {true, false}) {
+            for (boolean shadow : new boolean[] {true, false}) {
+                choices.add(Arguments.of(revoke, shadow));
+            }
+        }
+        return choices;
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void failedPartialHandoffRevokesOnlyOptedInGrantsBeforeRethrowing(boolean revoke) throws Exception {
+    @MethodSource("bindingLifetimes")
+    void failedPartialHandoffRevokesOnlyOptedInGrantsBeforeRethrowing(boolean revoke, boolean shadow) throws Exception {
         ScopeLocal<Object> grant = ScopeLocal.named("grant");
+        Object expected = shadow ? B : A;
         ExecutorService worker = Executors.newSingleThreadExecutor();
         ExecutorService caller = Executors.newSingleThreadExecutor();
         CountDownLatch entered = new CountDownLatch(1);
@@ -497,28 +548,33 @@ class GroupAdoptionPropertyTest {
                 if (revoke) {
                     start.revokeBindingsOnClose();
                 }
-                return start.par(A, scoped.par(DIRECT), () -> {
-                            try {
-                                ScopeContext snapshot = ScopeContext.capture();
-                                entered.countDown();
-                                assertTrue(Uninterruptibles.awaitUninterruptibly(release, 8, TimeUnit.SECONDS));
-                                if (revoke) {
-                                    assertThrows(IllegalStateException.class, grant::get);
-                                    assertThrows(IllegalStateException.class, grant::find);
-                                } else {
-                                    assertSame(A, grant.get());
-                                }
-                                assertEquals(!revoke, ScopeContext.capture().contains(grant));
-                                cleanup.complete(snapshot);
-                                return A;
-                            } catch (Throwable failure) {
-                                cleanup.completeExceptionally(failure);
-                                throw failure;
-                            }
-                        })
-                        .par(B, scoped.par(broken), () -> B)
-                        .adopt(C, tail)
-                        .runAll();
+                java.util.concurrent.Callable<Object> body = () -> {
+                    try {
+                        ScopeContext snapshot = ScopeContext.capture();
+                        entered.countDown();
+                        assertTrue(Uninterruptibles.awaitUninterruptibly(release, 8, TimeUnit.SECONDS));
+                        if (revoke) {
+                            assertThrows(IllegalStateException.class, grant::get);
+                            assertThrows(IllegalStateException.class, grant::find);
+                        } else {
+                            assertSame(expected, grant.get());
+                        }
+                        assertEquals(!revoke, ScopeContext.capture().contains(grant));
+                        cleanup.complete(snapshot);
+                        return A;
+                    } catch (Throwable failure) {
+                        cleanup.completeExceptionally(failure);
+                        throw failure;
+                    }
+                };
+                GroupStep step = shadow
+                        ? start.par(
+                                A,
+                                scoped.par(DIRECT),
+                                TaskOptions.inheritTimeout().binding(grant, B),
+                                body)
+                        : start.par(A, scoped.par(DIRECT), body);
+                return step.par(B, scoped.par(broken), () -> B).adopt(C, tail).runAll();
             });
             assertSame(
                     error,
@@ -528,7 +584,7 @@ class GroupAdoptionPropertyTest {
             assertTrue(tail.isCancelled());
             assertFalse(cleanup.isDone());
             release.countDown();
-            assertSame(A, cleanup.get(3, TimeUnit.SECONDS).get(grant));
+            assertSame(expected, cleanup.get(3, TimeUnit.SECONDS).get(grant));
             scoped.close();
             assertTrue(scoped.awaitQuiescence(Duration.ofSeconds(2)));
         } finally {

@@ -173,19 +173,27 @@ class GroupDraftPropertyTest {
     @SuppressWarnings("NullAway")
     void namesRetainSpacesAndOnlyTheOriginalKeyCanAddressItsValue() {
         assertThrows(NullPointerException.class, () -> TaskKey.named(null));
-        for (String blank : List.of("", "  ", "\t\n", " \r\n ")) {
-            assertThrows(IllegalArgumentException.class, () -> TaskKey.named(blank));
-        }
-        for (String name : List.of("Aa", "BB", " customer ", " 顾客 ")) {
-            TaskKey<String> key = TaskKey.named(name);
-            TaskKey<Integer> fresh = TaskKey.named(name);
-            assertEquals(name, key.name());
-            assertEquals(name, key.toString());
-            assertNotEquals(key, fresh);
-            TaskGroupResult<Void> result =
-                    runtime.group("names", LIMIT).par(key, par, () -> name).runAll();
-            assertSame(name, result.valuesOrThrow().valueOf(key));
-            assertThrows(IllegalArgumentException.class, () -> result.resultOf(fresh));
+        List<String> spaces = List.of("", " ", "\t\n", " \r\n ");
+        for (String left : spaces) {
+            for (String right : spaces) {
+                assertThrows(IllegalArgumentException.class, () -> TaskKey.named(left + right));
+                for (String stem : List.of("Aa", "BB", "customer", "顾客")) {
+                    String name = left + stem + right;
+                    TaskKey<String> key = TaskKey.named(name);
+                    TaskKey<Integer> fresh = TaskKey.named(name);
+                    assertEquals(name, key.name());
+                    assertEquals(name, key.toString());
+                    assertNotEquals(key, fresh);
+                    TaskGroupResult<Void> result = runtime.group("names", LIMIT)
+                            .par(key, par, () -> name)
+                            .runAll();
+                    assertSame(name, result.valuesOrThrow().valueOf(key));
+                    assertThrows(IllegalArgumentException.class, () -> result.resultOf(fresh));
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> result.valuesOrThrow().valueOf(fresh));
+                }
+            }
         }
     }
 

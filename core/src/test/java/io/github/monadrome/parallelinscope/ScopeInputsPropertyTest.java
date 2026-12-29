@@ -104,30 +104,36 @@ class ScopeInputsPropertyTest {
 
     @Test
     void diagnosticNamesAndBoundTypesCannotSupplyMissingValues() throws Exception {
-        for (String blank : List.of("", " \t", "\u2003", "\u00a0", "\u202f\u3000")) {
-            assertThrows(IllegalArgumentException.class, () -> ScopeLocal.named(blank), blank);
-        }
-        for (String name : List.of("x", "\u00a0x\u3000", "重复")) {
-            ScopeLocal<String> text = ScopeLocal.named(name);
-            ScopeLocal<Integer> absent = ScopeLocal.named(name);
-            TaskExecutionContext task = PreparedStates.singleTaskContext("read");
-            TaskExecutionContext previous = TaskExecutionContext.install(task);
-            try {
-                task.callWithInputs(ResolvedBindings.of(ScopeContext.empty().with(text, name)), () -> {
-                    assertSame(name, text.get());
-                    assertTrue(absent.find().isEmpty());
-                    assertThrows(NoSuchElementException.class, absent::get);
-                    ScopeContext captured = ScopeContext.capture();
-                    assertFalse(captured.contains(absent));
-                    assertEquals(9, captured.orElse(absent, 9));
-                    assertThrows(NoSuchElementException.class, () -> captured.get(absent));
-                    return null;
-                });
-            } finally {
-                TaskExecutionContext.restore(previous);
+        List<String> spaces = List.of("", " \t", "\u2003", "\u00a0", "\u202f", "\u3000");
+        for (String left : spaces) {
+            for (String right : spaces) {
+                String blank = left + right;
+                assertThrows(IllegalArgumentException.class, () -> ScopeLocal.named(blank), blank);
+                for (String stem : List.of("x", "重复")) {
+                    String name = left + stem + right;
+                    ScopeLocal<String> text = ScopeLocal.named(name);
+                    ScopeLocal<Integer> absent = ScopeLocal.named(name);
+                    TaskExecutionContext task = PreparedStates.singleTaskContext("read");
+                    TaskExecutionContext previous = TaskExecutionContext.install(task);
+                    try {
+                        task.callWithInputs(
+                                ResolvedBindings.of(ScopeContext.empty().with(text, name)), () -> {
+                                    assertSame(name, text.get());
+                                    assertTrue(absent.find().isEmpty());
+                                    assertThrows(NoSuchElementException.class, absent::get);
+                                    ScopeContext captured = ScopeContext.capture();
+                                    assertFalse(captured.contains(absent));
+                                    assertEquals(9, captured.orElse(absent, 9));
+                                    assertThrows(NoSuchElementException.class, () -> captured.get(absent));
+                                    return null;
+                                });
+                    } finally {
+                        TaskExecutionContext.restore(previous);
+                    }
+                    assertTrue(text.find().isEmpty());
+                    assertThrows(NoSuchElementException.class, text::get);
+                }
             }
-            assertTrue(text.find().isEmpty());
-            assertThrows(NoSuchElementException.class, text::get);
         }
     }
 

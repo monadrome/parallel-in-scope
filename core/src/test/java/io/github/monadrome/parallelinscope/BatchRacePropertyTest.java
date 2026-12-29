@@ -34,8 +34,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class BatchRacePropertyTest {
@@ -337,9 +338,19 @@ class BatchRacePropertyTest {
         }
     }
 
+    private static List<Arguments> nestedLoserPositions() {
+        List<Arguments> cases = new ArrayList<>();
+        for (int k = 1; k <= 2; k++) {
+            for (int loser = 0; loser < 2; loser++) {
+                cases.add(Arguments.of(k, loser));
+            }
+        }
+        return cases;
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {1, 2})
-    void bothDecisionsInterruptTheNestedLoserAndReleaseItsParent(int k) throws Exception {
+    @MethodSource("nestedLoserPositions")
+    void bothDecisionsInterruptTheNestedLoserAndReleaseItsParent(int k, int loser) throws Exception {
         ExecutorService workers = Executors.newFixedThreadPool(3);
         ParId id = ParId.of("worker");
         CountDownLatch entered = new CountDownLatch(1);
@@ -353,7 +364,7 @@ class BatchRacePropertyTest {
             Par par = runtime.par(id);
             BatchRaceResult<Integer> result = par.batch("race", Duration.ofSeconds(20))
                     .map(ImmutableList.of(0, 1), index -> {
-                        if (index == 0) {
+                        if (index == loser) {
                             nested.complete(par.batchInheriting("nested")
                                     .map(Collections.singleton(0), item -> {
                                         entered.countDown();
@@ -393,12 +404,12 @@ class BatchRacePropertyTest {
                     })
                     .raceK(k);
             if (k == 1) {
-                assertEquals(Collections.singletonList(1), result.winnerIndices());
+                assertEquals(Collections.singletonList(1 - loser), result.winnerIndices());
             } else {
                 assertSame(problem, result.termination().failure());
             }
             TerminationAssertions.assertCancelled(
-                    result.results().get(0).termination(), k == 1 ? QUORUM_REACHED : ABORTED_BY_FAIL_FAST);
+                    result.results().get(loser).termination(), k == 1 ? QUORUM_REACHED : ABORTED_BY_FAIL_FAST);
             TaskBatchResult<Integer> child = nested.get(5, TimeUnit.SECONDS);
             TerminationAssertions.assertScopeCancelled(child.termination(), CANCELLED_BY_PARENT_SCOPE);
             TerminationAssertions.assertCancelled(child.results().get(0).termination(), CANCELLED_BY_PARENT_SCOPE);
