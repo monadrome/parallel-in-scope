@@ -110,21 +110,32 @@ class PreparedExecutionPropertyTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void abandoningAWindowReleasesTheCaptureSeparatelyFromTransportSettlement(boolean interrupt) throws Exception {
-        AtomicInteger calls = new AtomicInteger();
-        Prepared prepared = new Prepared(calls::incrementAndGet);
-        prepared.command.skipExecution();
-        assertTrue(prepared.command.callableReleased());
-        assertEquals(ExecutionState.SKIPPED, prepared.record.state());
-        assertFalse(prepared.task.isDone());
-        assertFalse(prepared.task.completionFuture().isDone());
-        assertTrue(prepared.task.cancel(interrupt));
-        prepared.command.run();
-        assertEquals(0, calls.get());
-        assertEquals(
-                TaskTermination.Kind.CANCELLED,
-                verifyNotNull(Futures.getDone(prepared.task.completionFuture()))
-                        .termination()
-                        .kind());
+        for (int lateRuns = 0; lateRuns <= 2; lateRuns++) {
+            AtomicInteger calls = new AtomicInteger();
+            Prepared prepared = new Prepared(calls::incrementAndGet);
+            prepared.command.skipExecution();
+            String input = "runsBeforeCancellation=" + lateRuns;
+            assertTrue(prepared.command.callableReleased(), input);
+            assertEquals(ExecutionState.SKIPPED, prepared.record.state());
+            assertFalse(prepared.task.isDone());
+            assertFalse(prepared.task.completionFuture().isDone());
+            for (int attempt = 0; attempt < lateRuns; attempt++) {
+                prepared.command.run();
+                assertEquals(0, calls.get(), input);
+                assertFalse(prepared.task.isDone(), input);
+                assertFalse(prepared.task.completionFuture().isDone(), input);
+            }
+            assertTrue(prepared.task.cancel(interrupt), input);
+            prepared.command.run();
+            assertEquals(0, calls.get(), input);
+            assertEquals(interrupt, prepared.command.wasInterrupted(), input);
+            assertEquals(ExecutionState.SKIPPED, prepared.record.state(), input);
+            assertEquals(
+                    TaskTermination.Kind.CANCELLED,
+                    verifyNotNull(Futures.getDone(prepared.task.completionFuture()))
+                            .termination()
+                            .kind());
+        }
     }
 
     @ParameterizedTest
@@ -239,46 +250,52 @@ class PreparedExecutionPropertyTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aRejectedFlagRestoreStillLeavesAReadableTerminalResult(boolean fail) throws Exception {
-        Object value = new Object();
-        Exception body = new Exception("body");
-        Prepared prepared = new Prepared(() -> {
-            if (fail) throw body;
-            return value;
-        });
-        SecurityException denied = new SecurityException("restore");
-        AtomicReference<Throwable> observed = new AtomicReference<>();
-        Thread worker =
-                new Thread(() -> {
-                    Thread.currentThread().interrupt();
-                    try {
-                        prepared.command.run();
-                    } catch (SecurityException failure) {
-                        observed.set(failure);
-                    }
-                }) {
-                    private boolean initialized;
+        for (boolean refuse : List.of(false, true)) {
+            Object value = new Object();
+            Exception body = new Exception("body");
+            Prepared prepared = new Prepared(() -> {
+                if (fail) throw body;
+                return value;
+            });
+            SecurityException denied = new SecurityException("restore");
+            AtomicReference<Throwable> observed = new AtomicReference<>();
+            AtomicBoolean restored = new AtomicBoolean();
+            Thread worker =
+                    new Thread(() -> {
+                        Thread.currentThread().interrupt();
+                        try {
+                            prepared.command.run();
+                        } catch (SecurityException failure) {
+                            observed.set(failure);
+                        } finally {
+                            restored.set(Thread.currentThread().isInterrupted());
+                        }
+                    }) {
+                        private boolean initialized;
 
-                    @Override
-                    public void interrupt() {
-                        if (initialized) throw denied;
-                        initialized = true;
-                        super.interrupt();
-                    }
-                };
-        worker.setDaemon(true);
-        worker.start();
-        worker.join(5000);
-        assertFalse(worker.isAlive());
-        assertSame(denied, observed.get());
-        assertEquals(ExecutionPhase.TERMINAL, prepared.command.phase());
-        assertEquals(ExecutionState.EXITED, prepared.record.state());
-        assertTrue(prepared.command.callableReleased());
-        if (fail)
-            assertSame(
-                    body,
-                    assertThrows(ExecutionException.class, () -> Futures.getDone(prepared.task))
-                            .getCause());
-        else assertSame(value, Futures.getDone(prepared.task));
+                        @Override
+                        public void interrupt() {
+                            if (initialized && refuse) throw denied;
+                            initialized = true;
+                            super.interrupt();
+                        }
+                    };
+            worker.setDaemon(true);
+            worker.start();
+            worker.join(5000);
+            assertFalse(worker.isAlive());
+            assertSame(refuse ? denied : null, observed.get(), "refuse=" + refuse);
+            assertEquals(!refuse, restored.get(), "refuse=" + refuse);
+            assertEquals(ExecutionPhase.TERMINAL, prepared.command.phase());
+            assertEquals(ExecutionState.EXITED, prepared.record.state());
+            assertTrue(prepared.command.callableReleased());
+            if (fail)
+                assertSame(
+                        body,
+                        assertThrows(ExecutionException.class, () -> Futures.getDone(prepared.task))
+                                .getCause());
+            else assertSame(value, Futures.getDone(prepared.task));
+        }
     }
 
     @ParameterizedTest

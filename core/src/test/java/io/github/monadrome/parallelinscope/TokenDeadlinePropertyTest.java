@@ -67,12 +67,13 @@ class TokenDeadlinePropertyTest {
                         Duration expected = Duration.ofNanos(distance(deadline, now));
                         assertEquals(deadline, leaf.deadlineNanos(), input);
                         assertEquals(deadline, task.deadlineNanos(), input);
-                        assertEquals(expected, leaf.remaining(), input);
+                        Duration observed = leaf.remaining();
+                        assertEquals(expected, observed, input);
                         assertEquals(expected, task.remaining(), input);
                         foreign.now = MAX;
                         assertEquals(expected, leaf.remaining(), input);
-                        assertTrue(expected.toNanos() <= previous, input);
-                        previous = expected.toNanos();
+                        assertTrue(observed.toNanos() <= previous, input);
+                        previous = observed.toNanos();
                     }
                 }
             }
@@ -138,65 +139,81 @@ class TokenDeadlinePropertyTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aTimerDispatchedInsideNotificationFollowsItsBindingPolicy(boolean race) {
-        ManualClock clock = new ManualClock();
-        CancellationToken token = new CancellationToken(null, 1, clock.ticker());
-        SettableFuture<Object> winner = SettableFuture.create();
-        SettableFuture<Object> pending = SettableFuture.create();
-        if (race) {
-            assertFalse(PreparedStates.raceOver(
-                            token, PreparedStates.batchOver(token, List.of(winner, pending)), 1, clock.scheduler())
-                    .isDone());
-        } else {
-            assertFalse(ScopeJoin.bind(token, List.of(winner), pending, clock.scheduler())
-                    .isDone());
+        for (int required = 1; required <= 3; required++) {
+            ManualClock clock = new ManualClock();
+            CancellationToken token = new CancellationToken(null, 1, clock.ticker());
+            String input = "required=" + required;
+            List<SettableFuture<Object>> winners = new ArrayList<>();
+            for (int i = 0; i < required; i++) winners.add(SettableFuture.create());
+            SettableFuture<Object> pending = SettableFuture.create();
+            if (race) {
+                List<SettableFuture<Object>> candidates = new ArrayList<>(winners);
+                candidates.add(pending);
+                assertFalse(PreparedStates.raceOver(
+                                token, PreparedStates.batchOver(token, candidates), required, clock.scheduler())
+                        .isDone());
+            } else {
+                assertFalse(ScopeJoin.bind(token, winners, pending, clock.scheduler())
+                        .isDone());
+            }
+            List<Boolean> inside = new ArrayList<>();
+            token.addStateListener(state -> {
+                clock.advance(Duration.ofNanos(1));
+                inside.add(pending.isDone());
+            });
+            for (SettableFuture<Object> winner : winners) {
+                assertEquals(1, clock.pendingHandles(), input);
+                assertEquals(State.RUNNING, token.state(), input);
+                assertFalse(pending.isDone(), input);
+                assertTrue(winner.set(null), input);
+            }
+            assertEquals(List.of(!race), inside, input);
+            assertTrue(pending.isCancelled(), input);
+            assertEquals(race ? State.QUORUM_REACHED : State.COMPLETED, token.state(), input);
         }
-        List<Boolean> inside = new ArrayList<>();
-        token.addStateListener(state -> {
-            clock.advance(Duration.ofNanos(1));
-            inside.add(pending.isDone());
-        });
-        assertEquals(1, clock.pendingHandles());
-        winner.set(null);
-        assertEquals(List.of(!race), inside);
-        assertTrue(pending.isCancelled());
-        assertEquals(race ? State.QUORUM_REACHED : State.COMPLETED, token.state());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void nearestCommittedAncestorWinsDuringNestedNotifications(boolean nearerTimeout) {
-        ManualClock clock = new ManualClock();
-        CancellationToken root = new CancellationToken(null, 1, clock.ticker());
-        CancellationToken parent = new CancellationToken(root);
-        MultiTaskContext unit = MultiTaskContext.resolve(
-                MultiTaskContext.resolution(BatchOptions.inheritTimeout("leaf").spec(), 1)
-                        .cancellationParent(parent)
-                        .deadlineCeilingNanos(1));
-        CancellationToken leaf = unit.cancellationToken();
-        List<State> seen = new ArrayList<>();
-        parent.addStateListener(state -> {
-            TaskExecutionContext previous = TaskExecutionContext.install(new TaskExecutionContext(unit, 0, 0));
-            try {
-                Checkpoints.checkpoint();
-            } catch (CheckpointCancellation expected) {
-                seen.add(leaf.ancestorCancellation());
-                seen.add(leaf.originState());
-            } finally {
-                TaskExecutionContext.restore(previous);
-            }
-        });
-        root.addStateListener(state -> {
-            if (nearerTimeout) parent.timeoutCancel();
-            else parent.cancel();
-        });
-        clock.advanceWithoutFiring(Duration.ofNanos(1));
-        if (nearerTimeout) root.cancel();
-        else root.timeoutCancel();
-        State nearest = nearerTimeout ? State.TIMEOUT : State.CANCELLED;
-        assertEquals(List.of(nearest, nearest), seen);
-        assertEquals(State.PROPAGATED_CANCELLED, leaf.state());
-        assertEquals(nearest, leaf.originState());
-        assertEquals(nearest, new CancellationToken(leaf).originState());
+        for (State farther : List.of(State.CANCELLED, State.TIMEOUT, State.FAIL_FAST)) {
+            ManualClock clock = new ManualClock();
+            CancellationToken root = new CancellationToken(null, 1, clock.ticker());
+            CancellationToken parent = new CancellationToken(root);
+            MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                            BatchOptions.inheritTimeout("leaf").spec(), 1)
+                    .cancellationParent(parent)
+                    .deadlineCeilingNanos(1));
+            CancellationToken leaf = unit.cancellationToken();
+            List<State> seen = new ArrayList<>();
+            parent.addStateListener(state -> {
+                TaskExecutionContext previous = TaskExecutionContext.install(new TaskExecutionContext(unit, 0, 0));
+                try {
+                    Checkpoints.checkpoint();
+                } catch (CheckpointCancellation expected) {
+                    seen.add(leaf.ancestorCancellation());
+                    seen.add(leaf.originState());
+                } finally {
+                    TaskExecutionContext.restore(previous);
+                }
+            });
+            root.addStateListener(state -> {
+                if (nearerTimeout) parent.timeoutCancel();
+                else parent.cancel();
+            });
+            clock.advanceWithoutFiring(Duration.ofNanos(1));
+            if (farther == State.TIMEOUT) root.timeoutCancel();
+            else if (farther == State.FAIL_FAST) root.failFastCancel();
+            else root.cancel();
+            State nearest = nearerTimeout ? State.TIMEOUT : State.CANCELLED;
+            String input = "root=" + farther;
+            assertEquals(farther, root.state(), input);
+            assertEquals(nearest, parent.state(), input);
+            assertEquals(List.of(nearest, nearest), seen, input);
+            assertEquals(State.PROPAGATED_CANCELLED, leaf.state(), input);
+            assertEquals(nearest, leaf.originState(), input);
+            assertEquals(nearest, new CancellationToken(leaf).originState(), input);
+        }
     }
 
     @ParameterizedTest

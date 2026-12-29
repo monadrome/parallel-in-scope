@@ -78,84 +78,97 @@ class FutureSettlementPropertyTest {
     @ParameterizedTest
     @ValueSource(strings = {"success", "failure", "cancelTask", "cancelSignal"})
     void independentSignalsCommunicateNoPayloadAndOnlyPendingCancellationReachesWork(String event) throws Exception {
-        for (boolean interrupt : List.of(true, false)) {
-            Promise work = new Promise();
-            Exception failure = new Exception();
-            ListenableFuture<?> first = work.outcomeSignal();
-            ListenableFuture<?> second = work.outcomeSignal();
-            assertNotSame(first, second);
-            assertFalse(first.isDone());
-            assertFalse(second.isDone());
-            if (event.equals("success")) work.set(null);
-            else if (event.equals("failure")) work.setException(failure);
-            else if (event.equals("cancelTask")) assertTrue(work.cancel(interrupt));
-            else assertTrue(first.cancel(interrupt));
-            for (ListenableFuture<?> signal : List.of(first, second, work.outcomeSignal())) {
-                assertTrue(signal.isDone());
-                assertFalse(signal.cancel(!interrupt));
-                if (event.equals("success")) assertNull(Futures.getDone(signal));
-                else assertTrue(signal.isCancelled());
+        List<Object> values = event.equals("success")
+                ? Arrays.asList(null, new Object(), new Exception())
+                : Collections.singletonList(null);
+        for (Object value : values) {
+            for (boolean interrupt : List.of(true, false)) {
+                Promise work = new Promise();
+                Exception failure = new Exception();
+                ListenableFuture<?> first = work.outcomeSignal();
+                ListenableFuture<?> second = work.outcomeSignal();
+                assertNotSame(first, second);
+                assertFalse(first.isDone());
+                assertFalse(second.isDone());
+                if (event.equals("success")) {
+                    assertTrue(work.set(value));
+                    assertSame(value, Futures.getDone(work));
+                } else if (event.equals("failure")) work.setException(failure);
+                else if (event.equals("cancelTask")) assertTrue(work.cancel(interrupt));
+                else assertTrue(first.cancel(interrupt));
+                for (ListenableFuture<?> signal : List.of(first, second, work.outcomeSignal())) {
+                    assertTrue(signal.isDone());
+                    assertFalse(signal.cancel(!interrupt));
+                    if (event.equals("success")) assertNull(Futures.getDone(signal), "value=" + value);
+                    else assertTrue(signal.isCancelled());
+                }
+                boolean cancelled = event.startsWith("cancel");
+                assertEquals(cancelled, work.isCancelled());
+                assertEquals(cancelled && interrupt, work.wasInterrupted());
+                if (event.equals("failure"))
+                    assertSame(
+                            failure,
+                            assertThrows(ExecutionException.class, () -> Futures.getDone(work))
+                                    .getCause());
             }
-            boolean cancelled = event.startsWith("cancel");
-            assertEquals(cancelled, work.isCancelled());
-            assertEquals(cancelled && interrupt, work.wasInterrupted());
-            if (event.equals("failure"))
-                assertSame(
-                        failure,
-                        assertThrows(ExecutionException.class, () -> Futures.getDone(work))
-                                .getCause());
         }
     }
 
     @Test
     void freezingPinnedOutcomesDoesNotRereadTheDelegate() throws Exception {
-        for (String kind : List.of("value", "null", "throwable", "failure", "rejection")) {
-            SettableFuture<Object> raw = SettableFuture.create();
-            AtomicInteger reads = new AtomicInteger();
-            ListenableFuture<Object> counted = new SimpleForwardingListenableFuture<Object>(raw) {
-                @Override
-                public @Nullable Object get() throws InterruptedException, ExecutionException {
-                    reads.incrementAndGet();
-                    return super.get();
-                }
+        for (String cancelAt : List.of("never", "before", "after")) {
+            for (String kind : List.of("value", "null", "throwable", "failure", "rejection")) {
+                SettableFuture<Object> raw = SettableFuture.create();
+                AtomicInteger reads = new AtomicInteger();
+                ListenableFuture<Object> counted = new SimpleForwardingListenableFuture<Object>(raw) {
+                    @Override
+                    public @Nullable Object get() throws InterruptedException, ExecutionException {
+                        reads.incrementAndGet();
+                        return super.get();
+                    }
 
-                @Override
-                public @Nullable Object get(long timeout, TimeUnit unit)
-                        throws InterruptedException, ExecutionException, TimeoutException {
-                    reads.incrementAndGet();
-                    return super.get(timeout, unit);
+                    @Override
+                    public @Nullable Object get(long timeout, TimeUnit unit)
+                            throws InterruptedException, ExecutionException, TimeoutException {
+                        reads.incrementAndGet();
+                        return super.get(timeout, unit);
+                    }
+                };
+                Object value = kind.equals("null") ? null : kind.equals("throwable") ? new Exception() : new Object();
+                Throwable failure = kind.equals("rejection")
+                        ? new SubmissionException(new Exception())
+                        : kind.equals("failure") ? new Exception() : null;
+                CancellationToken token = CancellationToken.create();
+                Task<Object> task = Task.of("task", token, counted);
+                if (failure == null) raw.set(value);
+                else raw.setException(failure);
+                TaskTermination<Object> pin = verifyNotNull(Futures.getDone(task.terminationFuture()));
+                int baseline = reads.get();
+                assertTrue(baseline > 0, kind);
+                if (cancelAt.equals("before")) token.cancel();
+                ImmediateResult<Object> frozen = ImmediateResult.fromTask(task, pin);
+                if (cancelAt.equals("after")) token.cancel();
+                assertSame(pin, frozen.termination(), kind);
+                assertSame(pin, task.termination(), kind);
+                TaskExitObservation<Object> exit = verifyNotNull(Futures.getDone(task.completionFuture()));
+                assertEquals(failure == null, frozen.successful(), kind);
+                if (failure == null) {
+                    assertSame(value, exit.result(), kind);
+                    assertSame(value, Futures.getDone(frozen.asFuture()), kind);
+                } else {
+                    assertEquals(
+                            kind.equals("rejection"),
+                            verifyNotNull(frozen.failureCause()).submissionRejected(),
+                            kind);
+                    assertSame(failure, exit.failure(), kind);
+                    assertSame(
+                            failure,
+                            assertThrows(ExecutionException.class, () -> Futures.getDone(frozen.asFuture()), kind)
+                                    .getCause(),
+                            kind);
                 }
-            };
-            Object value = kind.equals("null") ? null : kind.equals("throwable") ? new Exception() : new Object();
-            Throwable failure = kind.equals("rejection")
-                    ? new SubmissionException(new Exception())
-                    : kind.equals("failure") ? new Exception() : null;
-            Task<Object> task = Task.of("task", CancellationToken.create(), counted);
-            if (failure == null) raw.set(value);
-            else raw.setException(failure);
-            TaskTermination<Object> pin = verifyNotNull(Futures.getDone(task.terminationFuture()));
-            int baseline = reads.get();
-            assertTrue(baseline > 0, kind);
-            ImmediateResult<Object> frozen = ImmediateResult.fromTask(task, pin);
-            assertSame(pin, frozen.termination(), kind);
-            TaskExitObservation<Object> exit = verifyNotNull(Futures.getDone(task.completionFuture()));
-            assertEquals(failure == null, frozen.successful(), kind);
-            if (failure == null) {
-                assertSame(value, exit.result(), kind);
-                assertSame(value, Futures.getDone(frozen.asFuture()), kind);
-            } else {
-                assertEquals(
-                        kind.equals("rejection"),
-                        verifyNotNull(frozen.failureCause()).submissionRejected(),
-                        kind);
-                assertSame(failure, exit.failure(), kind);
-                assertSame(
-                        failure,
-                        assertThrows(ExecutionException.class, () -> Futures.getDone(frozen.asFuture()), kind)
-                                .getCause(),
-                        kind);
+                assertEquals(baseline, reads.get(), kind + " cancelAt=" + cancelAt);
             }
-            assertEquals(baseline, reads.get(), kind);
         }
     }
 
@@ -302,23 +315,31 @@ class FutureSettlementPropertyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"SUCCESS", "CANCELLED", "FAILURE", "runtime", "error"})
+    @ValueSource(strings = {"SUCCESS", "CANCELLED", "FAILURE"})
     void onlyTheDiagnosticReaderDegradesAnUnreadableDelegateToUnknown(String event) {
         SettableFuture<Object> settled = SettableFuture.create();
         if (event.equals("CANCELLED")) settled.cancel(false);
         else if (event.equals("FAILURE")) settled.setException(new Exception("private-message"));
         else settled.set(new Object());
-        ListenableFuture<Object> external = new SimpleForwardingListenableFuture<Object>(settled) {
-            @Override
-            public @Nullable Object get() throws InterruptedException, ExecutionException {
-                if (event.equals("runtime")) throw new IllegalStateException("private-message");
-                if (event.equals("error")) throw new AssertionError("private-message");
-                return super.get();
+        for (Throwable fault : Arrays.asList(
+                null, new IllegalStateException("private-message"), new AssertionError("private-message"))) {
+            ListenableFuture<Object> external = new SimpleForwardingListenableFuture<Object>(settled) {
+                @Override
+                public @Nullable Object get() throws InterruptedException, ExecutionException {
+                    if (fault != null) PreparedStates.throwUnchecked(fault);
+                    return super.get();
+                }
+            };
+            String branch = ResultObjects.doneBranch(external, new Object());
+            String input = fault == null ? "readable" : fault.getClass().getName();
+            if (fault == null) assertTrue(branch.startsWith(event), input);
+            else {
+                assertTrue(branch.startsWith("UNKNOWN"), input);
+                assertTrue(branch.contains(fault.getClass().getName()), input);
+                assertSame(fault, assertThrows(Throwable.class, external::get, input), input);
             }
-        };
-        String branch = ResultObjects.doneBranch(external, new Object());
-        String expected = event.equals("runtime") || event.equals("error") ? "UNKNOWN" : event;
-        assertTrue(branch.startsWith(expected), branch);
-        assertFalse(branch.contains("private-message"));
+            assertFalse(branch.contains("private-message"), input);
+            assertTrue(ResultObjects.doneBranch(settled, new Object()).startsWith(event), input);
+        }
     }
 }

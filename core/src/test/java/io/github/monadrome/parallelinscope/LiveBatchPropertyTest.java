@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
@@ -113,19 +114,27 @@ class LiveBatchPropertyTest {
                 }
             }
         }
-        SettableFuture<Integer> pending = SettableFuture.create();
-        TaskBatch<Integer> waiting =
-                PreparedStates.batchOver(CancellationToken.create(), Collections.singletonList(pending));
-        try {
-            Thread.currentThread().interrupt();
-            LeanCancellationException interrupted =
-                    assertThrows(LeanCancellationException.class, waiting::valuesOrThrow);
-            assertTrue(interrupted.getCause() instanceof InterruptedException);
-            assertTrue(Thread.currentThread().isInterrupted());
-            assertFalse(pending.isDone());
-        } finally {
-            Thread.interrupted();
-            pending.set(1);
+        for (int size = 1; size <= INDICES.size(); size++) {
+            for (int position = 0; position < size; position++) {
+                String input = "size=" + size + ", pending=" + position;
+                SettableFuture<Integer> pending = SettableFuture.create();
+                List<ListenableFuture<Integer>> tasks = new ArrayList<>();
+                for (int index = 0; index < size; index++) {
+                    tasks.add(index == position ? pending : Futures.immediateFuture(index));
+                }
+                TaskBatch<Integer> waiting = PreparedStates.batchOver(CancellationToken.create(), tasks);
+                try {
+                    Thread.currentThread().interrupt();
+                    LeanCancellationException interrupted =
+                            assertThrows(LeanCancellationException.class, waiting::valuesOrThrow, input);
+                    assertTrue(interrupted.getCause() instanceof InterruptedException, input);
+                    assertTrue(Thread.currentThread().isInterrupted(), input);
+                    assertFalse(pending.isDone(), input);
+                } finally {
+                    Thread.interrupted();
+                    pending.set(1);
+                }
+            }
         }
     }
 
@@ -230,63 +239,96 @@ class LiveBatchPropertyTest {
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
     }
 
-    @Test
-    void aPublishedRejectionStillRequiresElementSettlement() throws Exception {
-        MultiTaskContext unit = PreparedStates.singleTaskScope("work");
-        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
-        TaskExecutionContext context = new TaskExecutionContext(unit, 0, 1, tracker.register(unit));
-        ExecutionPhaseHintFuture<Integer> task = TaskSubmissions.prepare(context, () -> 1);
-        Task<Integer> view = Task.of("work", unit.cancellationToken(), task);
-        TaskBatch<Integer> batch = TaskBatch.of(
-                tracker,
-                Futures.immediateVoidFuture(),
-                Collections.singletonList(view),
-                unit.cancellationToken(),
-                Duration.ZERO);
+    private static List<List<Integer>> releaseOrders() {
+        List<List<Integer>> orders = new ArrayList<>();
+        for (int size = 1; size <= INDICES.size(); size++) {
+            orders.addAll(Collections2.permutations(INDICES.subList(0, size)));
+        }
+        return orders;
+    }
+
+    @ParameterizedTest
+    @MethodSource("releaseOrders")
+    void aPublishedRejectionStillRequiresElementSettlement(List<Integer> order) throws Exception {
+        int size = order.size();
+        MultiTaskContext unit = PreparedStates.windowUnit("work", size, size);
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(size);
+        List<ExecutionPhaseHintFuture<Integer>> tasks = new ArrayList<>();
+        List<Task<Integer>> views = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            TaskExecutionContext context = new TaskExecutionContext(unit, index, 1, tracker.register(unit));
+            ExecutionPhaseHintFuture<Integer> task = TaskSubmissions.prepare(context, () -> 1);
+            tasks.add(task);
+            views.add(Task.of("work", unit.cancellationToken(), task));
+        }
+        TaskBatch<Integer> batch =
+                TaskBatch.of(tracker, Futures.immediateVoidFuture(), views, unit.cancellationToken(), Duration.ZERO);
 
         // A handoff failure publishes the rejection while the driver is still claiming the suffix.
-        assertTrue(task.claimSubmissionFailure(new RejectedExecutionException()));
+        RejectedExecutionException rejection = new RejectedExecutionException();
+        for (ExecutionPhaseHintFuture<Integer> task : tasks) {
+            assertTrue(task.claimSubmissionFailure(rejection));
+        }
         assertTrue(tracker.isDone());
-        assertFalse(task.isDone());
-        TerminationAssertions.assertSubmissionFailure(verifyNotNull(Futures.getDone(batch.observationsFuture()))
-                .get(0)
-                .termination());
-        assertFalse(batch.awaitExecutionExit(Duration.ZERO));
-
-        task.settleSubmissionFailure();
+        List<TaskExitObservation<Integer>> snapshots = verifyNotNull(Futures.getDone(batch.observationsFuture()));
+        assertEquals(size, snapshots.size());
+        for (int step = 0; step < size; step++) {
+            int index = order.get(step);
+            assertFalse(tasks.get(index).isDone());
+            TerminationAssertions.assertSubmissionFailure(snapshots.get(index).termination());
+            assertSame(rejection, verifyNotNull(snapshots.get(index).failure()).getCause());
+            assertEquals(size - step, batch.report().pending());
+            assertFalse(batch.awaitExecutionExit(Duration.ZERO));
+            tasks.get(index).settleSubmissionFailure();
+        }
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
         assertEquals(0, batch.report().pending());
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
     }
 
-    @Test
-    void aPublishedCancellationStillRequiresTrackerRelease() throws Exception {
-        MultiTaskContext unit = PreparedStates.singleTaskScope("work");
-        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
-        ExecutionRecord slot = tracker.register(unit);
-        TaskExecutionContext context = new TaskExecutionContext(unit, 0, 1, slot);
-        SettableFuture<Integer> task = SettableFuture.create();
-        Task<Integer> view = Task.of("work", unit.cancellationToken(), task, TaskObservation.forTask(context, task));
-        TaskBatch<Integer> batch = TaskBatch.of(
-                tracker,
-                Futures.immediateVoidFuture(),
-                Collections.singletonList(view),
-                unit.cancellationToken(),
-                Duration.ZERO);
-
-        assertTrue(slot.claim());
-        assertTrue(task.cancel(true));
-        // The slot publishes its terminal signal synchronously before releasing the shared tracker.
+    @ParameterizedTest
+    @MethodSource("releaseOrders")
+    void aPublishedCancellationStillRequiresTrackerRelease(List<Integer> order) throws Exception {
+        int size = order.size();
+        MultiTaskContext unit = PreparedStates.windowUnit("work", size, size);
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(size);
+        List<ExecutionRecord> slots = new ArrayList<>();
+        List<SettableFuture<Integer>> tasks = new ArrayList<>();
+        List<Task<Integer>> views = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            ExecutionRecord slot = tracker.register(unit);
+            slots.add(slot);
+            TaskExecutionContext context = new TaskExecutionContext(unit, index, 1, slot);
+            SettableFuture<Integer> task = SettableFuture.create();
+            tasks.add(task);
+            views.add(Task.of("work", unit.cancellationToken(), task, TaskObservation.forTask(context, task)));
+        }
+        TaskBatch<Integer> batch =
+                TaskBatch.of(tracker, Futures.immediateVoidFuture(), views, unit.cancellationToken(), Duration.ZERO);
+        for (ExecutionRecord slot : slots) {
+            assertTrue(slot.claim());
+        }
+        for (SettableFuture<Integer> task : tasks) {
+            assertTrue(task.cancel(true));
+        }
+        // The final slot publishes its terminal signal synchronously before releasing the shared tracker.
         FutureTask<Boolean> duringPublication = new FutureTask<>(() -> {
-            assertTrue(view.isDone());
+            for (Task<Integer> view : views) {
+                assertTrue(view.isDone());
+            }
             assertTrue(batch.observationsFuture().isDone());
             assertFalse(tracker.isDone());
             return batch.awaitExecutionExit(Duration.ZERO);
         });
         batch.observationsFuture().addListener(duringPublication, Runnable::run);
-        slot.exited();
+        for (int index : order) {
+            assertFalse(duringPublication.isDone());
+            assertFalse(batch.awaitExecutionExit(Duration.ZERO));
+            slots.get(index).exited();
+        }
 
         assertFalse(duringPublication.get(1, TimeUnit.SECONDS));
+        assertTrue(tracker.isDone());
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
         assertTrue(batch.awaitExecutionExit(Duration.ZERO));
     }

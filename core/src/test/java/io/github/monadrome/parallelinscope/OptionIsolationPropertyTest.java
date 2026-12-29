@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,15 +73,22 @@ class OptionIsolationPropertyTest {
                 assertThat(spec.requestedParallelism()).isEqualTo(1);
                 assertThat(spec.timeout()).isEqualTo(timeout);
             }
-            assertThat(base.resolveContext(ResolvedBindings.EMPTY, BindingLifetime.DEFAULT)
-                            .find(KEY))
-                    .isNull();
-            assertThat(isolated.resolveContext(ResolvedBindings.EMPTY, BindingLifetime.DEFAULT)
-                            .find(KEY))
-                    .isEqualTo("base");
-            assertThat(bound.resolveContext(ResolvedBindings.EMPTY, BindingLifetime.DEFAULT)
-                            .find(KEY))
-                    .isEqualTo("bound");
+            for (boolean supplied : List.of(false, true)) {
+                ResolvedBindings parent = supplied
+                        ? ResolvedBindings.of(ScopeContext.empty().with(KEY, "parent"))
+                        : ResolvedBindings.EMPTY;
+                assertThat(base.resolveContext(parent, BindingLifetime.DEFAULT).find(KEY))
+                        .isEqualTo(supplied ? "parent" : null);
+                assertThat(isolated.resolveContext(parent, BindingLifetime.DEFAULT)
+                                .find(KEY))
+                        .isEqualTo("base");
+                assertThat(inherited
+                                .resolveContext(parent, BindingLifetime.DEFAULT)
+                                .find(KEY))
+                        .isNull();
+                assertThat(bound.resolveContext(parent, BindingLifetime.DEFAULT).find(KEY))
+                        .isEqualTo("bound");
+            }
         }
     }
 
@@ -145,7 +153,16 @@ class OptionIsolationPropertyTest {
     @Test
     @SuppressWarnings("NullAway") // Exercise the id factory null guard.
     void lookupUsesExactLabelsAndSeparatesIdentifierKindsEvenForCollisions() {
-        List<String> names = List.of("Aa", "BB", "aa", " Aa", "Aa ", "AaAa", "BBBB", "task", "Task");
+        List<String> names = new ArrayList<>();
+        for (String stem : List.of("Aa", "BB", "aa", "task", "Task")) {
+            for (String suffix : List.of("", "Aa", "BB")) {
+                for (String left : List.of("", " ")) {
+                    for (String right : List.of("", " ")) {
+                        names.add(left + stem + suffix + right);
+                    }
+                }
+            }
+        }
         Map<ParId, String> pars = new HashMap<>();
         Map<TaskId, String> tasks = new HashMap<>();
         for (String name : names) {

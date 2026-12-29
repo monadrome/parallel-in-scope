@@ -251,71 +251,86 @@ class GroupValuesPropertyTest {
         }
     }
 
+    private enum Role {
+        MEMBER,
+        SUCCESSFUL_TERMINAL,
+        FAILED_TERMINAL
+    }
+
     @Test
     void reusingKeysAcrossRunsCannotRedirectAReadOfEarlierSlots() throws Exception {
         TaskKey<String> first = TaskKey.named("Aa");
         TaskKey<String> second = TaskKey.named("BB");
         TaskKey<String> later = TaskKey.named("later");
-        List<TaskGroupResult<?>> runs = new ArrayList<>();
+        List<Runnable> reads = new ArrayList<>();
         Set<TaskId.GroupRun> identities = new HashSet<>();
-        for (int i = 0; i < 4; i++) {
-            String value = "run-" + i;
-            TaskKey<String> member = i % 2 == 0 ? first : second;
-            TaskKey<String> other = i % 2 == 0 ? second : first;
-            GroupDraft.Step step = runtime.groupDraft("same", LIMIT).par(member, par, () -> value);
-            if (i == 3) {
-                step = step.par(later, par, () -> value);
-            }
-            boolean fail = i == 2;
-            try (TaskGroup<?> group = i < 2
-                    ? step.par(other, par, () -> value + "-other").submitAll()
-                    : step.combine(other, par, values -> {
-                                if (fail) {
-                                    throw new IllegalStateException(value);
-                                }
-                                return value + "-other";
-                            })
-                            .submitAll()) {
-                for (int j = 0; j < commands.size(); j++) {
-                    commands.get(j).run();
+        for (Role role : Role.values()) {
+            for (boolean extra : new boolean[] {false, true}) {
+                for (boolean swap : new boolean[] {false, true}) {
+                    TaskKey<String> member = swap ? second : first;
+                    TaskKey<String> other = swap ? first : second;
+                    String value = "role=" + role + " extra=" + extra + " swap=" + swap;
+                    IllegalStateException failure = new IllegalStateException(value);
+                    GroupDraft.Step step = runtime.groupDraft("same", LIMIT).par(member, par, () -> value);
+                    if (extra) {
+                        step = step.par(later, par, () -> value + "-later");
+                    }
+                    try (TaskGroup<?> group = role == Role.MEMBER
+                            ? step.par(other, par, () -> value + "-other").submitAll()
+                            : step.combine(other, par, values -> {
+                                        if (role == Role.FAILED_TERMINAL) {
+                                            throw failure;
+                                        }
+                                        return value + "-other";
+                                    })
+                                    .submitAll()) {
+                        for (int j = 0; j < commands.size(); j++) {
+                            commands.get(j).run();
+                        }
+                        assertTrue(group.convergenceFuture().isDone(), value);
+                        TaskGroupResult<?> result = group.finish();
+                        assertTrue(identities.add(result.groupId()), value);
+                        reads.add(() -> {
+                            assertEquals(
+                                    value, result.resultOf(member).termination().value(), value);
+                            assertSame(result.resultAt(0), result.resultOf(member), value);
+                            if (role == Role.FAILED_TERMINAL) {
+                                assertSame(failure, result.resultOf(other).throwable(), value);
+                                assertSame(
+                                        result.resultOf(other),
+                                        result.failedTaskResult().orElseThrow(),
+                                        value);
+                            } else {
+                                assertEquals(
+                                        value + "-other",
+                                        result.resultOf(other).termination().value(),
+                                        value);
+                            }
+                            if (extra) {
+                                assertSame(result.resultAt(1), result.resultOf(later), value);
+                                assertEquals(
+                                        value + "-later",
+                                        result.resultOf(later).termination().value(),
+                                        value);
+                            } else {
+                                assertThrows(IllegalArgumentException.class, () -> result.resultOf(later), value);
+                            }
+                            if (role == Role.MEMBER) {
+                                assertSame(result.resultAt(extra ? 2 : 1), result.resultOf(other), value);
+                                assertNull(result.terminalResult(), value);
+                            } else {
+                                assertSame(result.terminalResult(), result.resultOf(other), value);
+                            }
+                        });
+                    } finally {
+                        commands.clear();
+                    }
                 }
-                assertTrue(group.convergenceFuture().isDone());
-                TaskGroupResult<?> result = group.finish();
-                runs.add(result);
-                assertTrue(identities.add(result.groupId()));
-            } finally {
-                commands.clear();
             }
         }
         ExecutorService reader = Executors.newSingleThreadExecutor();
         try {
-            reader.submit(() -> {
-                        for (int i = 0; i < runs.size(); i++) {
-                            TaskGroupResult<?> result = runs.get(i);
-                            TaskKey<String> member = i % 2 == 0 ? first : second;
-                            TaskKey<String> other = i % 2 == 0 ? second : first;
-                            assertEquals(
-                                    "run-" + i,
-                                    result.resultOf(member).termination().value());
-                            assertSame(result.resultAt(0), result.resultOf(member));
-                            if (i == 2) {
-                                assertSame(
-                                        result.resultOf(other),
-                                        result.failedTaskResult().orElseThrow());
-                            } else {
-                                assertEquals(
-                                        "run-" + i + "-other",
-                                        result.resultOf(other).termination().value());
-                            }
-                            if (i < 3) {
-                                assertThrows(IllegalArgumentException.class, () -> result.resultOf(later));
-                            }
-                            if (i >= 2) {
-                                assertSame(result.terminalResult(), result.resultOf(other));
-                            }
-                        }
-                    })
-                    .get(3, TimeUnit.SECONDS);
+            reader.submit(() -> reads.forEach(Runnable::run)).get(3, TimeUnit.SECONDS);
         } finally {
             reader.shutdownNow();
         }

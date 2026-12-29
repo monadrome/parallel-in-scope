@@ -111,6 +111,7 @@ class RuntimeAccountingPropertyTest {
                                 .raceK(0));
                 var options = BatchOptions.timeout("read", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL);
                 List<Integer> calls = new ArrayList<>();
+                int failedTasks = 0;
                 for (int mask = 0; mask < 8; mask++) {
                     int failures = mask;
                     var result = par.batch(options)
@@ -122,7 +123,14 @@ class RuntimeAccountingPropertyTest {
                             .runAll();
                     assertThat(calls).as("mode=%s mask=%s", mode, mask).containsExactly(0, 1, 2);
                     calls.clear();
+                    failedTasks += Integer.bitCount(mask);
                     for (int read = 0; read < 2; read++) {
+                        if (mode != 0) {
+                            var prefix = runtime.stats();
+                            assertThat(prefix.completedScopes()).isEqualTo(mask + 1);
+                            assertThat(prefix.failedTasks()).isEqualTo(failedTasks);
+                            assertThat(prefix.successfulTasks()).isEqualTo(3L * (mask + 1) - failedTasks);
+                        }
                         assertThat(result.termination().successful()).isEqualTo(mask == 0);
                         for (int i = 0; i < 3; i++) {
                             var item = result.results().get(i);
@@ -215,45 +223,73 @@ class RuntimeAccountingPropertyTest {
                 ParRuntime.builder().register(ID, direct).recordTimings().build()) {
             var par = runtime.par(ID);
             Set<TaskId> identities = new HashSet<>();
-            for (int i = 1; i <= 4; i++) {
-                var race = par.batch("race", TIMEOUT)
-                        .parallelism(1)
-                        .map(List.of(0, 1), v -> {
-                            if (v == 0) throw new IllegalStateException("candidate");
-                            return v;
-                        })
-                        .raceK(1);
-                assertThat(race.winnerIndices()).containsExactly(1);
-                assertThat(race.results().get(0).throwable()).isInstanceOf(IllegalStateException.class);
-                var candidateId =
-                        requireNonNull(requireNonNull(race.completions().get(0)).unitId());
-                assertThat(identities.add(candidateId)).isTrue();
-                assertThat(requireNonNull(race.completions().get(1)).unitId()).isEqualTo(candidateId);
-                var group = runtime.group("group", TIMEOUT)
-                        .adopt(TaskKey.named("source"), Futures.immediateFuture(i))
-                        .par(TaskKey.named("local"), par, () -> 1)
-                        .combineValues(TaskKey.named("last"), par, values -> 2)
-                        .runAll()
-                        .orThrow();
-                assertThat(identities.add(group.groupId())).isTrue();
-                var local = requireNonNull(group.members().get("local"));
-                var adopted = requireNonNull(group.members().get("source"));
-                assertThat(identities.add(requireNonNull(local.unitId()))).isTrue();
-                assertThat(identities.add(
-                                requireNonNull(requireNonNull(group.terminal()).unitId())))
-                        .isTrue();
-                assertThat(adopted.handoffTimeNanos()).isNull();
-                var stats = runtime.stats();
-                assertThat(stats.totalTasks()).isEqualTo(5L * i);
-                assertThat(stats.successfulTasks()).isEqualTo(4L * i);
-                assertThat(stats.failedTasks()).isEqualTo(i);
-                assertThat(stats.successfulScopes()).isEqualTo(2L * i);
-                var tasks = stats.scope("group", Kind.GROUP).timings().tasks();
-                assertThat(tasks.waitDuration().count()).isEqualTo(2L * i);
-                assertThat(tasks.dispatchDuration().count()).isEqualTo(i);
-                assertThat(tasks.preSubmissionDuration().count()).isEqualTo(i);
-                assertThat(stats.scope("group", Kind.GROUP).combine().successful())
-                        .isEqualTo(i);
+            long runs = 0;
+            long successful = 0;
+            long failed = 0;
+            // End each word with a success. At width one the quorum is reached only at
+            // the last position, so all preceding misses must appear in the totals.
+            for (int size = 1; size <= 4; size++) {
+                List<Integer> positions = new ArrayList<>();
+                for (int index = 0; index < size; index++) positions.add(index);
+                for (int mask = 0; mask < (1 << (size - 1)); mask++) {
+                    int failures = mask;
+                    List<Integer> winners = new ArrayList<>();
+                    for (int index : positions) {
+                        if ((mask & (1 << index)) == 0) winners.add(index);
+                    }
+                    var race = par.batch("race", TIMEOUT)
+                            .parallelism(1)
+                            .map(positions, v -> {
+                                if ((failures & (1 << v)) != 0) throw new IllegalStateException("candidate");
+                                return v;
+                            })
+                            .raceK(winners.size());
+                    String input = "size=" + size + " mask=" + mask;
+                    assertThat(race.winnerIndices()).as(input).containsExactlyElementsOf(winners);
+                    var candidateId = requireNonNull(
+                            requireNonNull(race.completions().get(0)).unitId());
+                    assertThat(identities.add(candidateId)).isTrue();
+                    for (int index : positions) {
+                        if (!winners.contains(index))
+                            assertThat(race.results().get(index).throwable())
+                                    .as(input)
+                                    .isInstanceOf(IllegalStateException.class);
+                        assertThat(requireNonNull(race.completions().get(index)).unitId())
+                                .isEqualTo(candidateId);
+                    }
+                    runs++;
+                    successful += winners.size();
+                    failed += Integer.bitCount(mask);
+                    var stats = runtime.stats();
+                    assertThat(stats.successfulTasks()).as(input).isEqualTo(successful);
+                    assertThat(stats.failedTasks()).as(input).isEqualTo(failed);
+                    var group = runtime.group("group", TIMEOUT)
+                            .adopt(TaskKey.named("source"), Futures.immediateFuture(runs))
+                            .par(TaskKey.named("local"), par, () -> 1)
+                            .combineValues(TaskKey.named("last"), par, values -> 2)
+                            .runAll()
+                            .orThrow();
+                    assertThat(identities.add(group.groupId())).isTrue();
+                    var local = requireNonNull(group.members().get("local"));
+                    var adopted = requireNonNull(group.members().get("source"));
+                    assertThat(identities.add(requireNonNull(local.unitId()))).isTrue();
+                    assertThat(identities.add(requireNonNull(adopted.unitId()))).isTrue();
+                    assertThat(identities.add(requireNonNull(
+                                    requireNonNull(group.terminal()).unitId())))
+                            .isTrue();
+                    assertThat(adopted.handoffTimeNanos()).isNull();
+                    successful += 3;
+                    assertThat(stats.totalTasks()).as(input).isEqualTo(successful + failed);
+                    assertThat(stats.successfulTasks()).as(input).isEqualTo(successful);
+                    assertThat(stats.failedTasks()).as(input).isEqualTo(failed);
+                    assertThat(stats.successfulScopes()).isEqualTo(2 * runs);
+                    var tasks = stats.scope("group", Kind.GROUP).timings().tasks();
+                    assertThat(tasks.waitDuration().count()).isEqualTo(2 * runs);
+                    assertThat(tasks.dispatchDuration().count()).isEqualTo(runs);
+                    assertThat(tasks.preSubmissionDuration().count()).isEqualTo(runs);
+                    assertThat(stats.scope("group", Kind.GROUP).combine().successful())
+                            .isEqualTo(runs);
+                }
             }
         }
     }
@@ -264,6 +300,8 @@ class RuntimeAccountingPropertyTest {
         var counts = stats.scope("sample", Kind.BATCH);
         var unit = TaskId.unit("u");
         int runs = 0;
+        int missing = 0;
+        int skipped = 0;
         long preTotal = 0;
         long dispatchTotal = 0;
         long executionTotal = 0;
@@ -293,33 +331,43 @@ class RuntimeAccountingPropertyTest {
                             TaskTermination.cancelled(CancellationReason.cancelledByCaller("b")),
                             null,
                             null);
-                    List<TaskExitObservation<Integer>> observations = new ArrayList<>(List.of(started, absent));
-                    observations.add(null);
-                    var cancelled = ImmediateResult.<Integer>cancelled(
-                            CancellationReason.cancelledByCaller("b"),
-                            new java.util.concurrent.CancellationException());
-                    var batch = new TaskBatchResult<>(
-                            "b",
-                            List.of(ImmediateResult.succeeded(1), cancelled, cancelled),
-                            observations,
-                            Map.of("b", 1));
-                    counts.record(batch, new ScopeTiming());
-                    runs++;
-                    preTotal += pre;
-                    dispatchTotal += dispatch;
-                    executionTotal += execution;
-                    var samples = counts.timings().tasks();
-                    assertThat(samples.missingObservations()).isEqualTo(runs);
-                    assertThat(samples.neverStarted()).isEqualTo(runs);
-                    assertThat(samples.untimed()).isEqualTo(2L * runs);
-                    assertThat(samples.waitDuration().count()).isEqualTo(runs);
-                    assertThat(samples.executionDuration().count()).isEqualTo(runs);
-                    assertThat(samples.preSubmissionDuration().count()).isEqualTo(runs);
-                    assertThat(samples.dispatchDuration().count()).isEqualTo(runs);
-                    assertThat(samples.preSubmissionDuration().totalNanos()).isEqualTo((double) preTotal);
-                    assertThat(samples.dispatchDuration().totalNanos()).isEqualTo((double) dispatchTotal);
-                    assertThat(samples.waitDuration().totalNanos()).isEqualTo((double) (preTotal + dispatchTotal));
-                    assertThat(samples.executionDuration().totalNanos()).isEqualTo((double) executionTotal);
+                    // Vary the two untimed positions independently so swapped counters are visible.
+                    for (int mask = 0; mask < 4; mask++) {
+                        List<TaskExitObservation<Integer>> observations = new ArrayList<>(List.of(started));
+                        var cancelled = ImmediateResult.<Integer>cancelled(
+                                CancellationReason.cancelledByCaller("b"),
+                                new java.util.concurrent.CancellationException());
+                        List<ImmediateResult<Integer>> results = new ArrayList<>(List.of(ImmediateResult.succeeded(1)));
+                        if ((mask & 1) != 0) {
+                            observations.add(absent);
+                            results.add(cancelled);
+                            skipped++;
+                        }
+                        if ((mask & 2) != 0) {
+                            observations.add(null);
+                            results.add(cancelled);
+                            missing++;
+                        }
+                        var batch = new TaskBatchResult<>(
+                                "b", results, observations, (mask & 2) == 0 ? Map.of() : Map.of("b", 1));
+                        counts.record(batch, new ScopeTiming());
+                        runs++;
+                        preTotal += pre;
+                        dispatchTotal += dispatch;
+                        executionTotal += execution;
+                        var samples = counts.timings().tasks();
+                        assertThat(samples.missingObservations()).isEqualTo(missing);
+                        assertThat(samples.neverStarted()).isEqualTo(skipped);
+                        assertThat(samples.untimed()).isEqualTo(missing + skipped);
+                        assertThat(samples.waitDuration().count()).isEqualTo(runs);
+                        assertThat(samples.executionDuration().count()).isEqualTo(runs);
+                        assertThat(samples.preSubmissionDuration().count()).isEqualTo(runs);
+                        assertThat(samples.dispatchDuration().count()).isEqualTo(runs);
+                        assertThat(samples.preSubmissionDuration().totalNanos()).isEqualTo((double) preTotal);
+                        assertThat(samples.dispatchDuration().totalNanos()).isEqualTo((double) dispatchTotal);
+                        assertThat(samples.waitDuration().totalNanos()).isEqualTo((double) (preTotal + dispatchTotal));
+                        assertThat(samples.executionDuration().totalNanos()).isEqualTo((double) executionTotal);
+                    }
                 }
             }
         }

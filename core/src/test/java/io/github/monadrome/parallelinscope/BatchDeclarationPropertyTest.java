@@ -361,15 +361,20 @@ class BatchDeclarationPropertyTest {
     @SuppressWarnings("NullAway")
     void shortcutsAndOptionsHaveTheSameDefaultsAndValidation() {
         assertThrows(NullPointerException.class, () -> par.batch(null));
-        assertThrows(NullPointerException.class, () -> par.batch("name", null));
-        for (Duration invalid : ImmutableList.of(Duration.ZERO, Duration.ofNanos(-1))) {
-            assertThrows(IllegalArgumentException.class, () -> par.batch("name", invalid));
+        for (Duration invalid :
+                Arrays.asList(null, Duration.ZERO, Duration.ofNanos(-1), Duration.ofSeconds(Long.MIN_VALUE))) {
+            Class<? extends RuntimeException> error =
+                    invalid == null ? NullPointerException.class : IllegalArgumentException.class;
+            assertThrows(error, () -> par.batch("name", invalid));
+            assertThrows(error, () -> BatchOptions.timeout("name", invalid));
         }
-        for (String name : Arrays.asList(null, "", "   ")) {
+        for (String name : Arrays.asList(null, "", "   ", "\t\n")) {
             Class<? extends RuntimeException> error =
                     name == null ? NullPointerException.class : IllegalArgumentException.class;
             assertThrows(error, () -> par.batch(name, LIMIT));
             assertThrows(error, () -> par.batchInheriting(name));
+            assertThrows(error, () -> BatchOptions.timeout(name, LIMIT));
+            assertThrows(error, () -> BatchOptions.inheritTimeout(name));
         }
         String name = "  read  ";
         BatchOptions options = BatchOptions.timeout(name, Duration.ofSeconds(Long.MAX_VALUE));

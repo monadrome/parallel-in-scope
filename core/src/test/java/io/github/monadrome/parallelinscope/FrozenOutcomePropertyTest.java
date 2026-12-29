@@ -6,7 +6,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,9 +15,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Reuses the same throwable as a value, two failure categories and every cancellation reason. */
@@ -144,8 +145,12 @@ class FrozenOutcomePropertyTest {
         }
     }
 
+    private static IntStream listenerMasks() {
+        return IntStream.range(0, 1 << 4);
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 3, 7, 15})
+    @MethodSource("listenerMasks")
     void eachListenerRunsOnceOnItsOwnExecutorWithoutReopeningTheTask(int directMask) throws Exception {
         AtomicInteger entries = new AtomicInteger();
         ExecutionPhaseHintFuture<Integer> command = ExecutionPhaseHintFuture.create(entries::incrementAndGet);
@@ -171,10 +176,16 @@ class FrozenOutcomePropertyTest {
             assertEquals(i + 1, accepted.size());
         }
         assertEquals(List.of(0, 1, 2, 3), accepted);
-        Collections.reverse(deferred);
-        deferred.forEach(Runnable::run);
-        Collections.sort(deliveries);
-        assertEquals(List.of(0, 1, 2, 3), deliveries);
+        // Drain in reverse so an executor receiving a different listener fails at that step.
+        int remaining = deferred.size();
+        for (int id = 3; id >= 0; id--) {
+            if ((directMask & (1 << id)) != 0) continue;
+            expected.add(id);
+            deferred.get(--remaining).run();
+            assertEquals(expected, deliveries, "mask=" + directMask + " listener=" + id);
+        }
+        assertEquals(0, remaining);
+        assertEquals(4, deliveries.size());
         assertEquals(1, entries.get());
     }
 

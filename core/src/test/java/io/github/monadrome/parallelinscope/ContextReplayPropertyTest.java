@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ContextReplayPropertyTest {
@@ -152,9 +154,26 @@ class ContextReplayPropertyTest {
         }
     }
 
+    private static List<Arguments> batchRuns() {
+        List<Arguments> runs = new ArrayList<>();
+        for (int size = 1; size <= 4; size++) {
+            runs.add(Arguments.of("batch", size, size));
+            runs.add(Arguments.of("combine", size, size));
+            for (int quorum = 1; quorum <= size; quorum++) {
+                runs.add(Arguments.of("race", size, quorum));
+            }
+        }
+        return runs;
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"batch", "combine", "race"})
-    void refillAndTerminalUseTheAdmissionInputsOnAnUnrelatedCompletingTask(String mode) throws Exception {
+    @MethodSource("batchRuns")
+    void refillAndTerminalUseTheAdmissionInputsOnAnUnrelatedCompletingTask(String mode, int size, int winners)
+            throws Exception {
+        List<Integer> items = new ArrayList<>();
+        for (int index = 1; index <= size; index++) {
+            items.add(index);
+        }
         BlockingQueue<Runnable> commands = new LinkedBlockingQueue<>();
         ExecutorService capture = new ForwardingExecutorService() {
             @Override
@@ -177,12 +196,12 @@ class ContextReplayPropertyTest {
                         .parallelism(1)
                         .binding(TENANT, "admitted")
                         .cancelOn(cancel)
-                        .map(List.of(1, 2, 3), i -> {
+                        .map(items, i -> {
                             seen.add(i + "-" + TENANT.get());
                             return TENANT.get();
                         });
                 if (mode.equals("race")) {
-                    return work.raceK(2).winnerValuesOrThrow();
+                    return work.raceK(winners).winnerValuesOrThrow();
                 }
                 if (mode.equals("combine")) {
                     return verifyNotNull(work.combine(batch, values -> {
@@ -194,7 +213,7 @@ class ContextReplayPropertyTest {
                 }
                 return work.runAll().valuesOrThrow();
             });
-            int count = mode.equals("race") ? 2 : mode.equals("combine") ? 4 : 3;
+            int count = winners + (mode.equals("combine") ? 1 : 0);
             List<String> expected = new ArrayList<>();
             for (int step = 0; step < count; step++) {
                 Runnable command = verifyNotNull(commands.poll(2, TimeUnit.SECONDS));
@@ -211,20 +230,18 @@ class ContextReplayPropertyTest {
                                         },
                                         TaskOptions.timeout(LIMIT).binding(TENANT, caller))
                                 .get(2, TimeUnit.SECONDS));
-                expected.add((step == 3 ? "terminal" : Integer.toString(step + 1)) + "-admitted");
+                expected.add((step == size ? "terminal" : Integer.toString(step + 1)) + "-admitted");
             }
             assertEquals(expected, seen);
-            assertEquals(
-                    java.util.Collections.nCopies(mode.equals("race") ? 2 : 3, "admitted"),
-                    result.get(3, TimeUnit.SECONDS));
+            assertEquals(java.util.Collections.nCopies(winners, "admitted"), result.get(3, TimeUnit.SECONDS));
         } finally {
             cancel.set("done");
         }
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aNestedFailureAndAnExpiredEntryBothRestoreTheOuterStack(boolean shadow) throws Exception {
+    @ValueSource(strings = {"inherit", "shadow", "omit"})
+    void aNestedFailureAndAnExpiredEntryBothRestoreTheOuterStack(String input) throws Exception {
         IllegalStateException failure = new IllegalStateException("business");
         AtomicInteger entered = new AtomicInteger();
         List<String> trace = new ArrayList<>();
@@ -232,9 +249,12 @@ class ContextReplayPropertyTest {
                 "parent",
                 () -> {
                     TaskExecutionContext outer = TaskExecutionContext.current();
-                    TaskOptions options = shadow
-                            ? TaskOptions.inheritTimeout().binding(TENANT, "child")
-                            : TaskOptions.inheritTimeout().inheritNone();
+                    TaskOptions options = TaskOptions.inheritTimeout();
+                    if (input.equals("shadow")) {
+                        options = options.binding(TENANT, "child");
+                    } else if (input.equals("omit")) {
+                        options = options.inheritNone();
+                    }
                     TaskGroupResult<Void> result = runtime.groupInheriting("inner")
                             .par(READ, par, options, () -> {
                                 TaskExecutionContext child = TaskExecutionContext.current();
@@ -282,7 +302,8 @@ class ContextReplayPropertyTest {
                 },
                 TaskOptions.timeout(LIMIT).binding(TENANT, "parent"));
         assertEquals("parent", parent.get(2, TimeUnit.SECONDS));
-        assertEquals(List.of(shadow ? "child" : "-", "batch", "batch", shadow ? "child" : "-"), trace);
+        String expected = input.equals("inherit") ? "parent" : input.equals("shadow") ? "child" : "-";
+        assertEquals(List.of(expected, "batch", "batch", expected), trace);
         assertEquals(0, entered.get());
         assertNull(TaskExecutionContext.current());
         assertTrue(TENANT.find().isEmpty());

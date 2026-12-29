@@ -22,7 +22,7 @@ Changing the runner or moving tests to a separate module cannot make Java 8 load
 JUnit 6 classes, which need Java 17. Compiling to Java 8 alone misses runtime
 incompatibilities. Reconsider the split only with a decision to drop Java 8 verification.
 
-## Property checks
+## Property checks <a id="property-checks"></a>
 
 The core properties run on the same JUnit engine as the examples. From the
 repository root, run the property classes once with
@@ -36,13 +36,17 @@ A method can check a whole input table, so the JUnit total counts invocations,
 not input combinations. Small domains use enumeration. The larger dependency
 graphs use a fixed seed and report the edge list and registration order.
 
-| Subject | Independent check |
-|---|---|
-| Cancellation and execution | Drive terminal events in different orders and check the first decision, interruption and execution exit separately. |
-| Batches and races | Derive outcome precedence from input positions, then compare it with the order in which successes qualified for the quorum. |
-| Groups and context | Vary declaration, handoff and settlement order. Check key identity, the selected bindings and the context left on the worker. |
-| Dependencies | Compute transitive closure from the supplied edges. A diagonal entry needs a real return path. Verify the closing edge of each reported cycle. |
-| Runtime statistics | Count declared positions and frozen outcomes independently. Check the counters after the callers return, including skipped positions and missing timing samples. |
+The [property index by design document](core-properties.md) pairs each
+selector with the inputs it varies and the invariant it checks. For example,
+the executor graph tests compute reachability from the input edges and
+verify the closing edge of every reported cycle. The runtime timing tests
+vary missing and never-started observations independently so that swapping
+the two counters fails even when the untimed total is correct.
+
+A finite property can exhaust a small domain, including both values of a
+meaningful boolean choice. The same rule must predict the outcome for every
+input. Rerunning a fixed schedule can reveal instability but does not vary
+the inputs or test an additional property.
 
 Captured commands and manual clocks let these checks replay selected event
 orders. They complement the existing examples, registered race checks and
