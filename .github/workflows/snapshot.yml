@@ -1,6 +1,6 @@
 name: Snapshot
 
-# Publish `0.6.0-SNAPSHOT` when the development line has moved past Central's
+# Publish `0.7.0-SNAPSHOT` when the development line has moved past Central's
 # last publication in UTC days, preserving the previous development line's policy.
 #
 # Three triggers share that one gate. `push` publishes a moved line immediately; the
@@ -10,19 +10,19 @@ name: Snapshot
 # A run that finds nothing newer than Central publishes nothing. The UTC-day rate limit binds
 # every trigger alike: a tip committed on an already-published UTC day never satisfies the
 # gate on a later day either, so a same-day second push waits for a later-dated commit (whose
-# publish contains it) or for the `v0.6.0-SNAPSHOT` tag.
+# publish contains it) or for the `v0.7.0-SNAPSHOT` tag.
 #
 # GitHub fires `schedule` (and offers `workflow_dispatch` in the Actions UI) only from the
 # default branch's copy of this file; a `schedule` in a copy that exists only on a development
 # branch never fires. This branch's copy is the definition, and the default branch's copy is a
 # sync of it: syncing that copy is a maintainer action outside the development line, and until
 # it happens the schedule stays dormant. The job pins its checkout to this branch below, so
-# wherever a run starts from, it publishes this development line. Pushing the `v0.6.0-SNAPSHOT`
+# wherever a run starts from, it publishes this development line. Pushing the `v0.7.0-SNAPSHOT`
 # tag (handled by `release.yml`, already on the default branch) remains the way to publish by
 # hand that bypasses the date gate.
 on:
   push:
-    branches: [dev/v0.6.0]
+    branches: [dev/v0.7.0]
   # 02:17 UTC on every third day of the month (1st, 4th, ..., 31st; the step restarts each
   # month, so a month end can shorten the gap to one or two days). Off the top of the hour
   # because GitHub delays scheduled workflows the most around popular cron minutes; the gate
@@ -31,7 +31,7 @@ on:
     - cron: '17 2 */3 * *'
   # Manual runs still gate on the same UTC-day rule, so pressing the button twice in a day
   # publishes once -- for a same-day republication that skips the gate, push the
-  # `v0.6.0-SNAPSHOT` tag by hand.
+  # `v0.7.0-SNAPSHOT` tag by hand.
   workflow_dispatch:
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: dev/v0.6.0
+          ref: dev/v0.7.0
 
       # The release path's build JDK, for the same reason: the enforcer requires JDK 25 and
       # the artifact still targets Java 8 bytecode.
@@ -94,6 +94,26 @@ jobs:
           group_id="$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.groupId)"
           artifact_id="$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.artifactId)"
 
+          # Even a completed 404 proves nothing if the evaluator produced the wrong URL.
+          python3 - "$group_id" "$artifact_id" "$version" <<'PYTHON'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          group, artifact, version = sys.argv[1:]
+          root = ET.parse("pom.xml").getroot()
+          version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT" if version.endswith("-SNAPSHOT") else r"\S+"
+          for field, value, pattern in (
+              ("groupId", group, r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"),
+              ("artifactId", artifact, r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"),
+              ("version", version, version_pattern),
+          ):
+              entries = root.findall("{http://maven.apache.org/POM/4.0.0}" + field)
+              if (len(entries) != 1 or (entries[0].text or "").strip() != value
+                      or not re.fullmatch(pattern, value)):
+                  raise SystemExit(f"::error::Unverified Maven project {field}.")
+          PYTHON
+
           case "$version" in
             *-SNAPSHOT) ;;
             *)
@@ -107,16 +127,99 @@ jobs:
           metadata_url="https://central.sonatype.com/repository/maven-snapshots/${group_path}/${artifact_id}/${version}/maven-metadata.xml"
           echo "Reading $metadata_url"
 
-          last_updated=""
-          if metadata="$(curl -fsS --max-time 30 "$metadata_url")"; then
-            last_updated="$(printf '%s' "$metadata" | grep -o '<lastUpdated>[0-9]\{14\}' | grep -o '[0-9]\{14\}' | head -1 || true)"
-          fi
+          metadata="$(mktemp)"
+          trap 'rm -f "$metadata"' EXIT
+          status="$(curl -sS --max-time 30 --output "$metadata" --write-out '%{http_code}' "$metadata_url")"
+          case "$status" in
+            404)
+              echo "publish=yes" >> "$GITHUB_OUTPUT"
+              echo "::notice::Central serves no $version yet. Publishing."
+              exit 0
+              ;;
+            200) ;;
+            *)
+              echo "::error::Cannot determine the latest publication (Central HTTP $status)."
+              exit 1
+              ;;
+          esac
 
-          if [ -z "$last_updated" ]; then
-            echo "publish=yes" >> "$GITHUB_OUTPUT"
-            echo "::notice::Central serves no $version yet; publishing."
-            exit 0
-          fi
+          # A malformed response or a different coordinate cannot establish publication time.
+          last_updated="$(python3 - "$metadata" "$group_id" "$artifact_id" "$version" <<'PYTHON'
+          import datetime
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path, group, artifact, version = sys.argv[1:]
+          root = ET.parse(path).getroot()
+          # Maven emits both unqualified and METADATA/1.1.0 records.
+          namespace = "{http://maven.apache.org/METADATA/1.1.0}" if root.tag.startswith("{") else ""
+          whitespace = " \t\r\n"
+          for node in root.iter():
+              if not node.tag.startswith(namespace) or (not namespace and node.tag.startswith("{")):
+                  sys.exit("::error::Unexpected Maven metadata namespace.")
+              node.tag = node.tag[len(namespace):]
+              if (node.tail or "").strip(whitespace):
+                  sys.exit("::error::Unexpected text between Maven metadata fields.")
+
+          # Follow the Maven repository-metadata 1.1.0 element layout. A second
+          # record under the wrong parent must not hide a newer publication.
+          fields = {
+              "metadata": {"groupId", "artifactId", "version", "versioning", "plugins"},
+              "versioning": {"latest", "release", "versions", "lastUpdated", "snapshot", "snapshotVersions"},
+              "snapshot": {"timestamp", "buildNumber", "localCopy"},
+              "snapshotVersion": {"classifier", "extension", "value", "updated"},
+              "plugin": {"name", "prefix", "artifactId"},
+          }
+          lists = {"versions": "version", "snapshotVersions": "snapshotVersion", "plugins": "plugin"}
+          for node in root.iter():
+              children = [child.tag for child in node]
+              if node.tag in lists:
+                  if any(child != lists[node.tag] for child in children):
+                      sys.exit(f"::error::Unexpected entry in {node.tag}.")
+              elif len(set(children)) != len(children) or set(children) - fields.get(node.tag, set()):
+                  sys.exit(f"::error::Duplicate or misplaced Maven field in {node.tag}.")
+              value = (node.text or "").strip(whitespace)
+              if node.tag == "buildNumber" and (
+                      not re.fullmatch(r"[+-]?[0-9]+", value) or not 0 <= int(value) <= 2147483647
+              ):
+                  sys.exit("::error::Invalid Maven snapshot build number.")
+              if node.tag == "localCopy" and value not in ("true", "false", "0", "1"):
+                  sys.exit("::error::Invalid Maven snapshot localCopy.")
+              if node.tag in ("timestamp", "updated", "lastUpdated"):
+                  # Build dates must be well formed. Only lastUpdated sets the publication day.
+                  dotted = node.tag == "timestamp"
+                  if not re.fullmatch(r"[0-9]{8}\.[0-9]{6}" if dotted else r"[0-9]{14}", value):
+                      sys.exit(f"::error::Invalid Maven {node.tag}.")
+                  datetime.datetime.strptime(value, "%Y%m%d.%H%M%S" if dotted else "%Y%m%d%H%M%S")
+              if (node.tag in lists or node.tag in fields) and value:
+                  sys.exit("::error::Unexpected text in a Maven metadata record.")
+
+          # Maven lists only the latest build of each artifact. An absent
+          # classifier and an empty classifier both denote the main artifact.
+          artifacts = set()
+          for entry in root.findall("versioning/snapshotVersions/snapshotVersion"):
+              extension = entry.findtext("extension", "").strip(whitespace)
+              classifier = entry.findtext("classifier", "").strip(whitespace)
+              if (extension, classifier) in artifacts:
+                  sys.exit("::error::Duplicate Maven snapshot artifact.")
+              artifacts.add((extension, classifier))
+
+          def scalar(parent, name):
+              elements = parent.findall(name)
+              if len(elements) != 1:
+                  sys.exit(f"::error::Expected one scalar {name} in Central metadata.")
+              return (elements[0].text or "").strip(whitespace)
+
+          if root.tag != "metadata" or len(root.findall("versioning")) != 1:
+              sys.exit("::error::Expected a single Maven versioning record.")
+          versioning = root.find("versioning")
+          for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
+              if scalar(root, field) != expected:
+                  sys.exit(f"::error::Unexpected {field} in Central metadata.")
+          print(scalar(versioning, "lastUpdated"))
+          PYTHON
+          )"
 
           head_stamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)"
           head_day="${head_stamp:0:8}"
