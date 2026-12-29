@@ -323,6 +323,7 @@ public class ExecutionPhaseHintFutureTest {
         borrowed.join(5000);
         assertThat(borrowed.isAlive()).isFalse();
         assertThat(failure.get()).isInstanceOf(SecurityException.class);
+        assertThat(future.isDone()).isTrue();
         assertThat(future.get()).isEqualTo(1);
         assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
     }
@@ -472,6 +473,7 @@ public class ExecutionPhaseHintFutureTest {
         assertThat(runner.isAlive()).isFalse();
         future.run();
         assertThat(calls).hasValue(1);
+        assertThat(future.isDone()).isTrue();
         assertThat(future.get()).isEqualTo(1);
         assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
     }
