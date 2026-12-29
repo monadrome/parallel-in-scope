@@ -432,10 +432,12 @@ class CancellationPropagationSignalPropertyTest {
                 Work submission = new Work();
                 assertFalse(ScopeJoin.bind(token, inputs, submission, new ManualClock().scheduler())
                         .isDone());
+                List<Boolean> pending = new ArrayList<>();
                 List<Boolean> stopped = new ArrayList<>();
                 // Once all live aborts have been notified, a losing failure can assist even if
                 // the winning cancellation is still running its bridge listener.
                 TokenPublicationGate.beforeDelegateCancellation(token, () -> {
+                    pending.add(!submission.isDone() && inputs.stream().noneMatch(Work::isDone));
                     if (directCancel) trigger.cancel(false);
                     else trigger.setException(new Exception());
                     stopped.add(siblings.stream().allMatch(sibling -> sibling.isCancelled() && sibling.wasInterrupted())
@@ -443,6 +445,7 @@ class CancellationPropagationSignalPropertyTest {
                             && submission.wasInterrupted());
                 });
                 token.cancel();
+                assertEquals(List.of(true), pending, "siblings=" + count + " trigger=" + index);
                 assertEquals(List.of(true), stopped, "siblings=" + count + " trigger=" + index);
                 assertEquals(State.CANCELLED, token.state());
             }

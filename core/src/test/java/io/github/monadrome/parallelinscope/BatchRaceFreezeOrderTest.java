@@ -1,15 +1,19 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.SettableFuture;
+import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -114,9 +118,47 @@ class BatchRaceFreezeOrderTest {
         assertThat(race.decidingMiss()).isEqualTo(-1);
     }
 
+    @Test
+    void cancellationInvalidatesASuccessThatAlreadyReadRunning() throws Exception {
+        CancellationToken token = spy(CancellationToken.create());
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> second = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, List.of(first, second));
+        CountDownLatch read = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean accepting = new AtomicBoolean();
+        ((Task<String>) batch.results().get(0))
+                .terminationFuture()
+                .addListener(() -> accepting.set(true), Runnable::run);
+        QuorumRace race = PreparedStates.raceOver(token, batch, 2, timer);
+        doAnswer(invocation -> {
+                    Object state = invocation.callRealMethod();
+                    if (accepting.compareAndSet(true, false)) {
+                        read.countDown();
+                        SettleSignallingExecutor.await(release);
+                    }
+                    return state;
+                })
+                .when(token)
+                .state();
+        Thread settler = new Thread(() -> first.set("reply"), "settler");
+        settler.start();
+        try {
+            SettleSignallingExecutor.await(read);
+            token.cancel();
+        } finally {
+            release.countDown();
+            settler.join(TimeUnit.SECONDS.toMillis(10));
+        }
+        assertThat(settler.isAlive()).isFalse();
+        assertThat(race.isCancelled()).isTrue();
+        assertThat(race.winnerIndices()).isEmpty();
+        assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("reply");
+    }
+
     /**
-     * A caller cancellation that has notified all listeners can stall before it reaches the race.
-     * A candidate deciding the race in this window still has to cancel the outstanding losers.
+     * A success can take the last slot and then lose the token transition to caller cancellation.
+     * The candidate retains its position and must still drain losers after notification.
      * Once the race completes, cancelling it through the bridge has no effect.
      */
     @Test
@@ -134,14 +176,28 @@ class BatchRaceFreezeOrderTest {
         });
 
         Thread canceller = new Thread(token::cancel, "canceller");
-        canceller.start();
-        SettleSignallingExecutor.await(cancellationCommitted);
-        winner.set("reply");
-        boolean loserCancelledBeforeRelease = loser.isCancelled();
-        release.countDown();
-        canceller.join(TimeUnit.SECONDS.toMillis(10));
+        // Enter the gap after the tally accepted the winner but before the token commit.
+        Field field = QuorumRace.class.getDeclaredField("decisionCommit");
+        field.setAccessible(true);
+        var delegate = (QuorumRace.Commit) Verify.verifyNotNull(field.get(race));
+        field.set(race, (QuorumRace.Commit) won -> {
+            canceller.start();
+            SettleSignallingExecutor.await(cancellationCommitted);
+            assertThat(race.isDone()).isFalse();
+            assertThat(loser.isDone()).isFalse();
+            return delegate.commit(won);
+        });
+        boolean loserCancelledBeforeRelease;
+        try {
+            winner.set("reply");
+            loserCancelledBeforeRelease = loser.isCancelled();
+        } finally {
+            release.countDown();
+            canceller.join(TimeUnit.SECONDS.toMillis(10));
+        }
 
         assertThat(race.isDone()).isTrue();
+        assertThat(race.winnerIndices()).containsExactly(0);
         assertThat(loserCancelledBeforeRelease).isTrue();
         assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
     }

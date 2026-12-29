@@ -358,7 +358,7 @@ public final class Par {
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
         ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k, ParRuntime.Admission admission) {
-            QuorumRace race = new QuorumRace(k, views);
+            QuorumRace race = new QuorumRace(unit.cancellationToken(), k, views);
             return submit(views, null, race, admission).raceExit(race);
         }
 
@@ -378,7 +378,7 @@ public final class Par {
                 ListenableFuture<?> completion = race == null
                         ? ScopeJoin.bind(
                                 token, bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
-                        : race.bindRace(token, submitCanceller, runtime.timeoutScheduler());
+                        : race.bindRace(submitCanceller, runtime.timeoutScheduler());
                 if (terminal != null) {
                     terminal.listen(views);
                 }

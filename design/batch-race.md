@@ -51,7 +51,10 @@ The token's first-wins transition is the single decision point. The race publish
 prefix (or deciding miss) before it completes, and the token commits its state before it
 cancels, so every loser is attributed from the committed state. A `k`th success that loses the
 transition to a deadline leaves a `CANCELLED` race whose `winnerIndices()` still holds the `k`
-accepted positions.
+accepted positions. Conversely, once the token has committed cancellation, a
+later success MUST NOT enter the prefix, even when a checkpoint confirmed expiry
+and the alarm has yet to run. Its individual result still follows the normal
+[settlement rules](batch-settle-attribution.md).
 
 No later event changes the decision. `winnerIndices()` lists the accepted positions in
 acceptance order, including on an unsuccessful race; `winnerValuesOrThrow()` returns exactly
@@ -83,9 +86,14 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
 - **Window.** The refill driver claims nothing once the token has committed, so cancelling a
   running loser, whose completion runs a refill, cannot hand an unclaimed element to the
   executor ([sliding-window refill](sliding-window-refill.md)).
-- **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
-  tally before cancelling the candidates, so a success whose race listener runs late does not
-  join the frozen `winnerIndices()`. Even if a competing decision has already
+- **Acceptance.** Each attempt reads the tally, checks that the batch token is
+  still running, then conditionally updates that same tally. A successful update
+  validates the snapshot at the token read. If another candidate or the closing
+  thread changed the tally, retry from a fresh snapshot. This keeps an accepted
+  position when its token commit loses, but excludes candidates that arrive after
+  a checkpoint has already confirmed cancellation.
+- **Cancellation.** The race closes its tally before cancelling candidates.
+  Closing invalidates an in-flight attempt that already read a running token. Even if a competing decision has already
   completed the token future, cancellation must reach the outstanding work.
   After losing a transition, the deciding thread may cancel outstanding work
   once the broadcaster has notified all live aborts. Before then it MUST leave

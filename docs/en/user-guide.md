@@ -165,7 +165,7 @@ causes `IllegalArgumentException` and leaves the mapped batch available for `run
 If the input snapshot has fewer than `k` positions, admission throws the same exception
 and consumes the batch.
 
-`winnerValuesOrThrow()` returns the winners in acceptance order. `results()` follows input order and can include extra successes before cancellation takes effect. Even a successful null counts. Use [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java) to inspect winners and misses.
+`winnerValuesOrThrow()` returns the winners in acceptance order. `results()` follows input order and can include extra successes. If a candidate handles a timeout and returns a value after the race has committed cancellation, that value can appear in `results()` without adding a position to `winnerIndices()`. Even a successful null counts. Use [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java) to inspect winners and misses.
 
 ### Combine a batch into one result <a id="batch-combine"></a>
 

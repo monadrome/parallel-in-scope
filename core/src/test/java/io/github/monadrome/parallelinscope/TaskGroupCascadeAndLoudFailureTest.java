@@ -242,8 +242,10 @@ class TaskGroupCascadeAndLoudFailureTest {
             field.setAccessible(true);
             CancellationToken groupToken = (CancellationToken) field.get(group);
             AtomicBoolean callerPaused = new AtomicBoolean();
+            AtomicBoolean liveOnEntry = new AtomicBoolean();
             TokenPublicationGate.beforeDelegateCancellation(groupToken, () -> {
                 if (groupToken.cancelledByCaller()) {
+                    liveOnEntry.set(!sibling.isDone());
                     callerPaused.set(true);
                     committed.countDown();
                     try {
@@ -269,6 +271,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                 assertThat(first.cancel(true)).isTrue();
             }
 
+            assertThat(liveOnEntry).isTrue();
             // The aggregate alone can cancel the sibling's future. Its pinned termination
             // distinguishes whether the sibling's own token had committed when it settled.
             assertThat(sibling.isCancelled()).isTrue();
