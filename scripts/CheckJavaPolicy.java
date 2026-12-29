@@ -545,7 +545,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             var group = statements(ancestor);
             if (group != null) {
                 if (innermost) {
-                    int index = group.indexOf(child);
+                    int index = statementIndex(group, child);
                     if (receiver != null && index > 0 && checksCompletion(group.get(index - 1), receiver)) return;
                     innermost = false;
                 }
@@ -556,6 +556,18 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             }
             child = ancestor;
         }
+    }
+
+    // Javac gives all declarators of a local declaration the same statement start.
+    private int statementIndex(List<? extends StatementTree> group, Tree child) {
+        int index = group.indexOf(child);
+        if (child instanceof VariableTree) {
+            var positions = trees.getSourcePositions();
+            long start = positions.getStartPosition(unit(), child);
+            while (index > 0 && group.get(index - 1) instanceof VariableTree previous
+                    && positions.getStartPosition(unit(), previous) == start) index--;
+        }
+        return index;
     }
 
     private boolean checksCompletion(StatementTree previous, TreePath receiver) {

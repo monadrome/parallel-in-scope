@@ -251,6 +251,18 @@ class JavaPolicyTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
 
+    def test_declarators_in_one_statement_share_the_preceding_assertion(self):
+        result = self.inspect_worker("""
+            worker.join();
+            assertTrue(result.isDone());
+            int first = 1, second = 2, actual = result.get();
+            assertTrue(result.isDone());
+            int separate = 1;
+            int unchecked = result.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
     def test_assertion_can_check_a_catch_parameter(self):
         result = self.inspect_worker("", """
             abstract class Failure extends Exception implements Future<Integer> {}
