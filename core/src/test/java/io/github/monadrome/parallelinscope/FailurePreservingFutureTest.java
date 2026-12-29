@@ -47,7 +47,7 @@ class FailurePreservingFutureTest {
         ListenableFuture<?> signal = task.outcomeSignal();
         task.run();
 
-        assertThat(task.get()).isSameAs(value);
+        assertThat(task.get(1, TimeUnit.SECONDS)).isSameAs(value);
         assertThat(FailurePreservingFuture.settledResult(task).valueOrThrow()).isSameAs(value);
         assertThat(signal.get(1, TimeUnit.SECONDS)).isNull();
         assertThat(task.isCancelled()).isFalse();
