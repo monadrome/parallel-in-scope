@@ -224,7 +224,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <label class="inline"><input type="checkbox" id="b-par-default"> unset (default: whole batch at once)</label>
     <label><code>JoinPolicy</code><select id="b-join"><option value="FAIL_FAST">FAIL_FAST (default)</option><option value="AWAIT_ALL">AWAIT_ALL</option></select></label>
     <label>Fail element<select id="b-fail"></select></label>
-    <label>Failure<select id="b-fail-kind"><option value="throw">mapper throws UncheckedIOException</option><option value="reject">executor rejects the handoff</option></select></label>
+    <label>Failure<select id="b-fail-kind"><option value="throw">mapper throws UncheckedIOException</option><option value="reject">executor throws RejectedExecutionException</option></select></label>
     <label>Timeout <output id="b-timeout-out">3000 ms</output><input type="range" id="b-timeout" min="5" max="60" value="30"></label>
     <label><code>closeGrace</code><select id="b-grace"><option value="unset">unset (remaining deadline)</option><option value="zero">Duration.ZERO</option><option value="one">Duration.ofSeconds(1)</option></select></label>
     <label class="inline"><input type="checkbox" id="b-stuck"> element #0 blocks 2.5 s in a read that ignores interruption</label>
@@ -272,9 +272,10 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       siblings with <code>ABORTED_BY_FAIL_FAST</code>, including elements still waiting for a slot.
       With <code>AWAIT_ALL</code> the window keeps filling. A fallback can hide a mapper failure as
       a success. A late return cannot replace a settled cancellation.</li>
-      <li><strong>Executor rejection.</strong> Both policies stop submitting. In this simulation the rejected
-      element and all later elements fail with <code>SUBMISSION_REJECTED</code>. In a real batch,
-      an element cancelled before rejection takes effect stays cancelled.
+      <li><strong>Executor rejection.</strong> Here <code>execute()</code> throws before the element
+      starts. Both policies stop submitting. The rejected element and later elements report
+      <code>SUBMISSION_REJECTED</code> unless cancellation won first for that element.
+      A saturated pool using <code>CallerRunsPolicy</code> can run the mapper inline instead.
       <code>FAIL_FAST</code> cancels unfinished earlier work. <code>AWAIT_ALL</code> lets it continue.
       Each scope chooses its own policy. Deadlines, <code>cancelOn</code> and parent cancellation still apply.</li>
       <li><strong>Deadline.</strong> Unfinished elements end with <code>DEADLINE_EXCEEDED</code>. It is cooperative: it

@@ -24,10 +24,15 @@ public enum JoinPolicy {
     /**
      * The outcome is decided when every member has settled. A member failure or a direct member
      * cancellation ends only that member; its siblings run to completion and keep their own
-     * results. A batch keeps submitting after a mapper failure. Under either policy an
-     * executor rejection stops submission. The rejected element and later elements report
-     * {@link FailureCause.Kind#SUBMISSION_REJECTED} unless cancellation wins first for
-     * that element. A declared terminal combine runs only when every member succeeded.
+     * results. A batch keeps submitting after a mapper failure.
+     *
+     * <p>Under either policy, if {@code execute()} throws before starting a batch element,
+     * submission stops. That element and later elements report {@link
+     * FailureCause.Kind#SUBMISSION_REJECTED} unless cancellation wins first for the
+     * individual element. A saturated pool that runs the mapper inline and returns normally
+     * has completed the handoff.
+     *
+     * <p>Under {@code AWAIT_ALL}, a terminal combine runs only when every member succeeded.
      * If any member did not succeed, the combine is cancelled without running when the
      * last member settles, with {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST}.
      */

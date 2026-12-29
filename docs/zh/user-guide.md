@@ -126,13 +126,17 @@ Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 `ABORTED_BY_FAIL_FAST`。`AWAIT_ALL` 则会继续提交。捕获映射异常后返回兜底值可能把失败记为成功。
 如果任务已经取消，随后返回的值无法改变取消结果。
 
-例如，六项查询中，执行器在第二次提交时拒绝接收任务，批次随即停止提交。
+例如，六项查询中，线程池已满，第二次提交触发 `AbortPolicy`，`execute()` 在任务开始前
+抛出 `RejectedExecutionException`。批次随即停止提交。
 没有并发取消时，第二至第六项都记为 `SUBMISSION_REJECTED`。
 如果第一项还未完成，`AWAIT_ALL` 允许它继续，默认的 `FAIL_FAST` 会请求取消它。
 
 执行器处理提交时可能先发生超时或请求取消。先被取消的项仍然保留取消结果。
 重试前请逐项检查结果。用 `FailureCause.kind()` 判断是否被拒绝，
 内部包装异常 `SubmissionException` 仅在包内可见。
+
+使用 [`CallerRunsPolicy`](reference/diagnostics.md#executor-registration) 时，饱和的线程池
+可以在提交线程上执行映射函数。如果 `execute()` 正常返回，批次按通常的规则处理映射结果。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 

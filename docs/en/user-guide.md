@@ -132,7 +132,8 @@ This includes both running tasks and inputs still waiting for a submission slot.
 Returning a fallback for a mapper error can hide the failure as a success.
 A late return cannot replace a cancellation that has already settled the task.
 
-Suppose the executor rejects the second of six lookups. Submission stops after two attempts.
+Suppose `execute()` throws `RejectedExecutionException` before the second of six lookups
+starts, as with `AbortPolicy` on a full pool. Submission stops after two attempts.
 Without competing cancellation, inputs two through six all fail with `SUBMISSION_REJECTED`.
 The first lookup can finish under `AWAIT_ALL`. The default `FAIL_FAST` requests cancellation
 if it is still pending.
@@ -140,6 +141,10 @@ if it is still pending.
 A deadline or request cancellation can win while the executor is handling the submission.
 Each input already cancelled stays cancelled. Check each outcome before retrying. Use
 `FailureCause.kind()` to identify rejection. The wrapper `SubmissionException` is package-private.
+
+A saturated pool using [`CallerRunsPolicy`](reference/diagnostics.md#executor-registration)
+can run the mapper on the submitting thread. If `execute()` returns normally, the batch
+handles the mapper's outcome as usual.
 
 ### Take the first k successes <a id="race-k"></a>
 
