@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -37,6 +38,13 @@ import org.jspecify.annotations.Nullable;
 final class PreparedStates {
 
     private PreparedStates() {}
+
+    /** The real clock worker, before dispatch to the separate timeout action pool. */
+    static ScheduledThreadPoolExecutor deadlineTimer(ParRuntime runtime) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timerService");
+        field.setAccessible(true);
+        return (ScheduledThreadPoolExecutor) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
+    }
 
     /** One ordinary task at each public terminal, with optional assembly on the same entry. */
     enum Terminal {

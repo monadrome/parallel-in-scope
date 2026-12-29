@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -909,6 +910,40 @@ class ParRuntimeTest {
         } finally {
             runtime.close();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void closingTheClockOwnerStillDispatchesAnAcceptedChildAlarmOffTheTimer() throws Exception {
+        var releaseTimer = new CountDownLatch(1);
+        var timerThread = new CompletableFuture<Thread>();
+        var actionThread = new CompletableFuture<Thread>();
+        try (var owner = ParRuntime.builder().build()) {
+            var scheduler = owner.timeoutScheduler();
+            var timer = PreparedStates.deadlineTimer(owner);
+            var occupied = timer.submit(() -> {
+                timerThread.complete(Thread.currentThread());
+                return releaseTimer.await(10, TimeUnit.SECONDS);
+            });
+            // A different runtime can still owe work on this clock after the owner drains.
+            var detector = timerThread.get(5, TimeUnit.SECONDS);
+            var accepted = scheduler.schedule(
+                    () -> {
+                        actionThread.complete(Thread.currentThread());
+                    },
+                    0,
+                    TimeUnit.NANOSECONDS);
+            owner.close();
+            assertThat(scheduler.isShutdown()).isTrue();
+            assertThatThrownBy(() -> scheduler.schedule(() -> {}, 0, TimeUnit.NANOSECONDS))
+                    .isInstanceOf(RejectedExecutionException.class);
+            releaseTimer.countDown();
+            assertThat(occupied.get(5, TimeUnit.SECONDS)).isTrue();
+            accepted.get(5, TimeUnit.SECONDS);
+            assertThat(actionThread.get(5, TimeUnit.SECONDS)).isNotSameAs(detector);
+            assertThat(scheduler.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            releaseTimer.countDown();
         }
     }
 

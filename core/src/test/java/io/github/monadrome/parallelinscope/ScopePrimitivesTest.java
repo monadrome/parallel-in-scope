@@ -266,9 +266,7 @@ class ScopePrimitivesTest {
     void deadlineTimerRemovesCancelledTasksFromItsQueue() throws Exception {
         ParRuntime global = ParRuntime.builder().build();
         try {
-            java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timerService");
-            field.setAccessible(true);
-            ScheduledThreadPoolExecutor timer = (ScheduledThreadPoolExecutor) field.get(global);
+            ScheduledThreadPoolExecutor timer = PreparedStates.deadlineTimer(global);
             assertThat(timer.getRemoveOnCancelPolicy()).isTrue();
 
             ScheduledFuture<?> scheduled = timer.schedule(() -> {}, 1, TimeUnit.HOURS);

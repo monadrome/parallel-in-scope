@@ -71,6 +71,8 @@
   A checkpoint that detects expiry first lets the enclosing scopes recognize
   the timeout before the task responds. A late notification for a finished
   member with a shorter timeout cannot cancel its group.
+- Closing the runtime that set a deadline no longer strands a nested scope
+  on another runtime when its timer was already scheduled.
 - Cancellation now reaches a batch's pending submission signal under both
   join policies, even when all elements have settled and a refill is still
   blocked in the executor. A blocked handoff on the caller's own thread

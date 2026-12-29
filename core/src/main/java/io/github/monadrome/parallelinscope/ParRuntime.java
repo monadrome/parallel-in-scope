@@ -115,7 +115,7 @@ public final class ParRuntime implements AutoCloseable {
         this.timeoutActionPool = Executors.newCachedThreadPool(factory);
         this.timeoutScheduler = builder.timeoutScheduler != null
                 ? builder.timeoutScheduler
-                : new DispatchingScheduledExecutorService(timerService, timeoutActionPool);
+                : new DispatchingScheduledExecutorService(timerService, timeoutActionPool, factory);
         this.defaultId = builder.defaultId;
         this.announcements =
                 builder.announcements != null ? new Announcements(builder.announcements) : Announcements.isolated();
@@ -776,15 +776,28 @@ public final class ParRuntime implements AutoCloseable {
             implements ScheduledExecutorService {
         private final ScheduledExecutorService scheduler;
         private final ExecutorService actions;
+        private final ThreadFactory workers;
 
-        private DispatchingScheduledExecutorService(ScheduledExecutorService scheduler, ExecutorService actions) {
+        private DispatchingScheduledExecutorService(
+                ScheduledExecutorService scheduler, ExecutorService actions, ThreadFactory workers) {
             this.scheduler = scheduler;
             this.actions = actions;
+            this.workers = workers;
         }
 
         @Override
         public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-            return scheduler.schedule(() -> actions.execute(command), delay, unit);
+            return scheduler.schedule(() -> dispatch(command), delay, unit);
+        }
+
+        private void dispatch(Runnable alarm) {
+            try {
+                actions.execute(alarm);
+            } catch (RejectedExecutionException retired) {
+                // Shutdown preserves accepted timers. A nested scope on another runtime can
+                // outlive this pool, and a blocking abort must never occupy the timer thread.
+                workers.newThread(alarm).start();
+            }
         }
 
         @Override

@@ -325,6 +325,14 @@ have their own nonblocking limit and never run on its workers.
   arm the deadline — when the ancestor retired on the real clock the delay value is still
   valid, and a retired manual clock would never advance again, so the fallback cannot fire
   later.
+- Shutdown MUST preserve a timer already accepted for a scope on a different
+  runtime. The clock owner's timer drains accepted entries, even after the
+  owner's action pool stops accepting work. If that pool rejects an accepted
+  alarm, dispatch it on a single daemon worker from the same thread factory.
+  Running it inline could block the remaining alarms. Keeping the owner's
+  action pool open for a foreign deadline would couple shutdown to that deadline.
+  This exception applies only to delivery. New schedules on the closed runtime
+  still fail and use the fallback above.
 - Binding an already terminal token MUST arm no timer. A cancellation committed before
   bind still reaches the new work via the [Guava bridge](#setfuture-cancel-bridge).
   This avoids touching a scheduler that may have closed with its owning runtime.
