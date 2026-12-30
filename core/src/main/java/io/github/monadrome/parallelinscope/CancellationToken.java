@@ -212,13 +212,40 @@ final class CancellationToken extends CancellationTarget {
         // Business completion and submission can arrive in either order. The last one
         // retires the registration, unless a checkpoint still needs the alarm to deliver.
         allFutures.addListener(this::retireIfSettled, directExecutor());
-        futureToken.setFuture(connectOutcome.apply(this::transitionTo));
+        ListenableFuture<?> outcome = connectOutcome.apply(this::transitionTo);
+        try {
+            futureToken.setFuture(outcome);
+        } catch (RuntimeException | Error failure) {
+            // A pre-cancelled bridge immediately cancels the outcome inside setFuture.
+            ParRuntime.cleanupAfterFailure(failure, () -> drain(allFutures));
+            throw failure;
+        }
         // The canceller may have missed boundWork and still be returning from cancelBinding.
         // The bridge covers the members, but an await-all join can still owe its submission.
         if (futureToken.isCancelled()) {
             drain(allFutures);
         }
         return allFutures;
+    }
+
+    /** A descendant may refuse interruption after this decision has already won. */
+    void decide(Commit commit, State decision, @Nullable Runnable publish, ListenableFuture<?> work) {
+        DeliveryErrors errors = new DeliveryErrors();
+        errors.attempt(this, () -> commit.tryCommit(decision));
+        if (publish != null) {
+            errors.attempt(this, publish);
+        }
+        errors.attempt(this, () -> drain(work));
+        errors.rethrow();
+    }
+
+    /** An interrupt refusal must not cut off later members or the submission signal. */
+    void cancelAll(List<? extends ListenableFuture<?>> inputs, boolean interrupt) {
+        DeliveryErrors errors = new DeliveryErrors();
+        for (ListenableFuture<?> input : inputs) {
+            errors.attempt(this, () -> input.cancel(interrupt));
+        }
+        errors.rethrow();
     }
 
     private void retireIfSettled() {

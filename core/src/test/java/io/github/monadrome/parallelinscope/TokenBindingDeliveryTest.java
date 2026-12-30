@@ -15,12 +15,15 @@ import io.github.monadrome.parallelinscope.CancellationToken.State;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TokenBindingDeliveryTest {
@@ -172,6 +175,161 @@ class TokenBindingDeliveryTest {
             worker.join(5000);
         }
         assertThat(worker.isAlive()).isFalse();
+    }
+
+    @Test
+    void aNonInterruptingWorkCancellationPreservesItsFlagThroughSubmission() {
+        var member = new SettlementPromise();
+        var submission = new SettlementPromise();
+        var work = ScopeJoin.allWork(CancellationToken.create(), List.of(member), submission);
+
+        assertThat(work.cancel(false)).isTrue();
+
+        assertThat(member).isCancelled();
+        assertThat(submission).isCancelled();
+        assertThat(member.wasInterrupted()).isFalse();
+        assertThat(submission.wasInterrupted()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void twoRefusedInterruptsCannotStrandALaterMemberOrSubmission(JoinPolicy policy) throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var request = new SettlementPromise();
+        token.cancelOn(request);
+        var submission = new SettlementPromise();
+        var entered = new CountDownLatch(3);
+        var release = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        Callable<Void> block = () -> {
+            entered.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException delivered) {
+                interrupted.countDown();
+                throw delivered;
+            }
+            return null;
+        };
+        var first = new AssertionError("first refusal");
+        var second = new AssertionError("second refusal");
+        var members = List.of(
+                ExecutionPhaseHintFuture.create(block),
+                ExecutionPhaseHintFuture.create(block),
+                ExecutionPhaseHintFuture.create(block));
+        var workers = List.of(
+                refusingWorker(members.get(0), first),
+                refusingWorker(members.get(1), second),
+                new Thread(members.get(2)));
+        var all = ScopeJoin.bind(token, members, submission, clock.scheduler(), policy);
+        var notified = new CountDownLatch(1);
+        all.addListener(notified::countDown, Runnable::run);
+        try {
+            workers.forEach(Thread::start);
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(clock.pendingHandles()).isOne();
+
+            Error failure = assertThrows(Error.class, () -> request.set(null));
+
+            // Only the third worker accepts interruption. Keep the other two blocked through every check.
+            assertAll(
+                    () -> assertThat(failure).isSameAs(first),
+                    () -> assertThat(failure.getSuppressed()).containsExactly(second),
+                    () -> assertThat(token.cancelledByCaller()).isTrue(),
+                    () -> assertThat(members)
+                            .allSatisfy(member -> assertThat(member).isCancelled()),
+                    () -> assertThat(interrupted.await(2, TimeUnit.SECONDS))
+                            .as("third worker interrupted")
+                            .isTrue(),
+                    () -> assertThat(submission.wasInterrupted())
+                            .as("submission")
+                            .isTrue(),
+                    () -> assertThat(all).isCancelled(),
+                    () -> assertThat(notified.getCount())
+                            .as("aggregate listener")
+                            .isZero(),
+                    () -> assertThat(clock.pendingHandles()).isZero());
+        } finally {
+            release.countDown();
+            for (Thread worker : workers) {
+                worker.join(2000);
+            }
+        }
+        assertThat(workers).noneMatch(Thread::isAlive);
+    }
+
+    private static Thread refusingWorker(Runnable task, Error refusal) {
+        return new Thread(task) {
+            @Override
+            public void interrupt() {
+                throw refusal;
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void aRefusalOnAnAlreadyCancelledBridgeCannotStrandNewWork(JoinPolicy policy) {
+        var token = CancellationToken.create();
+        token.cancel();
+        var first = new AssertionError("business");
+        var later = new AssertionError("submission");
+        var sibling = new SettlementPromise();
+        var submission = failingCancellation(later);
+        var members = List.of(failingCancellation(first), sibling);
+        var timer = new ManualClock().scheduler();
+
+        Error failure = assertThrows(Error.class, () -> ScopeJoin.bind(token, members, submission, timer, policy));
+
+        assertThat(failure).isSameAs(first);
+        assertThat(sibling.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(failure.getSuppressed()).containsExactly(later);
+        assertThat(token).hasFieldOrPropertyWithValue("boundWork", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void descendantFailureCannotSkipTheDecidingDrain(int quorum) {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var child = new CancellationToken(parent);
+        var refusal = new AssertionError("nested cancellation");
+        var nested = failingCancellation(refusal);
+        ScopeJoin.bind(child, List.of(nested), Futures.immediateVoidFuture(), clock.scheduler(), JoinPolicy.AWAIT_ALL);
+
+        var decision = new SettlementPromise();
+        var loser = new SettlementPromise();
+        var later = new AssertionError("submission");
+        var submission = failingCancellation(later);
+        var members = List.of(Task.of("decision", parent, decision), Task.of("loser", parent, loser));
+        var events = new ArrayList<String>();
+        loser.addListener(() -> events.add("drain"), Runnable::run);
+        if (quorum == 0) {
+            ScopeJoin.bind(parent, members, submission, clock.scheduler());
+            assertThat(assertThrows(Error.class, () -> decision.setException(new IllegalStateException())))
+                    .isSameAs(refusal);
+        } else {
+            var race = new QuorumRace(parent, quorum, members);
+            race.addListener(() -> events.add("publish"), Runnable::run);
+            race.bindRace(submission, clock.scheduler());
+            if (quorum == 1) {
+                decision.set("winner");
+            } else {
+                decision.setException(new IllegalStateException());
+            }
+        }
+
+        assertThat(parent.state()).isEqualTo(quorum == 1 ? State.QUORUM_REACHED : State.FAIL_FAST);
+        assertThat(child.state()).isEqualTo(State.PROPAGATED_CANCELLED);
+        assertThat(nested.wasInterrupted()).isTrue();
+        assertThat(events).containsExactlyElementsOf(quorum == 0 ? List.of("drain") : List.of("publish", "drain"));
+        assertThat(loser.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(refusal.getSuppressed()).containsExactly(later);
+        assertThat(clock.pendingHandles()).isZero();
     }
 
     @Test

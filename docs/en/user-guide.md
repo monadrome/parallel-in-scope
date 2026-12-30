@@ -305,7 +305,7 @@ For ordinary batches and groups, failures take priority over cancellation. The f
 
 `runAll()` and `raceK(k)` keep waiting if the caller is interrupted during the wait and restore the flag on return. Inline tasks on a direct executor or under `CallerRunsPolicy` restore their entry flag and can lose an interrupt received during execution. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
 
-If a custom worker throws from `interrupt()`, the task can still settle as cancelled while its code keeps running. Check execution exit before releasing shared resources.
+If a custom worker throws from `interrupt()`, cancellation continues to the remaining tasks and pending submissions. The refusing worker's task can settle as cancelled while its code keeps running. Check execution exit before releasing shared resources.
 
 ### Release shared resources after a timeout <a id="resource-release"></a>
 

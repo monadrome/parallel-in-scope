@@ -112,7 +112,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
       "mutations": [
         {
-          "find": "                            commit.tryCommit(FAIL_FAST);\n                            token.drain(allFutures);",
+          "find": "                            token.decide(commit, FAIL_FAST, null, allFutures);",
           "replace": "                            allFutures.cancel(true);\n                            commit.tryCommit(FAIL_FAST);"
         }
       ],
@@ -865,8 +865,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return () -> token.drain(allFutures);",
-          "replace": "                allFutures.cancel(true);\n                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return null;"
+          "find": "            decisionCommit = won -> token.decide(commit, won ? QUORUM_REACHED : FAIL_FAST, () -> set(null), allFutures);",
+          "replace": "            decisionCommit = won -> {\n                allFutures.cancel(true);\n                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                set(null);\n            };"
         }
       ],
       "expect": "failure",
@@ -894,11 +894,11 @@
       "protocol": "Batch race decision",
       "claim": "A race completes before interrupting outstanding candidates. A completion listener must observe the loser still pending.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            set(null);\n        }\n        if (cancelLosers != null) {\n            cancelLosers.run();\n        }",
-          "replace": "            if (cancelLosers != null) {\n                cancelLosers.run();\n            }\n            set(null);\n        }"
+          "find": "        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work));",
+          "replace": "        errors.attempt(this, () -> drain(work));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }"
         }
       ],
       "expect": "failure",
@@ -958,11 +958,11 @@
       "protocol": "Batch race decision",
       "claim": "A deciding race cancels its losers even when another transition committed first; a caller held after notification but before cancellation reaches the race cannot cancel the race once it has completed.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                return () -> token.drain(allFutures);",
-          "replace": "                return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> token.drain(allFutures) : null;"
+          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work));",
+          "replace": "        boolean won = commit.tryCommit(decision);\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        if (won) {\n            errors.attempt(this, () -> drain(work));\n        }"
         }
       ],
       "expect": "failure",
@@ -1400,6 +1400,54 @@
       "tests": "TokenPathConfirmationTest#expiryDuringATickerReadSurvivesSignedWrap",
       "expect": "failure",
       "note": "The registered alarm fires inside the ticker read. Checking only before the read converts the wrapped sample to a saturated positive duration."
+    },
+    {
+      "id": "descendant-error-preserves-decision-drain",
+      "protocol": "CancellationToken.decide",
+      "claim": "A cancellation error from a nested scope cannot skip publication or the drain owed by a deciding scope.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));",
+          "replace": "        commit.tryCommit(decision);"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#descendantFailureCannotSkipTheDecidingDrain",
+      "expect": "failure",
+      "note": "Propagating the error before the deciding callback continues strands the losing member and submission in ordinary and quorum joins."
+    },
+    {
+      "id": "interrupt-refusals-preserve-later-work",
+      "protocol": "CancellationToken.cancelAll",
+      "claim": "Cancelling several members still reaches later work and submission when two workers refuse interruption.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            errors.attempt(this, () -> input.cancel(interrupt));",
+          "replace": "            input.cancel(interrupt);"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#twoRefusedInterruptsCannotStrandALaterMemberOrSubmission",
+      "expect": "failure",
+      "note": "An unguarded loop stops at the second refusal after the business aggregate has stopped at the first."
+    },
+    {
+      "id": "late-bridge-error-drains-submission",
+      "protocol": "CancellationToken.bindOutcome",
+      "claim": "When cancellation precedes binding, the binder still drains if the bridge rejects cancellation of a member.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            ParRuntime.cleanupAfterFailure(failure, () -> drain(allFutures));",
+          "replace": "            // Propagate without draining the late binding."
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#aRefusalOnAnAlreadyCancelledBridgeCannotStrandNewWork",
+      "expect": "failure",
+      "note": "The caller has already finished cancellation. The remaining sibling and submission never see it."
     }
   ]
 }

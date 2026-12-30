@@ -203,7 +203,7 @@ class BatchRaceFreezeOrderTest {
             SettleSignallingExecutor.await(cancellationCommitted);
             assertThat(race.isDone()).isFalse();
             assertThat(loser.isDone()).isFalse();
-            return delegate.commit(won);
+            delegate.commit(won);
         });
         boolean loserCancelledBeforeRelease;
         try {
