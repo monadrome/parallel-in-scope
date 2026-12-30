@@ -198,6 +198,13 @@ must also check these follow-up steps. OpenJDK `FutureTask.cancel` runs `finishC
 outer `finally` — a reference for completion notification being independent of delivery success.
 §3.3's uninterruptible waits cannot compensate for a lost completion notification.
 
+A refused interrupt MUST allow the task's settlement listeners to run. Guava
+calls the interrupt hook before those listeners. Letting the refusal escape
+there can leave a batch waiting for attribution even after the worker exits.
+The winning cancellation call defers the refusal through completion, then
+rethrows it with any later escaping cleanup failure suppressed. A repeated
+cancellation MUST NOT consume that failure or deliver the interrupt again.
+
 ### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
 
 Task code can observe cancellation without handling interruption through
