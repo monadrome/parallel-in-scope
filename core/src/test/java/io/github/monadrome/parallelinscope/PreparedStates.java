@@ -244,6 +244,52 @@ final class PreparedStates {
         });
     }
 
+    /** Keep every refused worker live until cancellation has reached the remaining inputs. */
+    static final class RefusingWorkers implements AutoCloseable {
+        final List<ExecutionPhaseHintFuture<Void>> tasks = new ArrayList<>();
+        private final List<Thread> workers = new ArrayList<>();
+        private final CountDownLatch entered;
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        RefusingWorkers(Throwable... refusals) {
+            entered = new CountDownLatch(refusals.length);
+            for (Throwable refusal : refusals) {
+                var task = ExecutionPhaseHintFuture.<Void>create(() -> {
+                    entered.countDown();
+                    if (!release.await(10, TimeUnit.SECONDS)) {
+                        throw new AssertionError("worker was not released");
+                    }
+                    return null;
+                });
+                tasks.add(task);
+                workers.add(new Thread(task) {
+                    @Override
+                    public void interrupt() {
+                        throwUnchecked(refusal);
+                    }
+                });
+            }
+        }
+
+        void start() throws InterruptedException {
+            workers.forEach(Thread::start);
+            if (!entered.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("workers did not enter");
+            }
+        }
+
+        @Override
+        public void close() throws InterruptedException {
+            release.countDown();
+            for (Thread worker : workers) {
+                worker.join(2000);
+                if (worker.isAlive()) {
+                    throw new AssertionError("worker did not exit");
+                }
+            }
+        }
+    }
+
     /** A source that records the listener, then lets a checked exception escape registration. */
     static ListenableFuture<Void> failingSignal(SettableFuture<Void> signal, Exception failure) {
         return new SimpleForwardingListenableFuture<Void>(signal) {

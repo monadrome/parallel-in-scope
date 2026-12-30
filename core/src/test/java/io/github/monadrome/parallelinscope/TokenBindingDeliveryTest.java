@@ -9,7 +9,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 import io.github.monadrome.parallelinscope.CancellationTarget.Recovery;
 import io.github.monadrome.parallelinscope.CancellationToken.State;
 import java.io.IOException;
@@ -18,12 +20,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -315,6 +319,88 @@ class TokenBindingDeliveryTest {
             }
         }
         assertThat(workers).noneMatch(Thread::isAlive);
+    }
+
+    enum Binding {
+        DIRECT,
+        RACE,
+        FAIL_FAST,
+        AWAIT_ALL
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "DIRECT, false, false", "DIRECT, false, true", "DIRECT, true, false", "DIRECT, true, true",
+        "RACE, false, false", "RACE, false, true", "RACE, true, false", "RACE, true, true",
+        "FAIL_FAST, false, false", "FAIL_FAST, false, true", "FAIL_FAST, true, false", "FAIL_FAST, true, true",
+        "AWAIT_ALL, false, false", "AWAIT_ALL, false, true", "AWAIT_ALL, true, false", "AWAIT_ALL, true, true"
+    })
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void mixedInterruptRefusalsRespectTheCallingBoundary(Binding binding, boolean runtimeFirst, boolean checked)
+            throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var request = new SettlementPromise();
+        // Guava logs checked exceptions from direct listeners. Run the captured callback
+        // separately so the assertion observes what the library hands back to the signal.
+        var callbacks = new ArrayList<Runnable>();
+        token.cancelOn(new SimpleForwardingListenableFuture<Object>(request) {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                super.addListener(() -> callbacks.add(() -> executor.execute(listener)), Runnable::run);
+            }
+        });
+        var submission = new SettlementPromise();
+        var runtime = new SecurityException("refused");
+        Throwable escaping = checked ? new IOException("checked") : new AssertionError("error");
+        var later = new AssertionError("later");
+        var last = new AssertionError("last");
+        Throwable first = runtimeFirst ? runtime : escaping;
+        Throwable second = runtimeFirst ? escaping : runtime;
+        try (var workers = new PreparedStates.RefusingWorkers(first, second, later, last)) {
+            ListenableFuture<?> work;
+            if (binding == Binding.DIRECT) {
+                work = ScopeJoin.allWork(token, workers.tasks, submission);
+            } else if (binding == Binding.RACE) {
+                var candidates = new ArrayList<Task<Void>>();
+                for (var task : workers.tasks) {
+                    candidates.add(Task.of("worker-" + candidates.size(), token, task));
+                }
+                work = new QuorumRace(token, 1, candidates).bindRace(submission, clock.scheduler());
+            } else {
+                work = ScopeJoin.bind(
+                        token, workers.tasks, submission, clock.scheduler(), JoinPolicy.valueOf(binding.name()));
+            }
+            var settled = new CountDownLatch(1);
+            work.addListener(settled::countDown, Runnable::run);
+            workers.start();
+
+            if (binding != Binding.DIRECT) {
+                assertThat(request.set(null)).isTrue();
+                assertThat(callbacks).hasSize(1);
+            }
+            Throwable thrown = assertThrows(Throwable.class, () -> {
+                if (binding == Binding.DIRECT) {
+                    work.cancel(true);
+                } else {
+                    callbacks.get(0).run();
+                }
+            });
+
+            if (binding == Binding.DIRECT) {
+                assertThat(thrown).isSameAs(first);
+                assertThat(thrown.getSuppressed()).containsExactly(second, later, last);
+            } else {
+                assertThat(thrown).isSameAs(escaping);
+                assertThat(thrown.getSuppressed()).containsExactly(later, last);
+                assertThat(token.cancelledByCaller()).isTrue();
+            }
+            assertThat(workers.tasks).allSatisfy(task -> assertThat(task).isCancelled());
+            assertThat(submission.wasInterrupted()).isTrue();
+            assertThat(work).isCancelled();
+            assertThat(settled.getCount()).isZero();
+            assertThat(clock.pendingHandles()).isZero();
+        }
     }
 
     private static Thread refusingWorker(Runnable task, Error refusal) {

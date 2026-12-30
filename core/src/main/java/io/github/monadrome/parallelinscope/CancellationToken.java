@@ -251,17 +251,26 @@ final class CancellationToken extends CancellationTarget {
         if (publish != null) {
             errors.attempt(this, publish);
         }
-        errors.attempt(this, () -> drain(work));
+        errors.attempt(this, () -> drain(work, errors));
         errors.rethrow();
     }
 
-    /** An interrupt refusal must not cut off later members or the submission signal. */
-    void cancelAll(List<? extends ListenableFuture<?>> inputs, boolean interrupt) {
-        DeliveryErrors errors = new DeliveryErrors();
+    /** Collect each refusal independently. Suppression before runtime isolation can hide an Error. */
+    @Nullable
+    List<Throwable> cancelAll(List<? extends ListenableFuture<?>> inputs, boolean interrupt) {
+        List<Throwable> failures = null;
         for (ListenableFuture<?> input : inputs) {
-            errors.attemptInput(this, () -> input.cancel(interrupt));
+            try {
+                input.cancel(interrupt);
+            } catch (Throwable failure) {
+                rememberCancellationFailure();
+                if (failures == null) {
+                    failures = new ArrayList<>();
+                }
+                failures.add(failure);
+            }
         }
-        errors.rethrow();
+        return failures;
     }
 
     private void retireIfSettled() {
@@ -306,10 +315,16 @@ final class CancellationToken extends CancellationTarget {
      * the listener pass finishes. A losing join leaves earlier cancellation to the
      * broadcaster so a task cannot disarm a live abort by exiting on interruption.
      */
-    void drain(ListenableFuture<?> allFutures) {
+    private void drain(ListenableFuture<?> allFutures) {
+        DeliveryErrors errors = new DeliveryErrors();
+        drain(allFutures, errors);
+        errors.rethrow();
+    }
+
+    private void drain(ListenableFuture<?> allFutures, DeliveryErrors errors) {
         Delivery phase = delivery.get();
         if (phase == Delivery.DRAINABLE || phase == Delivery.FINISHED || state() == COMPLETED) {
-            allFutures.cancel(true);
+            ScopeJoin.cancelWork(allFutures, errors);
         }
     }
 
@@ -366,7 +381,7 @@ final class CancellationToken extends CancellationTarget {
         ListenableFuture<?> work = boundWork;
         if (work != null && state() == COMPLETED) {
             DeliveryErrors errors = new DeliveryErrors();
-            errors.attempt(this, () -> work.cancel(true));
+            errors.attempt(this, () -> ScopeJoin.cancelWork(work, errors));
             // A failing cancellation can skip the aggregate's completion listener.
             errors.attempt(this, this::retireIfSettled);
             errors.rethrow();
@@ -679,30 +694,37 @@ final class CancellationToken extends CancellationTarget {
         errors.attempt(this, () -> futureToken.cancel(true));
         ListenableFuture<?> work = boundWork;
         if (work != null) {
-            errors.attempt(this, () -> work.cancel(true));
+            errors.attempt(this, () -> ScopeJoin.cancelWork(work, errors));
         }
     }
 
     /** Confined to the delivering thread. Defer errors until every independent action has run. */
-    private static final class DeliveryErrors {
+    static final class DeliveryErrors {
         private @Nullable Throwable first;
 
         void attempt(CancellationToken token, Runnable action) {
-            attemptInput(token, () -> token.runListener(action));
-        }
-
-        // The work handle reports a refused interrupt to its own caller. Only an enclosing
-        // token broadcast applies the listener policy for runtime exceptions.
-        void attemptInput(CancellationToken token, Runnable action) {
             try {
                 action.run();
             } catch (Throwable failure) {
+                fromListener(token, failure);
+            }
+        }
+
+        /** Isolate each runtime refusal before selecting the first failure to rethrow. */
+        void fromListener(CancellationToken token, Throwable failure) {
+            if (failure instanceof RuntimeException) {
+                token.listenerFailed(failure);
+            } else {
                 token.rememberCancellationFailure();
-                if (first == null) {
-                    first = failure;
-                } else {
-                    ParRuntime.suppressCleanupFailure(first, failure);
-                }
+                record(failure);
+            }
+        }
+
+        void record(Throwable failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                ParRuntime.suppressCleanupFailure(first, failure);
             }
         }
 

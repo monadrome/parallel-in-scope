@@ -5,12 +5,16 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.COMPLETED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import io.github.monadrome.parallelinscope.CancellationToken.DeliveryErrors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /** Selects the join policy and builds independent signals for the decision and the drain. */
@@ -77,36 +81,76 @@ final class ScopeJoin {
         return new Work(token, outcomeSignals(futures, submitCanceller));
     }
 
+    /** Only token delivery isolates runtime refusals. Direct work cancellation reports them. */
+    static void cancelWork(ListenableFuture<?> work, DeliveryErrors errors) {
+        if (work instanceof Work) {
+            Work aggregate = (Work) work;
+            aggregate.cancelInputs(true, failure -> errors.fromListener(aggregate.token, failure));
+        } else {
+            work.cancel(true);
+        }
+    }
+
     /**
-     * Guava's aggregate stops its cancellation loop and skips its listeners if an input throws
-     * an Error. Use it only to observe settlement. The work handle delivers every cancellation
-     * before its own listeners run and reports an interrupt failure after those listeners.
+     * Guava calls afterDone before notifying listeners. Defer each refusal until the winning
+     * cancel call returns from Guava, when we know which caller's error policy applies.
      */
-    private static final class Work extends FailurePreservingFuture<Void> {
-        private final CancellationToken token;
-        private final List<ListenableFuture<?>> signals;
+    abstract static class Aggregate<V> extends AbstractFuture<V> {
+        final CancellationToken token;
+        final ImmutableList<? extends ListenableFuture<?>> inputs;
+        private @Nullable List<Throwable> refusals;
 
-        Work(CancellationToken token, List<ListenableFuture<?>> signals) {
+        Aggregate(CancellationToken token, List<? extends ListenableFuture<?>> inputs) {
             this.token = token;
-            this.signals = signals;
-            Futures.successfulAsList(signals).addListener(() -> set(null), directExecutor());
+            this.inputs = ImmutableList.copyOf(inputs);
         }
 
         @Override
-        protected void interruptTask() {
-            token.cancelAll(signals, true);
-        }
-
-        @Override
-        protected void afterDone() {
-            if (isCancelled() && !wasInterrupted()) {
-                token.cancelAll(signals, false);
+        protected final void afterDone() {
+            if (isCancelled()) {
+                refusals = token.cancelAll(inputs, wasInterrupted());
             }
         }
 
         @Override
+        public boolean cancel(boolean interrupt) {
+            DeliveryErrors errors = new DeliveryErrors();
+            boolean cancelled = cancelInputs(interrupt, errors::record);
+            errors.rethrow();
+            return cancelled;
+        }
+
+        final boolean cancelInputs(boolean interrupt, Consumer<Throwable> report) {
+            Throwable listenerFailure = null;
+            try {
+                if (!super.cancel(interrupt)) {
+                    return false;
+                }
+            } catch (Throwable failure) {
+                listenerFailure = failure;
+            }
+            List<Throwable> failures = refusals;
+            refusals = null;
+            if (failures != null) {
+                failures.forEach(report);
+            }
+            if (listenerFailure != null) {
+                report.accept(listenerFailure);
+            }
+            return true;
+        }
+    }
+
+    /** Observe settlement through Guava and cancel every signal even when an earlier one throws. */
+    private static final class Work extends Aggregate<Void> {
+        Work(CancellationToken token, List<ListenableFuture<?>> signals) {
+            super(token, signals);
+            Futures.successfulAsList(signals).addListener(() -> set(null), directExecutor());
+        }
+
+        @Override
         protected String pendingToString() {
-            return "signals=" + signals.size();
+            return "signals=" + inputs.size();
         }
     }
 

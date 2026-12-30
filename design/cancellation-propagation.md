@@ -198,11 +198,15 @@ aggregate over the same tasks. The work handle therefore observes settlement
 through Guava and cancels the individual signals itself. It uses the same
 [deferred failure rule](interruption-contract.md#cancel-interrupt-delivery)
 as a task to finish notifying listeners before reporting a refusal.
-A direct call to cancel the work handle receives the original refusal, including
-a runtime exception. The enclosing token treats runtime exceptions from its
-cancellation handles as listener failures. It records them for admission
-recovery and logs them while continuing delivery. Applying this policy inside
-the work handle would hide the failure from a direct caller.
+A direct call to cancel the work handle receives the first refusal, including
+a runtime exception, with later distinct failures suppressed in order. During
+a token broadcast, ordinary joins and races MUST instead apply the listener
+policy to each refusal before choosing which failure escapes. Record runtime
+exceptions for admission recovery and log them. Keep checked exceptions and
+errors for the [delivering caller](#token-commit). Suppressing an error on a
+runtime exception first would hide both when the listener logs the exception.
+An application signal may itself catch exceptions after the callback throws.
+For example, Guava logs checked exceptions from a direct listener.
 
 ## 4. The two-way bridge of setFuture and cancel <a id="setfuture-cancel-bridge"></a>
 
