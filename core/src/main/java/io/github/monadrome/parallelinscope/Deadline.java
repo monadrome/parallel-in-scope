@@ -43,7 +43,12 @@ final class Deadline {
     }
 
     long remaining() {
-        return expired ? 0L : Deadlines.remaining(due, ticker.read());
+        if (expired) {
+            return 0L;
+        }
+        long now = ticker.read();
+        // The alarm can confirm expiry while this sample crosses signed wrap.
+        return expired ? 0L : Deadlines.remaining(due, now);
     }
 
     boolean elapsed() {

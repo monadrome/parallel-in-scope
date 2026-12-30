@@ -1384,6 +1384,22 @@
       "tests": "TokenBindingDeliveryTest#anEscapingInterruptErrorCannotStrandListenersSubmissionOrTheSharedAlarm+cancellationReportsBothHandleErrorsBeforeTheTimerError",
       "expect": "failure",
       "note": "Let the first error escape immediately. The submission stays pending, the token keeps its binding and later cleanup failures are lost."
+    },
+    {
+      "id": "expiry-during-clock-sample",
+      "protocol": "Deadline.remaining",
+      "claim": "A clock sample crossing confirmation and signed wrap cannot restore a positive budget.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "        return expired ? 0L : Deadlines.remaining(due, now);",
+          "replace": "        return Deadlines.remaining(due, now);"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#expiryDuringATickerReadSurvivesSignedWrap",
+      "expect": "failure",
+      "note": "The registered alarm fires inside the ticker read. Checking only before the read converts the wrapped sample to a saturated positive duration."
     }
   ]
 }
