@@ -795,6 +795,11 @@ public final class Checkpoints {
             CancellationToken current = token;
             boolean deadlineExpired = current != null && commitExpiredDeadline(current);
             if (callerLimitReached) {
+                // An abort can hold up the window interrupt beyond the caller's limit.
+                // Only a deadline is reported as an ordinary timeout.
+                if (current != null && current.confirmCancellation() && !deadlineIsTheCancellation(current)) {
+                    throw cancellation(current, "cancel during running", null);
+                }
                 return true;
             }
             if (current != null && deadlineExpired) {

@@ -1290,6 +1290,86 @@
       "note": "Invoke rollback from a parent listener after the child has been claimed. The child listener must run exactly once after the parent listener resumes."
     },
     {
+      "id": "tighter-cutoff-observes-later-expiry",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A tighter deadline allocated before shared expiry cannot regain time when the ticker wraps.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "limit = limit.enclosing",
+          "replace": "limit = null"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aShorterChildKeepsExpiryConfirmedAfterCapping",
+      "expect": "failure",
+      "note": "Keep the parent alarm live through an inherited sibling. Complete the parent and cap a child before the alarm fires. Read and bind the child after signed wrap."
+    },
+    {
+      "id": "parent-releases-claimed-child",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "An enclosing cancellation releases the link after attempting the live aborts of a separately claimed child.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        children.clear();\n        delivery.set(Delivery.DRAINABLE);",
+          "replace": "        delivery.set(Delivery.DRAINABLE);"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#enclosingCancellationReleasesAChildWhoseOwnListenerIsStillRunning",
+      "expect": "failure",
+      "note": "Cancel the parent inside a child notification and count links before and after the parent returns. The child cannot remove its own link until its listener resumes."
+    },
+    {
+      "id": "competing-alarm-does-not-reenter",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A later alarm cannot take over an already claimed callback pass.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {\n            return false;",
+          "replace": "if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {\n            return true;"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aCompetingAlarmCannotReenterTheWinningCallbackPass",
+      "expect": "failure",
+      "note": "Fire the group timer inside the first callback of a tighter member timeout. The losing alarm must not start a nested pass through the other registration."
+    },
+    {
+      "id": "shared-alarm-abort-before-window",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A shared alarm reaches an inline resource before the enclosing window interrupts the worker.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            root.firePendingAborts();",
+          "replace": "            // Leave all aborts to ordinary listener order."
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#sharedAlarmAbortsTheNestedResourceBeforeInterruptingTheOuterWindow",
+      "expect": "failure",
+      "note": "Deliver the alarm through a nested registration. Record the real interrupt flag during the nested abort and after the enclosing window acts."
+    },
+    {
+      "id": "caller-limit-keeps-request-cancellation",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "An unsuccessful timed wait reports a committed request even when the caller budget has elapsed.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "mutations": [
+        {
+          "find": "            if (callerLimitReached) {\n                // An abort can hold up the window interrupt beyond the caller's limit.\n                // Only a deadline is reported as an ordinary timeout.\n                if (current != null && current.confirmCancellation() && !deadlineIsTheCancellation(current)) {\n                    throw cancellation(current, \"cancel during running\", null);\n                }\n                return true;\n            }",
+          "replace": "            if (callerLimitReached) {\n                return true;\n            }"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#anUnsuccessfulCallerWaitCannotHideCancellationWhileAnAbortIsRunning",
+      "expect": "failure",
+      "note": "Hold the broadcaster inside a registered abort until the caller wait ends. Keep the parent request as the origin with and without later scope expiry."
+    },
+    {
       "id": "completed-child-retains-submission-inputs",
       "protocol": "Shared deadline and cancellation delivery",
       "claim": "Request and parent cancellation can still stop a completed batch's last handoff without replacing its results.",
@@ -1393,7 +1473,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
       "mutations": [
         {
-          "find": "return requested < due && !expired ?",
+          "find": "return requested < due && !confirmed() ?",
           "replace": "return requested < due ?"
         }
       ],
@@ -1457,7 +1537,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
       "mutations": [
         {
-          "find": "        return expired ? 0L : Deadlines.remaining(due, now);",
+          "find": "        return confirmed() ? 0L : Deadlines.remaining(due, now);",
           "replace": "        return Deadlines.remaining(due, now);"
         }
       ],

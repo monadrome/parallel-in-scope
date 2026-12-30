@@ -240,6 +240,9 @@ Blocking adapters inside a scoped task with a finite deadline follow these rules
   restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
   or a propagated cancellation that originated in one): when another source committed first, the
   adapter MUST throw that cancellation even if the deadline has also passed since.
+  On an unsuccessful wait, check for a committed cancellation even when the
+  caller's shorter limit ran out. A resource abort can delay the window
+  interrupt until after the JDK wait has returned.
 - The backstop MUST preserve earlier decisions along the path. A child that
   already committed its own `TIMEOUT` keeps it and passes it to its descendants,
   even if a farther ancestor committed something else earlier.
