@@ -561,6 +561,26 @@ final class CancellationToken extends CancellationTarget {
             cancelPendingSubmission();
         } else {
             deliverCancellation();
+            if (delivery.get() == Delivery.CLAIMED) {
+                firePendingAborts();
+            }
+        }
+    }
+
+    /**
+     * Another thread can pause in one abort. Rollback must reach the others before its
+     * own interrupts let those workers disarm their registrations. Only aborts have
+     * individual claims that rollback needs to help. Leave other listeners to their owner.
+     */
+    private void firePendingAborts() {
+        List<CancellationToken> affected = new ArrayList<>();
+        collectBranches(affected, false);
+        for (CancellationToken node : affected) {
+            for (Consumer<State> listener : node.stateListeners) {
+                if (listener instanceof CancellationHooks) {
+                    ((CancellationHooks) listener).firePendingAborts();
+                }
+            }
         }
     }
 
@@ -640,6 +660,14 @@ final class CancellationToken extends CancellationTarget {
         if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
             return;
         }
+        collectBranches(affected, true);
+        if (parent != null) {
+            parent.children.remove(this);
+        }
+    }
+
+    /** Rollback can visit the same branches without taking over another thread's delivery. */
+    private void collectBranches(List<CancellationToken> affected, boolean claimDelivery) {
         int start = affected.size();
         affected.add(this);
         for (int i = start; i < affected.size(); i++) {
@@ -647,13 +675,10 @@ final class CancellationToken extends CancellationTarget {
             for (CancellationToken child : node.children) {
                 child.publish(PROPAGATED_CANCELLED);
                 if ((child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT)
-                        && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
+                        && (!claimDelivery || child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED))) {
                     affected.add(child);
                 }
             }
-        }
-        if (parent != null) {
-            parent.children.remove(this);
         }
     }
 

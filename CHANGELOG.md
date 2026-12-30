@@ -67,6 +67,9 @@
 
 ### Fixed
 
+- A failed handoff during cancellation could interrupt a worker before its
+  resource received the registered abort. Batch and group cleanup now reach
+  the remaining aborts even when another callback is still running.
 - A worker throwing from `interrupt()` could leave a batch waiting for a
   cancelled task's result even after the worker exited. The cancellation
   now reaches the task's completion listeners, other workers and pending

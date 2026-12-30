@@ -286,8 +286,10 @@ races and combined batches as new admissions and let a later shutdown
 failure discard a frozen result.
 
 When initial handoff throws, cancel the prepared work and retire unsubmitted
-slots inside admission. Transfer the remaining cleanup to the submitting
-thread. It MUST drop its admission count before the bounded wait, even
+slots inside admission. A concurrent cancellation may still be notifying
+workers. [Reach remaining aborts](cancellation-propagation.md#token-commit)
+before releasing deadlines and requesting interruption. Transfer the remaining
+cleanup to the submitting thread. It MUST drop its admission count before the bounded wait, even
 when no run handle was assembled. Waiting inside rollback would report a
 new submission for the whole grace period.
 

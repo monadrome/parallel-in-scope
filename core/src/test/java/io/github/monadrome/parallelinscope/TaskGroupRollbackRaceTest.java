@@ -9,8 +9,11 @@ import static org.mockito.Mockito.mock;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.PreparedStates.AbortingMember;
+import io.github.monadrome.parallelinscope.PreparedStates.PausedCancellation;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -20,10 +23,91 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Separate explicit rollback of a member timer from its ordinary completion listener. */
 @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TaskGroupRollbackRaceTest {
+    @ParameterizedTest
+    @CsvSource({"true, AWAIT_ALL", "true, FAIL_FAST", "false, AWAIT_ALL", "false, FAIL_FAST"})
+    void rollbackReachesTheSecondAbortBeforeEitherWorkerIsInterrupted(boolean group, JoinPolicy policy)
+            throws Exception {
+        var workers = Executors.newFixedThreadPool(3);
+        var submitting = new CountDownLatch(group ? 1 : 0);
+        var failure = new AssertionError("handoff");
+        try (var fixture = new BatchCombineFixture()) {
+            var paused = new PausedCancellation(fixture.clock);
+            fixture.mapper.action = workers::execute;
+            Future<Boolean> delivery = workers.submit(() -> {
+                if (!paused.ready.await(5, TimeUnit.SECONDS) || !submitting.await(5, TimeUnit.SECONDS)) {
+                    throw new AssertionError("two live workers and a failing handoff required");
+                }
+                return paused.request.set(null);
+            });
+            try {
+                if (group) {
+                    failGroupHandoff(fixture, paused, policy, submitting, failure);
+                } else {
+                    try (var ignored = PreparedStates.failBatchAssembly(paused.firstAbort, failure)) {
+                        var batch = fixture.map
+                                .batch("rollback", BatchCombineFixture.LIMIT)
+                                .joinPolicy(policy)
+                                .cancelOn(paused.request)
+                                .closeGrace(Duration.ZERO)
+                                .map(List.of(1, 2), value -> paused.execute());
+                        assertThatThrownBy(batch::runAll).isSameAs(failure);
+                    }
+                }
+                assertThat(paused.exited.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(delivery.isDone()).isFalse();
+                assertThat(paused.events).containsExactly("abort", "abort", "interrupt", "interrupt");
+                assertThat(paused.timersAtSecondAbort.getNow(-1)).isEqualTo(group ? 2 : 1);
+                assertThat(fixture.clock.pendingHandles()).isZero();
+                assertThat(fixture.runtime.inFlight()).isZero();
+            } finally {
+                paused.resume.countDown();
+            }
+            assertThat(delivery.get(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(paused.notices).hasValue(2);
+            assertThat(paused.events).containsExactly("abort", "abort", "interrupt", "interrupt");
+            fixture.runtime.close();
+            assertThat(fixture.runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    private static void failGroupHandoff(
+            BatchCombineFixture fixture,
+            PausedCancellation paused,
+            JoinPolicy policy,
+            CountDownLatch submitting,
+            AssertionError failure) {
+        fixture.combiner.action = command -> {
+            ((ListenableFuture<?>) command)
+                    .addListener(
+                            () -> {
+                                throw failure;
+                            },
+                            Runnable::run);
+            submitting.countDown();
+            if (!Uninterruptibles.awaitUninterruptibly(paused.firstAbort, 5, TimeUnit.SECONDS)) {
+                throw new AssertionError("the broadcaster did not claim cancellation");
+            }
+            throw new RejectedExecutionException("last handoff");
+        };
+        var group = fixture.runtime
+                .group("rollback", BatchCombineFixture.LIMIT)
+                .joinPolicy(policy)
+                .cancelOn(paused.request)
+                .closeGrace(Duration.ZERO)
+                .par(TaskKey.named("one"), fixture.map, TaskOptions.timeout(Duration.ofSeconds(5)), paused::execute)
+                .par(TaskKey.named("two"), fixture.map, paused::execute)
+                .par(TaskKey.named("reject"), fixture.combine, () -> 1);
+        assertThatThrownBy(group::runAll).isSameAs(failure);
+    }
+
     @Test
     void failedHandoffRetiresATighterDeadlineWhileParentCancellationIsInAnAbortHook() throws Exception {
         AbortingMember member = new AbortingMember();
