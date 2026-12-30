@@ -1306,6 +1306,22 @@
       "note": "If registration publishes the late hook, the alarm runs before the registering thread rechecks its token. The callback then runs on the wrong thread."
     },
     {
+      "id": "await-all-binding-drains-before-finished",
+      "protocol": "CancellationToken.bindOutcome",
+      "claim": "A canceller can miss boundWork before recording delivery as finished. A binder that sees the cancelled bridge after notification must drain the newly published work, including the pending submission.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        if (futureToken.isCancelled()) {\n            drain(allFutures);",
+          "replace": "        if (delivery.get() == Delivery.FINISHED && futureToken.isCancelled()) {\n            allFutures.cancel(true);"
+        }
+      ],
+      "tests": "CancellationTokenLincheckTest#awaitAllCannotLoseSubmissionWhenCancellationMissesTheBinding",
+      "expect": "failure",
+      "note": "The previous guard waits for FINISHED. Lincheck can observe a cancelled business outcome with the work handle still pending."
+    },
+    {
       "id": "late-timeout-retains-confirmed-expiry",
       "protocol": "Deadline.cappedAt",
       "claim": "A child created after normal parent completion cannot extend an already expired budget, even when a signed clock wrap makes a new cutoff numerically smaller.",

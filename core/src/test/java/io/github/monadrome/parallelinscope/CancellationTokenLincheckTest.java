@@ -59,6 +59,28 @@ public class CancellationTokenLincheckTest {
     }
 
     @Test
+    void awaitAllCannotLoseSubmissionWhenCancellationMissesTheBinding() {
+        Lincheck.runConcurrentTest(256, LincheckModels.relaxedJava(), () -> {
+            CancellationToken token = CancellationToken.create();
+            // Model the two independent cancellation targets without an executor or a timer.
+            // Await-all cancels the member outcome through the bridge. Only the work handle
+            // can release a pending submission when the cancelling thread saw no binding.
+            SettableFuture<Void> business = SettableFuture.create();
+            SettableFuture<Void> work = SettableFuture.create();
+            Thread canceller = new Thread(() -> token.cancel());
+            Thread binder = new Thread(() -> token.bindOutcome(work, TIMER, commit -> business));
+
+            canceller.start();
+            binder.start();
+            join(canceller);
+            join(binder);
+
+            assertState("business", business.isCancelled());
+            assertState("bound work", work.isCancelled());
+        });
+    }
+
+    @Test
     void parentCancelRacingChildBindAlwaysCancelsChildWork() {
         Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             PreparedStates.TokenPair tokens = PreparedStates.parentChild();

@@ -342,7 +342,12 @@ have their own nonblocking limit and never run on its workers.
   still fail and use the fallback above.
 - Binding an already terminal token MUST arm no timer. A cancellation committed before
   bind still reaches the new work via the [Guava bridge](#setfuture-cancel-bridge).
-  This avoids touching a scheduler that may have closed with its owning runtime.
+  The bridge covers the business outcome. If cancellation missed the work
+  reference, the binder MUST also cancel the pending submission once the listener
+  pass is over. Waiting for the canceller to mark delivery finished can strand
+  an `AWAIT_ALL` submission when both sides have already made their last check.
+  Skipping timer registration avoids touching a scheduler that may have closed
+  with its owning runtime.
   Cancellation can race scheduling as the runtime closes. When both schedulers
   reject, absorb rejection if cancellation already covers the work. Otherwise
   bind MUST propagate the rejection for a running token. Silently dropping a
