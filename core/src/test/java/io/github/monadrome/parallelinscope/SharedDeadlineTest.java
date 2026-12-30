@@ -273,6 +273,115 @@ class SharedDeadlineTest {
     }
 
     @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void confirmedTimeoutSkipsEvenARejectingCombineExecutor(JoinPolicy policy) throws Exception {
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<String> group = fixture.runtime
+                        .groupDraft("long", LIMIT)
+                        .joinPolicy(policy)
+                        .par(FIRST, fixture.queued, budget(30), () -> {
+                            fixture.clock.advanceWithoutFiring(Duration.ofNanos(30));
+                            assertThrows(CancellationException.class, Checkpoints::checkpoint);
+                            assertEquals(TIMEOUT, parent(currentToken()).state());
+                            return "ok";
+                        })
+                        .combineValues(END, fixture.reject, values -> values.valueOf(FIRST))
+                        .submitAll()) {
+            fixture.commands.get(0).run();
+            var handoffs = List.copyOf(fixture.handoffs);
+            boolean settledBeforeDelivery = group.terminalFuture().orElseThrow().isDone();
+            fixture.clock.advance(Duration.ZERO);
+            assertTrue(group.convergenceFuture().isDone());
+            var result = group.finish();
+            assertAll(
+                    () -> assertThat(handoffs).containsExactly(QUEUE),
+                    () -> assertFalse(settledBeforeDelivery),
+                    () -> assertEquals("ok", result.resultOf(FIRST).valueOrThrow()),
+                    () -> assertCancelled(result.resultOf(END).termination(), DEADLINE_EXCEEDED),
+                    () -> assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void terminalTimeoutStopsHandoffBeforeItReachesTheGroup(JoinPolicy policy) throws Exception {
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        ExecutorService timer = Executors.newSingleThreadExecutor();
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<String> group = fixture.runtime
+                        .groupDraft("long", LIMIT)
+                        .joinPolicy(policy)
+                        .par(FIRST, fixture.queued, () -> "ok")
+                        .combineValues(END, fixture.reject, budget(30), values -> values.valueOf(FIRST))
+                        .submitAll()) {
+            var terminal = group.terminalFuture().orElseThrow();
+            var token = PreparedStates.taskToken(terminal);
+            TokenPublicationGate.pauseAfterCommit(TIMEOUT, token, committed, release, resumed);
+            var firing = timer.submit(() -> fixture.clock.advance(Duration.ofNanos(30)));
+            try {
+                assertTrue(committed.await(5, SECONDS));
+                assertEquals(TIMEOUT, token.state());
+                assertEquals(RUNNING, parent(token).state());
+                fixture.commands.get(0).run();
+                assertThat(fixture.handoffs).containsExactly(QUEUE);
+                assertFalse(terminal.isDone());
+            } finally {
+                release.countDown();
+                firing.get(5, SECONDS);
+            }
+            assertTrue(resumed.get(5, SECONDS));
+            assertTrue(group.convergenceFuture().isDone());
+            var result = group.finish();
+            assertEquals("ok", result.resultOf(FIRST).valueOrThrow());
+            assertCancelled(result.resultOf(END).termination(), DEADLINE_EXCEEDED);
+            assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED);
+        } finally {
+            release.countDown();
+            timer.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void unsuccessfulSettlementBeatsTheShortAlarmBeforeTheSingletonJoin(boolean cancel) throws Exception {
+        var business = new IllegalStateException("business failure");
+        var pending = new AtomicInteger(-1);
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<?> group = PreparedStates.beforeMemberJoin(
+                        fixture,
+                        () -> {
+                            throw business;
+                        },
+                        () -> {
+                            pending.set(fixture.clock.pendingHandles());
+                            fixture.clock.advance(Duration.ofNanos(30));
+                        })) {
+            assertEquals(2, fixture.clock.pendingHandles());
+            if (cancel) {
+                assertTrue(group.futureOf(FIRST).cancel(false));
+            } else {
+                fixture.commands.get(0).run();
+            }
+            assertFalse(group.futureOf(SECOND).isDone(), "the retired alarm cancelled the sibling");
+            assertEquals(1, pending.get());
+            fixture.commands.get(1).run();
+            assertTrue(group.convergenceFuture().isDone());
+            var result = group.finish();
+            assertEquals("healthy", result.resultOf(SECOND).valueOrThrow());
+            if (cancel) {
+                assertCancelled(result.resultOf(FIRST).termination(), CANCELLED_BY_CALLER);
+                assertScopeCancelled(result.termination(), CancellationReason.Kind.CANCELLED_BY_MEMBER);
+            } else {
+                assertUserFailure(result.resultOf(FIRST).termination());
+                assertSame(business, result.termination().failure());
+            }
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({
         "FAIL_FAST, SUCCESS", "FAIL_FAST, CANCELLED", "FAIL_FAST, FAILED",
         "AWAIT_ALL, SUCCESS", "AWAIT_ALL, CANCELLED", "AWAIT_ALL, FAILED"
@@ -316,6 +425,7 @@ class SharedDeadlineTest {
             assertFalse(resumed.isDone());
             assertEquals(TIMEOUT, verifyNotNull(groupToken.get()).state());
             assertEquals(0, combined.get());
+            assertThat(fixture.handoffs).containsExactly(QUEUE);
             release.countDown();
             verifyNotNull(firing.get()).get(5, SECONDS);
             assertTrue(resumed.get(5, SECONDS));

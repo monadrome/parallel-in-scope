@@ -1345,8 +1345,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            member.context.multiTaskContext().cancellationToken().memberSettled(succeeded);",
-          "replace": "            member.context.multiTaskContext().cancellationToken().memberSettled(false);"
+          "find": "            member.context.multiTaskContext().cancellationToken().memberSettled();",
+          "replace": "            if (!succeeded) {\n                member.context.multiTaskContext().cancellationToken().memberSettled();\n            }"
         }
       ],
       "tests": "SharedDeadlineTest#successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine",
@@ -1612,6 +1612,38 @@
       "tests": "SharedDeadlineTest#settlementReportsAPausedMemberTimeoutBeforeTheJoin",
       "expect": "failure",
       "note": "Hold the timer after the member commits TIMEOUT. Both policies must record TIMEOUT in the group while the timer is still paused, including on a normal return or a business failure."
+    },
+    {
+      "id": "unsuccessful-member-retires-before-join",
+      "protocol": "TaskGroup.memberCompleted",
+      "claim": "A failed or directly cancelled member cannot time out an AWAIT_ALL sibling while the singleton join is pending.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            member.context.multiTaskContext().cancellationToken().memberSettled();",
+          "replace": "            if (succeeded) {\n                member.context.multiTaskContext().cancellationToken().memberSettled();\n            }"
+        }
+      ],
+      "tests": "SharedDeadlineTest#unsuccessfulSettlementBeatsTheShortAlarmBeforeTheSingletonJoin",
+      "expect": "failure",
+      "note": "Advance the member alarm between classification and the join callback. Retiring only on success lets the alarm cancel the sibling."
+    },
+    {
+      "id": "group-combine-cancel-before-handoff",
+      "protocol": "TaskGroup.submitTerminalOnce",
+      "claim": "Cancellation committed on the terminal path prevents executor handoff even when the final member returns a value and delivery is pending.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "        if (!combine.context.multiTaskContext().cancellationToken().confirmCancellation()) {\n            combine.submit();\n        }",
+          "replace": "        combine.submit();"
+        }
+      ],
+      "tests": "SharedDeadlineTest#confirmedTimeoutSkipsEvenARejectingCombineExecutor+terminalTimeoutStopsHandoffBeforeItReachesTheGroup+settlementReportsAPausedMemberTimeoutBeforeTheJoin",
+      "expect": "failure",
+      "note": "The recording executor detects handoff independently of entry. A rejecting executor would overwrite timeout while delivery is paused."
     }
   ]
 }

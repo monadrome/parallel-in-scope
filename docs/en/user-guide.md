@@ -373,7 +373,9 @@ Keep blocking parents off pools their children need.
 Where you set a **shorter** timeout matters under both join policies.
 
 - Give a group member 30 ms with `TaskOptions.timeout` and a timeout there
-  stops the group. If the member finishes first, the others keep their budget.
+  stops the group. Under `AWAIT_ALL`, even a failed member releases its timer
+  so the others keep their budget. If the group has already accepted a timeout,
+  a member returning a value can keep that value, but the group skips the combine.
 - Give a batch **inside** that member 30 ms and the member can handle the
   batch's timeout and continue within its remaining budget.
 

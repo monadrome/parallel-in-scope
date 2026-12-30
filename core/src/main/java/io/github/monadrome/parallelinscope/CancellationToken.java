@@ -270,7 +270,7 @@ final class CancellationToken extends CancellationTarget {
             return;
         }
         if (state() == COMPLETED) {
-            // A tighter member has no separate submission. Its success callback can run
+            // A tighter member has no separate submission. Its completion observer can run
             // before the singleton aggregate has observed the same settlement.
             if (!escalateMemberTimeout && !work.isDone()) {
                 return;
@@ -279,7 +279,7 @@ final class CancellationToken extends CancellationTarget {
                 parent.children.remove(this);
             }
             severRequest();
-            // A completed member still owes its success to the group, even if timer cleanup fails.
+            // The group still needs the member's outcome even if timer cleanup fails.
             try {
                 releaseDeadline();
             } catch (Throwable failure) {
@@ -448,14 +448,12 @@ final class CancellationToken extends CancellationTarget {
         escalateMemberTimeout = true;
     }
 
-    /** Settle a tighter deadline before the group can start a combine or decide fail-fast. */
-    void memberSettled(boolean succeeded) {
+    /** The member's deadline ends on settlement. The group applies its policy to the frozen result. */
+    void memberSettled() {
         if (!escalateMemberTimeout) {
             return;
         }
-        if (succeeded) {
-            transitionTo(COMPLETED);
-        }
+        transitionTo(COMPLETED);
         // The timer can pause between publishing TIMEOUT and reporting it to the group.
         confirmEscalation();
     }

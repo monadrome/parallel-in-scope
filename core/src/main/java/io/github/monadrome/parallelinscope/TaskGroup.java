@@ -550,7 +550,11 @@ final class TaskGroup<R> implements AutoCloseable {
         if (!terminalSubmitted.compareAndSet(false, true)) {
             return;
         }
-        combine.submit();
+        // A checkpoint or the combine's own alarm can win before the broadcaster
+        // reaches the future. Only that broadcaster may settle it after notifying aborts.
+        if (!combine.context.multiTaskContext().cancellationToken().confirmCancellation()) {
+            combine.submit();
+        }
     }
 
     private void memberCompleted(MemberState member) {
@@ -562,7 +566,7 @@ final class TaskGroup<R> implements AutoCloseable {
             TaskTermination<Object> observedTermination = member.termination;
 
             boolean succeeded = observedTermination.kind() == TaskTermination.Kind.SUCCESS;
-            member.context.multiTaskContext().cancellationToken().memberSettled(succeeded);
+            member.context.multiTaskContext().cancellationToken().memberSettled();
             if (member != terminal && succeeded) {
                 memberSuccesses.incrementAndGet();
             }
