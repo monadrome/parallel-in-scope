@@ -530,6 +530,7 @@ final class CancellationToken extends CancellationTarget {
     /** Publish the entire registration snapshot before invoking even the first user callback. */
     static void deliverExpiry(List<CancellationToken> participants) {
         List<CancellationToken> affected = new ArrayList<>();
+        List<CancellationToken> roots = new ArrayList<>();
         for (CancellationToken token : participants) {
             token.confirmDeadline();
             CancellationToken source = token.origin();
@@ -545,8 +546,14 @@ final class CancellationToken extends CancellationTarget {
                     }
                     source = group;
                 }
-                source.collect(affected);
+                if (source.collect(affected)) {
+                    roots.add(source);
+                }
             }
+        }
+        // Publish the entire snapshot before any registered action can run.
+        for (CancellationToken root : roots) {
+            root.firePendingAborts();
         }
         deliver(affected, participants);
     }
@@ -568,9 +575,9 @@ final class CancellationToken extends CancellationTarget {
     }
 
     /**
-     * Another thread can pause in one abort. Rollback must reach the others before its
-     * own interrupts let those workers disarm their registrations. Only aborts have
-     * individual claims that rollback needs to help. Leave other listeners to their owner.
+     * An enclosing wait window can interrupt an inline child during listener notification.
+     * Reach all armed resource aborts first, including on independently cancelling branches.
+     * Each abort has its own claim. Leave wait windows and other listeners to their owner.
      */
     private void firePendingAborts() {
         List<CancellationToken> affected = new ArrayList<>();
@@ -618,11 +625,8 @@ final class CancellationToken extends CancellationTarget {
         if (terminal == COMPLETED) {
             return true;
         }
-        // A checkpoint cannot run aborts. An enclosing cancellation can still
-        // interrupt this execution inline before its own alarm takes delivery.
-        if (parent != null && terminal != PROPAGATED_CANCELLED && terminal != TIMEOUT) {
-            parent.children.remove(this);
-        }
+        // A local decision still owes its aborts. Keep the link until the listener pass
+        // so an enclosing cancellation can protect a worker shared by inline executions.
         severRequest();
         return true;
     }
@@ -651,19 +655,19 @@ final class CancellationToken extends CancellationTarget {
 
     private void deliverCancellation() {
         List<CancellationToken> affected = new ArrayList<>();
-        collect(affected);
-        deliver(affected, Collections.emptyList());
+        if (collect(affected)) {
+            firePendingAborts();
+            deliver(affected, Collections.emptyList());
+        }
     }
 
-    /** Children helped by a checkpoint remain linked until their broadcast claims them. */
-    private void collect(List<CancellationToken> affected) {
+    /** Reserve ordinary notification once. A competing rollback can still reach armed aborts. */
+    private boolean collect(List<CancellationToken> affected) {
         if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
-            return;
+            return false;
         }
         collectBranches(affected, true);
-        if (parent != null) {
-            parent.children.remove(this);
-        }
+        return true;
     }
 
     /** Rollback can visit the same branches without taking over another thread's delivery. */
@@ -674,8 +678,13 @@ final class CancellationToken extends CancellationTarget {
             CancellationToken node = affected.get(i);
             for (CancellationToken child : node.children) {
                 child.publish(PROPAGATED_CANCELLED);
-                if ((child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT)
-                        && (!claimDelivery || child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED))) {
+                State decision = child.state();
+                if (!claimDelivery) {
+                    if (decision.shouldInterruptCurrentThread()) {
+                        affected.add(child);
+                    }
+                } else if ((decision == PROPAGATED_CANCELLED || decision == TIMEOUT || decision == CANCELLED)
+                        && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
                     affected.add(child);
                 }
             }
@@ -698,6 +707,9 @@ final class CancellationToken extends CancellationTarget {
     }
 
     private void finishDelivery(DeliveryErrors errors) {
+        if (parent != null) {
+            parent.children.remove(this);
+        }
         // Completion cuts off propagation to descendants. Its own final handoff
         // can still need a cancellation after all live aborts have been notified.
         for (CancellationToken child : children) {

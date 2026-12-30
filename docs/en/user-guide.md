@@ -396,6 +396,8 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 If registering the signal throws, the call releases its prepared work and rethrows the original exception. The library leaves the signal under your control.
 
+If nested work runs inline, cancellation attempts its registered resource
+aborts before interrupting the shared worker through an enclosing wait.
 If startup fails during cancellation, the submitting thread can run any remaining
 `Checkpoints.onCancellation` callbacks before interrupting workers. Each registration
 runs at most once. Keep callbacks short and independent of the submitting thread.

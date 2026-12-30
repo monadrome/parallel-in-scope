@@ -279,7 +279,11 @@ or expired path triggers the new hook immediately on the registering thread afte
 path confirmation, and registration returns normally. Check the path before
 publishing the hook so a delayed broadcaster cannot claim an immediate abort.
 For a live path, publish the hook and check again to cover a concurrent decision.
-When registration races delivery, only one thread may claim that hook. There is no order between hooks.
+When registration races delivery, only one thread may claim that hook. Resource
+aborts have no relative order. Before a wait window can interrupt a worker, the
+broadcaster MUST attempt the live resource aborts on the affected branches,
+including tasks running inline on that worker. A callback already claimed by
+another thread may still be running.
 Log abort failures at `DEBUG` without changing results or skipping other hooks.
 
 Record **abort start** for this execution before invoking the action. A socket
