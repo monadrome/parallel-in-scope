@@ -908,7 +908,7 @@
     {
       "id": "race-cancel-closes-tally",
       "protocol": "Batch race decision",
-      "claim": "Cancelling a race closes its tally before cancelling candidates; otherwise a success whose race listener runs after the cancellation joins winnerIndices after the freeze may have read it.",
+      "claim": "Cancelling a race closes its tally before cancelling candidates. This invalidates an in-flight success that read the running token before cancellation and would otherwise update the frozen prefix.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
@@ -1249,8 +1249,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "if (transitionTo(FAIL_FAST)) {\n            DeliveryErrors errors = new DeliveryErrors();\n            cancelBinding(errors);\n            errors.rethrow();",
-          "replace": "if (transitionTo(FAIL_FAST)) {\n            futureToken.cancel(true);"
+          "find": "            errors.attempt(this, this::deliverCancellation);\n            cancelBinding(errors);",
+          "replace": "            errors.attempt(this, this::deliverCancellation);\n            futureToken.cancel(true);"
         }
       ],
       "tests": "SharedDeadlineSubmissionTest#awaitAllSkipsTheCombineAndReleasesSubmissionWhileTheLastRefillIsBlocked",
@@ -1448,6 +1448,54 @@
       "tests": "TokenBindingDeliveryTest#aRefusalOnAnAlreadyCancelledBridgeCannotStrandNewWork",
       "expect": "failure",
       "note": "The caller has already finished cancellation. The remaining sibling and submission never see it."
+    },
+    {
+      "id": "skipped-combine-drains-after-refusal",
+      "protocol": "CancellationToken.failFastCancel",
+      "claim": "An await-all skip that wins must still cancel its terminal and pending submission after a descendant refuses interruption.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            errors.attempt(this, this::deliverCancellation);",
+          "replace": "            deliverCancellation();"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#skippedCombineStillDrainsAfterADescendantRefusesInterruption",
+      "expect": "failure",
+      "note": "A logically settled mapper can still own a running child. Propagating its failure immediately leaves the terminal pending."
+    },
+    {
+      "id": "confirmed-expiry-ends-default-cleanup",
+      "protocol": "ExecutionExitTracker.closeGraceBudgetNanos",
+      "claim": "A confirmed timeout cannot regain a default cleanup wait after the clock crosses signed wrap.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionExitTracker.java",
+      "mutations": [
+        {
+          "find": "        return token.remaining().toNanos();",
+          "replace": "        return Deadlines.remaining(token.deadlineNanos(), token.ticker().read());"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#defaultCleanupCannotRegainTimeAfterConfirmedExpiry",
+      "expect": "failure",
+      "note": "The raw subtraction returns a saturated budget while the confirmed scope budget is zero."
+    },
+    {
+      "id": "checked-interrupt-notifies-listeners",
+      "protocol": "FailurePreservingFuture.Completion.interruptTask",
+      "claim": "A checked exception from a custom worker cannot skip completion notification.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
+      "mutations": [
+        {
+          "find": "                FailurePreservingFuture.this.interruptTask();\n            } catch (Throwable failure) {",
+          "replace": "                FailurePreservingFuture.this.interruptTask();\n            } catch (RuntimeException | Error failure) {"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner",
+      "expect": "failure",
+      "note": "The checked refusal escapes from the hook before notification. The original security exception remains a passing control."
     }
   ]
 }

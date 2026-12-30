@@ -204,6 +204,9 @@ there can leave a batch waiting for attribution even after the worker exits.
 The winning cancellation call defers the refusal through completion, then
 rethrows it with any later escaping cleanup failure suppressed. A repeated
 cancellation MUST NOT consume that failure or deliver the interrupt again.
+This includes a checked exception thrown by a custom worker through a JVM
+method that declares none. Preserve its identity and type across the deferred
+rethrow. Wrapping it would change the failure observed by the caller.
 
 ### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
 

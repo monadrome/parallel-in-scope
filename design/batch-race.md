@@ -52,8 +52,10 @@ prefix (or deciding miss) before it completes, and the token commits its state b
 cancels, so every loser is attributed from the committed state. A `k`th success that loses the
 transition to a deadline leaves a `CANCELLED` race whose `winnerIndices()` still holds the `k`
 accepted positions. Conversely, once the token has committed cancellation, a
-later success MUST NOT enter the prefix, even when a checkpoint confirmed expiry
-and the alarm has yet to run. Its individual result still follows the normal
+success that settles later MUST NOT enter the prefix, even when a checkpoint
+confirmed expiry and the alarm has yet to run. An in-flight acceptance that
+already read a running token can still validate that read if its tally snapshot
+remains current. Closing the tally invalidates such a pending update. Its individual result still follows the normal
 [settlement rules](batch-settle-attribution.md).
 
 No later event changes the decision. `winnerIndices()` lists the accepted positions in

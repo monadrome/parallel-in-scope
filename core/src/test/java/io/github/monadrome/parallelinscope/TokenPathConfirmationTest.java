@@ -232,6 +232,20 @@ class TokenPathConfirmationTest {
     }
 
     @Test
+    void defaultCleanupCannotRegainTimeAfterConfirmedExpiry() {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, Deadlines.LATEST_FINITE_DEADLINE, clock.ticker(), clock.scheduler());
+        clock.advanceWithoutFiring(Duration.ofNanos(Deadlines.LATEST_FINITE_DEADLINE));
+        token.confirmDeadline();
+        clock.advanceWithoutFiring(Duration.ofNanos(2));
+
+        assertEquals(Long.MIN_VALUE, clock.read());
+        assertEquals(Duration.ZERO, token.remaining());
+        assertEquals(0L, ExecutionExitTracker.closeGraceBudgetNanos(null, token));
+        assertEquals(7L, ExecutionExitTracker.closeGraceBudgetNanos(Duration.ofNanos(7), token));
+    }
+
+    @Test
     void confirmedExpirySurvivesTheSignedClockWrapForEveryInheritingScope() {
         ManualClock clock = new ManualClock();
         long cutoff = Deadlines.LATEST_FINITE_DEADLINE;

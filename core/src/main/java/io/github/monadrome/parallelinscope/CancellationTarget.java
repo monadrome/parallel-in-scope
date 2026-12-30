@@ -33,6 +33,15 @@ abstract class CancellationTarget {
         }
     }
 
+    /**
+     * A JVM callback can throw a checked exception through a method with no throws clause.
+     * Preserve its identity when reporting it after cancellation cleanup.
+     */
+    @SuppressWarnings("unchecked")
+    static <E extends Throwable> void rethrowCancellationFailure(Throwable failure) throws E {
+        throw (E) failure;
+    }
+
     /** Only an error walks the chain. Listeners may log it before the outer cancel returns. */
     final void rememberCancellationFailure() {
         for (CancellationTarget target = this; target != null; target = target.cancellationParent()) {

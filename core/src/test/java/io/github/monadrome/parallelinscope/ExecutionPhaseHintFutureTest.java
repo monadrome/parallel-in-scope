@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.Uninterruptibles;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -28,6 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests the {@link ExecutionPhaseHintFuture} phase machine and the submission wiring {@link
@@ -243,8 +246,9 @@ public class ExecutionPhaseHintFutureTest {
         }
     }
 
-    @Test
-    public void failedInterruptDeliveryDoesNotStrandTheRunner() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void failedInterruptDeliveryDoesNotStrandTheRunner(boolean checked) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(() -> {
@@ -260,11 +264,11 @@ public class ExecutionPhaseHintFutureTest {
                     repeated.set(future.cancel(true));
                 },
                 Runnable::run);
-        SecurityException denied = new SecurityException("interrupt denied");
+        Throwable denied = checked ? new IOException("checked refusal") : new SecurityException("interrupt denied");
         Thread worker = new Thread(future) {
             @Override
             public void interrupt() {
-                throw denied;
+                PreparedStates.throwUnchecked(denied);
             }
         };
         worker.setDaemon(true);
