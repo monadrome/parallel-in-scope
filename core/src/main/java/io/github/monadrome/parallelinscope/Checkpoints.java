@@ -778,7 +778,7 @@ public final class Checkpoints {
         long nextNanos() {
             long caller = callerRemainingNanos();
             CancellationToken current = token;
-            long deadline = current == null ? UNBOUNDED : current.remaining().toNanos();
+            long deadline = current == null ? UNBOUNDED : current.remainingForWaitNanos();
             return Math.min(caller, deadline);
         }
 

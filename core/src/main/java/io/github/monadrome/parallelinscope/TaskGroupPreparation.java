@@ -129,19 +129,20 @@ final class TaskGroupPreparation {
                 definition.timeout(), "call group(String, Duration) with an explicit timeout");
         long start = System.nanoTime();
         Duration groupTimeout = definition.timeout();
-        Ticker domain = MultiTaskContext.domainFor(
-                structuralParent == null ? null : structuralParent.cancellationToken(), env.ticker());
+        CancellationToken parent = structuralParent == null ? null : structuralParent.cancellationToken();
+        Ticker domain = MultiTaskContext.domainFor(parent, env.ticker());
         long deadlineNow = domain.read();
-        long groupDeadline = MultiTaskContext.resolveDeadlineNanos(
+        long requested = MultiTaskContext.resolveDeadlineNanos(
                 groupTimeout, MultiTaskContext.deadlineCeilingFor(structuralParent), deadlineNow);
-        boolean empty = definition.members().isEmpty() && definition.combineSlot() == null;
-        CancellationToken groupToken = new CancellationToken(
-                structuralParent == null || empty ? null : structuralParent.cancellationToken(),
-                groupDeadline,
-                domain,
-                structuralParent == null
-                        ? env.timeoutScheduler()
-                        : structuralParent.cancellationToken().timeoutScheduler());
+        CancellationToken groupToken;
+        if (parent == null) {
+            groupToken = new CancellationToken(null, requested, domain, env.timeoutScheduler());
+        } else if (definition.members().isEmpty() && definition.combineSlot() == null) {
+            groupToken = parent.emptyGroupToken(requested);
+        } else {
+            groupToken = new CancellationToken(parent, requested);
+        }
+        long groupDeadline = groupToken.deadlineNanos();
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
         BindingLifetime bindingLifetime = definition.openBindings();
