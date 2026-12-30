@@ -12,8 +12,8 @@ Use Lincheck for cancellation, publication, and handoff windows that a repeated
 `Thread` start/join race can miss. Current coverage:
 
 - `CancellationToken`: cancel vs. bind, and parent-cancel vs. child-bind with a
-  bound task and submission canceller. The relaxed model also covers `cancelOn`
-  vs. a commit and the two independent cancellation targets of an await-all bind.
+  bound task and submission canceller. The await-all bind model separates
+  the two cancellation targets. The relaxed model covers `cancelOn` vs. a commit.
 - `Checkpoints`: an `onCancellation` abort and a blocking adapter's wait window
   registered while the scope commits a cancellation.
 - Each invocation builds fresh state; the assertion is an invariant that must
@@ -77,15 +77,17 @@ mvn test-compile surefire:test@lincheck-test
 the excludes in every execution, so a matching class runs once in `default-test`
 and again in `lincheck-test`. For a single Lincheck run use the command above.
 
-The default is 10,000 invocations (`LincheckModels.INVOCATIONS`). An early
+All models use 10,000 invocations (`LincheckModels.INVOCATIONS`). An early
 probe with five invocations missed a lost update that 10,000 reproduced.
 Before reducing a count, prove that the smaller search still finds the race
 under a deliberate break.
 
-Only the two-future await-all bind model uses 256 invocations. Restoring the
-`FINISHED` guard failed the bound-work assertion at both 256 and 10,000.
-With the fix, the longer search exceeded the test's time budget. The smaller
-search fits the budget and the registered mutation checks its sensitivity.
+The await-all test uses the same sequentially consistent model as the other
+bind tests. A cancelling thread can read the work reference before the binder
+writes it and pause before publishing `FINISHED`. This schedule needs no stale
+read. Restoring the `FINISHED` guard fails the bound-work assertion at 10,000
+invocations. The relaxed search also found the defect but exceeded the time
+budget on the corrected code.
 
 The build JDK is 25. Lincheck self-attaches a Java agent; the JVM prints a
 dynamic-agent warning. Add `-XX:+EnableDynamicAgentLoading` to the test JVM when
