@@ -262,11 +262,12 @@ class TokenPathConfirmationTest {
     void anUnsuccessfulCallerWaitCannotHideCancellationWhileAnAbortIsRunning() throws Exception {
         for (boolean expired : List.of(false, true)) {
             var clock = new ManualClock();
-            var parent = new CancellationToken(null, 10, clock.ticker());
+            var scopeBudget = Duration.ofSeconds(1);
+            var parent = new CancellationToken(null, scopeBudget.toNanos(), clock.ticker());
             var unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
                             BatchOptions.inheritTimeout("child").spec(), 1)
                     .cancellationParent(parent)
-                    .deadlineCeilingNanos(10));
+                    .deadlineCeilingNanos(scopeBudget.toNanos()));
             var task = new TaskExecutionContext(unit, 0, 0);
             var previous = TaskExecutionContext.install(task);
             var signal = SettableFuture.<Void>create();
@@ -281,7 +282,7 @@ class TokenPathConfirmationTest {
                     broadcaster.execute(() -> delivered.complete(signal.set(null)));
                     assertTrue(insideAbort.await(5, SECONDS));
                     if (expired) {
-                        clock.advanceWithoutFiring(Duration.ofNanos(10));
+                        clock.advanceWithoutFiring(scopeBudget);
                     }
                     return super.await(timeout, timeUnit);
                 }
