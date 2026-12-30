@@ -252,17 +252,28 @@ public class ExecutionPhaseHintFutureTest {
             release.await();
             return null;
         });
+        AtomicInteger notifications = new AtomicInteger();
+        AtomicReference<Boolean> repeated = new AtomicReference<>();
+        future.addListener(
+                () -> {
+                    notifications.incrementAndGet();
+                    repeated.set(future.cancel(true));
+                },
+                Runnable::run);
+        SecurityException denied = new SecurityException("interrupt denied");
         Thread worker = new Thread(future) {
             @Override
             public void interrupt() {
-                throw new SecurityException("interrupt denied");
+                throw denied;
             }
         };
         worker.setDaemon(true);
         try {
             worker.start();
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThatThrownBy(() -> future.cancel(true)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> future.cancel(true)).isSameAs(denied);
+            assertThat(notifications).hasValue(1);
+            assertThat(repeated).hasValue(false);
             assertThat(future.phase()).isEqualTo(ExecutionPhase.CANCEL_REQUESTED_RUNNING);
         } finally {
             release.countDown();

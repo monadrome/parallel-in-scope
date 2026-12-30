@@ -1352,6 +1352,22 @@
       "tests": "SharedDeadlineTest#successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine",
       "expect": "failure",
       "note": "The direct combine advances past the successful member cutoff while the group still has time. Neither policy may cancel the group or keep the member timer armed."
+    },
+    {
+      "id": "refused-interrupt-preserves-settlement",
+      "protocol": "FailurePreservingFuture.Completion.cancel",
+      "claim": "An interrupt failure reaches the winning cancellation call only after the task has notified settlement listeners. A reentrant cancellation cannot take that failure.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
+      "mutations": [
+        {
+          "find": "                interruptFailure = failure;",
+          "replace": "                throw failure;"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner,FailurePreservingFutureTest#aLaterListenerErrorCannotReplaceARefusedInterrupt",
+      "expect": "failure",
+      "note": "Throwing inside Guava's interrupt hook leaves the listener count at zero and loses the second failure."
     }
   ]
 }

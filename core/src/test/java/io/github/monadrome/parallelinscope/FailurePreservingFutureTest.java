@@ -17,6 +17,32 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class FailurePreservingFutureTest {
     @Test
+    void aLaterListenerErrorCannotReplaceARefusedInterrupt() {
+        AssertionError first = new AssertionError("interrupt");
+        AssertionError second = new AssertionError("settlement");
+        var task = new FailurePreservingFuture<Void>() {
+            @Override
+            protected void interruptTask() {
+                throw first;
+            }
+
+            @Override
+            protected String pendingToString() {
+                return "test";
+            }
+        };
+        task.addListener(
+                () -> {
+                    throw second;
+                },
+                Runnable::run);
+
+        assertThatThrownBy(() -> task.cancel(true)).isSameAs(first);
+        assertThat(first.getSuppressed()).containsExactly(second);
+        assertThat(task.cancel(true)).isFalse();
+    }
+
+    @Test
     void onlyTheWinningCompletionPublishesItsValue() throws Exception {
         FailurePreservingFuture<Integer> future = new FailurePreservingFuture<Integer>() {
             @Override
