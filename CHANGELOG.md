@@ -69,7 +69,8 @@
 
 - A worker throwing from `interrupt()` could leave a batch waiting for a
   cancelled task's result even after the worker exited. The cancellation
-  now reaches the task's completion listeners before the refusal escapes.
+  now reaches the task's completion listeners, other workers and pending
+  submissions even if several workers refuse interruption.
 - Nested batches and groups now share one timer for an inherited deadline.
   A checkpoint that detects expiry first lets the enclosing scopes recognize
   the timeout before the task responds. A late notification for a finished

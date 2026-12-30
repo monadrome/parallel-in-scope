@@ -37,13 +37,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class QuorumRace extends AbstractFuture<Object> {
 
-    /**
-     * The token side of a decision: commits the token's state, whether or not another transition
-     * committed first, and returns the cancellation of the losers to run after the race completes.
-     */
+    /** Propagate the decision, publish this race and then drain its losers. */
     interface Commit {
-        @Nullable
-        Runnable commit(boolean won);
+        void commit(boolean won);
     }
 
     private final CancellationToken token;
@@ -79,13 +75,9 @@ final class QuorumRace extends AbstractFuture<Object> {
      * thread so nested scopes see the committed reason before a candidate is interrupted.
      */
     ListenableFuture<?> bindRace(ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
-        ListenableFuture<?> allFutures = ScopeJoin.allWork(candidates, submitCanceller);
+        ListenableFuture<?> allFutures = ScopeJoin.allWork(token, candidates, submitCanceller);
         ListenableFuture<?> completion = token.bindOutcome(allFutures, timer, commit -> {
-            decisionCommit = won -> {
-                // A losing decision can help drain once the listener pass finishes.
-                commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
-                return () -> token.drain(allFutures);
-            };
+            decisionCommit = won -> token.decide(commit, won ? QUORUM_REACHED : FAIL_FAST, () -> set(null), allFutures);
             return this;
         });
         // Expired admission cancels the work without connecting a business outcome.
@@ -147,18 +139,11 @@ final class QuorumRace extends AbstractFuture<Object> {
      * identify the source even when the interrupt reaches it before its next checkpoint.
      */
     private void decide(boolean won) {
-        Runnable cancelLosers = null;
-        try {
-            Commit commit = decisionCommit;
-            if (commit != null) {
-                cancelLosers = commit.commit(won);
-            }
-        } finally {
-            // The freeze waits for this future, so it completes even if the commit throws.
+        Commit commit = decisionCommit;
+        if (commit == null) {
             set(null);
-        }
-        if (cancelLosers != null) {
-            cancelLosers.run();
+        } else {
+            commit.commit(won);
         }
     }
 
@@ -173,10 +158,7 @@ final class QuorumRace extends AbstractFuture<Object> {
     @Override
     protected void afterDone() {
         if (isCancelled()) {
-            boolean interrupt = wasInterrupted();
-            for (ListenableFuture<?> candidate : candidates) {
-                candidate.cancel(interrupt);
-            }
+            token.cancelAll(candidates, wasInterrupted());
         }
     }
 

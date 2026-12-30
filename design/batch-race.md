@@ -103,7 +103,10 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   cancellation to the broadcaster. A deadline action
   that loses to quorum or a deciding miss MUST leave delivery to the deciding
   thread. If a checkpoint confirmed timeout first, the timer still owes delivery.
-  Every cancellation path includes the submission signal.
+  Every cancellation path includes the submission signal. If a nested worker
+  refuses interruption, the deciding thread MUST still publish the race and
+  then cancel the losers before reporting the error. Publishing in a
+  `finally` block alone would leave the losers running indefinitely.
 - **Scope termination.** The all-success derivation of an ordinary batch would read the
   cancelled losers as a cancelled scope. `TaskBatch.awaitRace` waits for the race to complete,
   then derives the race's termination from the committed token state and the race's deciding

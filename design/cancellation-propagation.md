@@ -35,10 +35,12 @@ Binding connects the following roles before the first handoff.
   Cancelling a pending signal still cancels the task. A completion action via
   `whenAllComplete` would introduce an
   interruptible runner on the thread delivering the last input.
-- **Unified cancel handle.** `allSettled(allSettled(futures), submitCanceller)`
-  stays pending through a member failure while any work remains. Cancelling it reaches
-  the submission signal even after all task futures have settled (§3). The
-  [cascade](#token-commit) MUST cover that signal under either join policy and in races.
+- **Unified cancel handle.** `ScopeJoin.Work` observes settlement of every task
+  signal and the submission signal through `successfulAsList`. It stays pending
+  through a member failure while any work remains. Its own cancellation MUST
+  attempt every input under either join policy and in races. A worker that
+  throws during interruption cannot stop later members, submission or the
+  aggregate's settlement listeners from receiving cancellation.
 - **Business outcome.** For ordinary joins a direct-executor `addCallback` observes
   the task signals. Under `FAIL_FAST`, `allAsList` attempts `COMPLETED` on success
   and `FAIL_FAST` on failure. Under `AWAIT_ALL`, `successfulAsList` attempts
@@ -127,8 +129,7 @@ Cancellation propagates **upstream** along the chain (toward the input): output 
 `afterDone()` → `maybePropagateCancellationTo(input)` → input is cancelled → all the way to the
 chain base. The opposite directions are the source of all the confusion.
 
-One generic combination chain illustrates both directions (not bind's actual shape — bind has no
-catchingAsync):
+One generic combination chain illustrates both directions.
 
 ```text
 output.cancel(true)                     member.future.cancel(true)
@@ -185,12 +186,15 @@ pending and its `futures` field has not been cleared.**
 | An input fails | The aggregate future **fails immediately** (terminal) → cancelling it afterwards is a no-op, no cascade to any input | The failure is recorded as null; terminal only when **all** inputs complete → still pending at this moment |
 | An input is cancelled | `processAllMustSucceedDoneFuture`: `futures = null; cancel(false)` → the aggregate completes as **cancelled**, **no** cascade to other inputs | Stays pending as above |
 | Cancel the aggregate (while pending) | Cascades to all inputs | Cascades to all inputs |
-| Suitable role | The "all must succeed" arbiter | **The unified cancel handle** |
+| Suitable role | The "all must succeed" arbiter | Observer for the unified work handle |
 
-Conclusion: **only a still-pending aggregate future is safe to use as a cancel handle.**
-`allAsList` is terminal at the first failure/cancellation and naturally misses the cancellation
-window. Nesting one layer of `successfulAsList(futures, submitCanceller)` pulls the task futures
-and the submitter into the same cancellable handle.
+An `allAsList` that has failed is already terminal. Even a still-pending
+Guava aggregate can stop its cancellation loop at the first escaping error.
+Two refusing workers can defeat both a business aggregate and a second
+aggregate over the same tasks. The work handle therefore observes settlement
+through Guava and cancels the individual signals itself. It uses the same
+[deferred failure rule](interruption-contract.md#cancel-interrupt-delivery)
+as a task to finish notifying listeners before reporting a refusal.
 
 ## 4. The two-way bridge of setFuture and cancel <a id="setfuture-cancel-bridge"></a>
 
@@ -348,6 +352,8 @@ have their own nonblocking limit and never run on its workers.
   reference, the binder MUST also cancel the pending submission once the listener
   pass is over. Waiting for the canceller to mark delivery finished can strand
   an `AWAIT_ALL` submission when both sides have already made their last check.
+  If attaching the already cancelled bridge throws, the binder MUST still
+  drain the work and preserve that original failure.
   Skipping timer registration avoids touching a scheduler that may have closed
   with its owning runtime.
   Cancellation can race scheduling as the runtime closes. When both schedulers
@@ -507,8 +513,10 @@ An `Error` from one cancellation handle MUST NOT skip the other handle,
 a completed child's pending submission, another branch or the final check
 for releasing a settled registration. The delivering thread MUST rethrow
 the first escaping error after these attempts and suppress later distinct
-errors on it. Catching errors only between tokens leaves the throwing token
-partly delivered. A failed interrupt also has its own
+errors on it. A deciding join MUST still drain its own work after a descendant
+refuses interruption. A deciding race MUST publish before that drain, even
+on the error path. Deferring errors only between tokens leaves the callback
+that won the decision unable to finish its obligations. A failed interrupt also has its own
 [task notification rule](interruption-contract.md#cancel-interrupt-delivery).
 
 A group and a member with a tighter deadline both bind the member's

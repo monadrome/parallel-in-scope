@@ -9,7 +9,6 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import org.jspecify.annotations.Nullable;
@@ -67,43 +66,83 @@ final class ScopeJoin {
         /* A deadline action already dispatched when another transition wins still cancels: when the
          * work settled the token future first, it is the only canceller left for the submission
          * handle. */
-        ListenableFuture<?> allFutures = allWork(futures, submitCanceller);
+        ListenableFuture<?> allFutures = allWork(token, futures, submitCanceller);
         return token.bindOutcome(
                 allFutures, timer, commit -> joinOutcome(token, futures, allFutures, failFast, commit));
     }
 
-    /** Include the submission handle even when the task aggregate has already settled. */
+    /** The submission can outlive the last task. Both ordinary joins and races wait for it. */
     static ListenableFuture<?> allWork(
-            List<? extends ListenableFuture<?>> futures, ListenableFuture<?> submitCanceller) {
-        return allSettled(Arrays.asList(allSettled(futures), submitCanceller));
+            CancellationToken token, List<? extends ListenableFuture<?>> futures, ListenableFuture<?> submitCanceller) {
+        return new Work(token, outcomeSignals(futures, submitCanceller));
+    }
+
+    /**
+     * Guava's aggregate stops its cancellation loop and skips its listeners if an input throws
+     * an Error. Use it only to observe settlement. The work handle delivers every cancellation
+     * before its own listeners run and reports an interrupt failure after those listeners.
+     */
+    private static final class Work extends FailurePreservingFuture<Void> {
+        private final CancellationToken token;
+        private final List<ListenableFuture<?>> signals;
+
+        Work(CancellationToken token, List<ListenableFuture<?>> signals) {
+            this.token = token;
+            this.signals = signals;
+            Futures.successfulAsList(signals).addListener(() -> set(null), directExecutor());
+        }
+
+        @Override
+        protected void interruptTask() {
+            token.cancelAll(signals, true);
+        }
+
+        @Override
+        protected void afterDone() {
+            if (isCancelled() && !wasInterrupted()) {
+                token.cancelAll(signals, false);
+            }
+        }
+
+        @Override
+        protected String pendingToString() {
+            return "signals=" + signals.size();
+        }
     }
 
     /** Waits for all signals, forwarding cancellation without running an interruptible action. */
     static ListenableFuture<?> allSettled(List<? extends ListenableFuture<?>> futures) {
-        return Futures.successfulAsList(outcomeSignals(futures));
+        return Futures.successfulAsList(outcomeSignals(futures, null));
     }
 
     /** Only success versus non-success matters to the token and the combine gate. */
     private static ListenableFuture<?> failFastOutcome(List<? extends ListenableFuture<?>> futures) {
-        return Futures.allAsList(outcomeSignals(futures));
+        return Futures.allAsList(outcomeSignals(futures, null));
     }
 
-    private static List<ListenableFuture<?>> outcomeSignals(List<? extends ListenableFuture<?>> futures) {
-        List<ListenableFuture<?>> signals = new ArrayList<>(futures.size());
+    private static List<ListenableFuture<?>> outcomeSignals(
+            List<? extends ListenableFuture<?>> futures, @Nullable ListenableFuture<?> submission) {
+        List<ListenableFuture<?>> signals = new ArrayList<>(futures.size() + (submission == null ? 0 : 1));
         for (ListenableFuture<?> future : futures) {
-            // Registration on the completion preserves the view's listener order. Keep an
-            // independent signal for each aggregate so their cancellation paths stay separate.
-            ListenableFuture<?> source = future instanceof Task ? ((Task<?>) future).delegate() : future;
-            if (source instanceof FailurePreservingFuture) {
-                signals.add(((FailurePreservingFuture<?>) source).outcomeSignal());
-            } else {
-                // Guava can log Errors and secondary failures during aggregation. Convert
-                // failures of ordinary futures to cancellation before the aggregate sees them.
-                signals.add(Futures.catchingAsync(
-                        future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor()));
-            }
+            signals.add(outcomeSignal(future));
+        }
+        if (submission != null) {
+            signals.add(outcomeSignal(submission));
         }
         return signals;
+    }
+
+    private static ListenableFuture<?> outcomeSignal(ListenableFuture<?> future) {
+        // Registration on the completion preserves the view's listener order. Keep an
+        // independent signal for each aggregate so their cancellation paths stay separate.
+        ListenableFuture<?> source = future instanceof Task ? ((Task<?>) future).delegate() : future;
+        if (source instanceof FailurePreservingFuture) {
+            return ((FailurePreservingFuture<?>) source).outcomeSignal();
+        }
+        // Guava can log Errors and secondary failures during aggregation. Convert
+        // failures of ordinary futures to cancellation before the aggregate sees them.
+        return Futures.catchingAsync(
+                future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor());
     }
 
     /**
@@ -131,8 +170,7 @@ final class ScopeJoin {
                         /* An await-all aggregate never fails; it is only ever cancelled through the
                          * futureToken bridge, after another transition already committed. */
                         if (failFast) {
-                            commit.tryCommit(FAIL_FAST);
-                            token.drain(allFutures);
+                            token.decide(commit, FAIL_FAST, null, allFutures);
                         }
                     }
                 },

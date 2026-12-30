@@ -291,7 +291,7 @@ Quote quote = quotes.results().get(i).fold(
 
 `runAll()` 和 `raceK(k)` 等待期间即使调用线程被中断也会继续等待，返回时恢复中断标志。直接执行器或 `CallerRunsPolicy` 内联执行任务时会恢复进入任务前的标志，可能丢失执行期间收到的中断。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
 
-如果自定义工作线程的 `interrupt()` 抛出异常，任务仍可能结算为已取消，而任务代码还在运行。释放共享资源前，请先确认执行已退出。
+如果自定义工作线程的 `interrupt()` 抛出异常，框架仍会尝试取消其余任务和待完成的提交。拒绝中断的线程可能仍在执行已结算为取消的任务。释放共享资源前，请先确认执行已退出。
 
 ### 超时后用 `executionExitConfirmed()` 检查退出情况 <a id="resource-release"></a>
 
