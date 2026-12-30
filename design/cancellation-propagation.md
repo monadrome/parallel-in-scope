@@ -316,7 +316,9 @@ declared combine (even if skipped) and the batch submission signal. A completed
 business outcome can still leave a refill blocked in `execute()`. The timeout must
 be able to [cancel that signal](sliding-window-refill.md) without waiting for the
 handoff to return. [Execution exit and observation publication](task-termination-and-scope.md#completion-layers)
-are separate and do not hold the registration open.
+are separate and do not hold the registration open. On [failed admission](#token-commit),
+rollback takes responsibility for cancelling each prepared future and the submission
+signal. It can retire the timer once it has reached the live aborts.
 
 Only the last release can disarm a shared timer. A nested scope still running
 after its parent completed keeps its own registration. A task that outlives its
@@ -516,6 +518,16 @@ path. This includes a shared timeout, a tighter member's own timeout and
 a request that has committed without starting its listener pass. Handling only
 propagated cancellation would skip the member's live aborts. A competing
 publisher that resumes later cannot claim the same delivery again.
+
+A broadcaster can already own delivery and pause inside one abort. Before
+retiring timers or independently interrupting workers, rollback MUST visit the
+cancelled branches and attempt all still-armed aborts. Otherwise a second
+worker can exit and disarm its resource before the broadcaster reaches it.
+Reuse the per-registration claim. Rollback MUST NOT repeat a claimed abort,
+replay ordinary state listeners or send a wait-window interrupt on this pass.
+The broadcaster keeps ownership of those notifications. Waiting for it to
+return would hold startup cleanup behind an arbitrary callback and delay
+retirement of a tighter member timer.
 
 **Delivery.** Each propagating thread MUST first publish all decisions for
 the branches it covers, then synchronously notify listeners including live

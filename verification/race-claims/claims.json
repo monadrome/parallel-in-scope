@@ -243,6 +243,22 @@
       "note": "Remove both the completed token's drain and the explicit fallback. Fail assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
     },
     {
+      "id": "rollback-reaches-armed-aborts",
+      "protocol": "Scope startup recovery",
+      "claim": "When one cancellation callback is paused, rollback reaches the other armed abort before retiring the alarms or interrupting either worker.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                firePendingAborts();",
+          "replace": "                // Interrupt the workers while their broadcaster is still in the first callback."
+        }
+      ],
+      "tests": "TaskGroupRollbackRaceTest#rollbackReachesTheSecondAbortBeforeEitherWorkerIsInterrupted",
+      "expect": "failure",
+      "note": "Hold a request broadcaster inside the first of two live resource callbacks. Force batch assembly or a group handoff to fail under either policy. The second worker must not exit and disarm its resource before notification. Both callbacks must run exactly once."
+    },
+    {
       "id": "rollback-retires-member-deadline",
       "protocol": "Failed group handoff",
       "claim": "When parent cancellation pauses inside a member abort hook, the failed handoff path can release a tighter member timer before independently interrupting that execution.",

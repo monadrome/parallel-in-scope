@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -26,6 +27,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -155,6 +157,53 @@ final class PreparedStates {
                     throw new AssertionError("the controller did not release the member");
                 }
                 return "finished";
+            }
+        }
+    }
+
+    /** Two armed workers. Either can be the first callback in the original listener pass. */
+    static final class PausedCancellation {
+        final SettableFuture<Void> request = SettableFuture.create();
+        final CountDownLatch ready = new CountDownLatch(2);
+        final CountDownLatch firstAbort = new CountDownLatch(1);
+        final CountDownLatch resume = new CountDownLatch(1);
+        final CountDownLatch exited = new CountDownLatch(2);
+        final ConcurrentLinkedQueue<String> events = new ConcurrentLinkedQueue<>();
+        final AtomicInteger notices = new AtomicInteger();
+        final CompletableFuture<Integer> timersAtSecondAbort = new CompletableFuture<>();
+        private final AtomicInteger aborts = new AtomicInteger();
+        private final ManualClock clock;
+
+        PausedCancellation(ManualClock clock) {
+            this.clock = clock;
+        }
+
+        int execute() {
+            var context = com.google.common.base.Verify.verifyNotNull(TaskExecutionContext.current());
+            context.multiTaskContext().cancellationToken().addStateListener(state -> notices.incrementAndGet());
+            try (var ignored = Checkpoints.onCancellation(this::abort)) {
+                ready.countDown();
+                if (resume.await(10, TimeUnit.SECONDS)) {
+                    throw new AssertionError("rollback left the worker running until the broadcaster resumed");
+                }
+                throw new AssertionError("rollback did not interrupt the worker");
+            } catch (InterruptedException expected) {
+                events.add("interrupt");
+                return 1;
+            } finally {
+                exited.countDown();
+            }
+        }
+
+        private void abort() throws InterruptedException {
+            events.add("abort");
+            if (aborts.incrementAndGet() == 1) {
+                firstAbort.countDown();
+                if (!resume.await(12, TimeUnit.SECONDS)) {
+                    throw new AssertionError("the controller did not release the first abort");
+                }
+            } else {
+                timersAtSecondAbort.complete(clock.pendingHandles());
             }
         }
     }

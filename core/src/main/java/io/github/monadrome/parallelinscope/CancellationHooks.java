@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * still registered, and removes the listener. Batch elements share one token, so without this a
  * finished element's abort would fire on a later commit caused by a sibling.
  */
-final class CancellationHooks {
+final class CancellationHooks implements Consumer<CancellationToken.State> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CancellationHooks.class);
 
@@ -34,8 +34,6 @@ final class CancellationHooks {
     private final String taskName;
     /** In registration order, so hooks fire in the order they were added. */
     private final Queue<Hook> hooks = new ConcurrentLinkedQueue<>();
-
-    private final Consumer<CancellationToken.State> listener = this::stateCommitted;
 
     /** Whether an abort of this execution has started running; see {@link #abortRan()}. */
     private volatile boolean abortRan;
@@ -51,7 +49,7 @@ final class CancellationHooks {
     CancellationHooks(CancellationToken token, String taskName) {
         this.token = checkNotNull(token, "token cannot be null");
         this.taskName = checkNotNull(taskName, "taskName cannot be null");
-        token.addStateListener(listener);
+        token.addStateListener(this);
     }
 
     /** Fire on the registering thread without making this abort visible to a broadcaster. */
@@ -96,7 +94,7 @@ final class CancellationHooks {
             return;
         }
         closed = true;
-        token.removeStateListener(listener);
+        token.removeStateListener(this);
         for (Hook hook : hooks) {
             hook.disarm();
         }
@@ -119,7 +117,17 @@ final class CancellationHooks {
         return hook;
     }
 
-    private void stateCommitted(CancellationToken.State state) {
+    /** A competing rollback can still reach armed aborts without sending a wait-window interrupt. */
+    void firePendingAborts() {
+        for (Hook hook : hooks) {
+            if (hook instanceof Abort) {
+                hook.fireOnCommit();
+            }
+        }
+    }
+
+    @Override
+    public void accept(CancellationToken.State state) {
         if (!state.shouldInterruptCurrentThread()) {
             return;
         }
