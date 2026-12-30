@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
@@ -200,6 +201,34 @@ class TokenPathConfirmationTest {
         assertEquals(TIMEOUT, late.state());
         assertEquals(COMPLETED, parent.state());
         assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
+    void expiryDuringATickerReadSurvivesSignedWrap() {
+        var clock = new ManualClock();
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        var ticker = new Ticker() {
+            boolean crossCutoff;
+
+            @Override
+            public long read() {
+                if (crossCutoff) {
+                    crossCutoff = false;
+                    clock.advance(Duration.ofNanos(cutoff));
+                    clock.advanceWithoutFiring(Duration.ofNanos(2));
+                }
+                return clock.read();
+            }
+        };
+        var token = new CancellationToken(null, cutoff, ticker, clock.scheduler());
+        var task = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), clock.scheduler());
+
+        ticker.crossCutoff = true;
+        Duration remaining = token.remaining();
+
+        assertTrue(task.isCancelled());
+        assertEquals(Long.MIN_VALUE, clock.read());
+        assertEquals(Duration.ZERO, remaining);
     }
 
     @Test

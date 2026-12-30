@@ -303,7 +303,9 @@ cancellation, it registers against the original cutoff, rearming for the remaini
 budget if necessary. After expiry it can commit `TIMEOUT` itself. A completed
 parent stays completed. A confirmed expiry still applies if the ticker crosses
 the signed boundary and a new explicit timeout produces a numerically earlier
-cutoff. Transferring the parent's timer to one child would miss
+cutoff. A remaining-time read MUST also honor expiry confirmed during its
+clock sample. Checking only before the sample can restore a positive budget
+when the clock wraps during the read. Transferring the parent's timer to one child would miss
 other branches and children created after release.
 
 The runtime MUST dispatch timeout actions off the timer thread. A blocked
