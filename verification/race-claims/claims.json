@@ -231,11 +231,16 @@
         {
           "find": "                admission.recover(failure, () -> submitCanceller.cancel(true));",
           "replace": "                // Leave the submission signal pending after the failed handoff."
+        },
+        {
+          "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+          "find": "        if (state() == COMPLETED) {\n            cancelPendingSubmission();\n        } else {\n            deliverCancellation();",
+          "replace": "        if (state() != COMPLETED) {\n            deliverCancellation();"
         }
       ],
       "tests": "BatchStartupFailureTest#failedAssemblyDrainsSubmissionAndDiagnosesOnlyOutstandingWork",
       "expect": "failure",
-      "note": "Interrupt batch assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
+      "note": "Remove both the completed token's drain and the explicit fallback. Fail assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
     },
     {
       "id": "rollback-retires-member-deadline",
