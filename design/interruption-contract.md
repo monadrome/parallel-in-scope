@@ -243,6 +243,11 @@ Blocking adapters inside a scoped task with a finite deadline follow these rules
 - The backstop MUST preserve earlier decisions along the path. A child that
   already committed its own `TIMEOUT` keeps it and passes it to its descendants,
   even if a farther ancestor committed something else earlier.
+- A zero scope budget sampled to bound a JDK wait MUST remain expired if the
+  ticker wraps before that wait returns. The adapter can still return an
+  acquired value. An unsuccessful zero-duration wait MUST NOT retry with a
+  positive or unbounded budget. A zero caller timeout alone does not expire
+  the scope.
 - When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
   clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
   token's clock counts.

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The test logger records late failures at {@code FINE} when the kernel classifies them as
@@ -196,14 +197,19 @@ class LateFailureLoggingTest {
         assertThat(record.getThrown()).isSameAs(business);
     }
 
-    @Test
-    void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void blockingAdapterReachingTheDeadlineItselfIsNotAWarning(boolean alarmFirst) throws Exception {
         ManualClock clock = new ManualClock();
         Duration budget = Duration.ofSeconds(1);
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<Integer>(1) {
             @Override
             public @Nullable Integer poll(long timeout, TimeUnit unit) {
-                clock.advanceWithoutFiring(budget);
+                if (alarmFirst) {
+                    clock.advance(budget);
+                } else {
+                    clock.advanceWithoutFiring(budget);
+                }
                 return null;
             }
         };
@@ -219,10 +225,16 @@ class LateFailureLoggingTest {
                     .runAll();
             TerminationAssertions.assertCancelled(
                     batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
-            assertThat(records).isEmpty();
-            clock.advance(Duration.ZERO);
+            if (alarmFirst) {
+                LogRecord record = singleRecord();
+                assertThat(record.getLevel()).isEqualTo(Level.FINE);
+                assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
+            } else {
+                assertThat(records).isEmpty();
+                clock.advance(Duration.ZERO);
+                assertThat(records).isEmpty();
+            }
             assertThat(clock.pendingHandles()).isZero();
-            assertThat(records).isEmpty();
         }
     }
 

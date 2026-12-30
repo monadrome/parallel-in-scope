@@ -285,6 +285,10 @@ cutoff allows the timer, bind, task entry, a checkpoint, a timed wait or an abor
 registration to confirm expiry. They share one `ACTIVE` → `EXPIRED` transition.
 A scope's completion, failure or cancellation MUST NOT expire or reset its deadline.
 Expiry alone says nothing about which [local decisions](#token-commit) have committed.
+The operational sample that bounds a blocking wait or arms an alarm MUST
+preserve a zero result across signed wrap. A second clock read after the
+external call can otherwise give an expired wait a new budget. Plain budget
+queries still leave both the deadline and local decisions unchanged.
 
 **Registration and release.** Each nonempty scope registers independently before
 handoff if it still needs deadline notification. Bind checks expiry synchronously.

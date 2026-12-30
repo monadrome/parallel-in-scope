@@ -1499,7 +1499,7 @@
     },
     {
       "id": "zero-scheduling-delay-confirms-expiry",
-      "protocol": "Deadline.arm",
+      "protocol": "Deadline.remainingForWait",
       "claim": "Reaching the cutoff at the delay sample must prevent a ready result from winning across ticker wrap.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
@@ -1548,6 +1548,54 @@
       "tests": "TokenBindingDeliveryTest#theWorkHandleReportsARefusalAfterNotifyingItsListeners",
       "expect": "failure",
       "note": "Applying the scope listener policy to each individual input hides the refusal from the direct caller."
+    },
+    {
+      "id": "zero-wait-observation-survives-wrap",
+      "protocol": "Checkpoints.Wait.nextNanos",
+      "claim": "A wait that samples zero scope time cannot retry with a fresh budget after wrap.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "mutations": [
+        {
+          "find": "current == null ? UNBOUNDED : current.remainingForWaitNanos()",
+          "replace": "current == null ? UNBOUNDED : current.remaining().toNanos()"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aZeroWaitSampleCannotTurnIntoAnUnboundedWait",
+      "expect": "failure",
+      "note": "The latch rejects an unbounded retry after the zero delay. A timed wait must report timeout and an untimed wait must acknowledge cancellation."
+    },
+    {
+      "id": "group-reports-confirmed-cutoff",
+      "protocol": "TaskGroupPreparation.prepare",
+      "claim": "A nested group reports the inherited cutoff after confirmed expiry and ticker wrap.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupPreparation.java",
+      "mutations": [
+        {
+          "find": "long groupDeadline = groupToken.deadlineNanos();",
+          "replace": "long groupDeadline = requested;"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aNestedGroupReportsTheConfirmedCutoffAfterClockWrap",
+      "expect": "failure",
+      "note": "Forwarding the raw request to the group report hides the earlier confirmed cutoff."
+    },
+    {
+      "id": "empty-group-reports-confirmed-cutoff",
+      "protocol": "CancellationToken.emptyGroupToken",
+      "claim": "A nested empty group reports the inherited cutoff after confirmed expiry and ticker wrap.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "return new CancellationToken(null, deadline.cappedAt(requested));",
+          "replace": "return new CancellationToken(null, requested, ticker(), timeoutScheduler());"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aNestedGroupReportsTheConfirmedCutoffAfterClockWrap",
+      "expect": "failure",
+      "note": "Detaching the group from the parent must leave the effective deadline intact."
     }
   ]
 }

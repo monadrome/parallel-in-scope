@@ -5,8 +5,10 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAG
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.base.Ticker;
@@ -20,11 +22,98 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TokenPathConfirmationTest {
+    @Test
+    void aZeroWaitSampleCannotTurnIntoAnUnboundedWait() {
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        for (boolean timed : List.of(false, true)) {
+            Ticker ticker = new Ticker() {
+                int reads;
+
+                @Override
+                public long read() {
+                    if (++reads == 1) {
+                        return cutoff - 1;
+                    }
+                    return reads == 2 ? cutoff : Long.MIN_VALUE;
+                }
+            };
+            var unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                            BatchOptions.inheritTimeout("wait").spec(), 1)
+                    .deadlineCeilingNanos(cutoff)
+                    .ticker(ticker)
+                    .resolutionTimeNanos(0));
+            var task = new TaskExecutionContext(unit, 0, 0);
+            var previous = TaskExecutionContext.install(task);
+            var latch = new CountDownLatch(1) {
+                @Override
+                public boolean await(long delay, TimeUnit unit) {
+                    assertEquals(0L, delay);
+                    return false;
+                }
+
+                @Override
+                public void await() {
+                    throw new AssertionError("unbounded retry after the cutoff");
+                }
+            };
+            try {
+                if (timed) {
+                    assertFalse(Checkpoints.checkAwait(latch, Duration.ofSeconds(10)));
+                } else {
+                    assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkAwait(latch));
+                }
+                assertEquals(TIMEOUT, unit.cancellationToken().state());
+            } finally {
+                task.closeCancellationHooks();
+                TaskExecutionContext.restore(previous);
+            }
+        }
+    }
+
+    @Test
+    void aNestedGroupReportsTheConfirmedCutoffAfterClockWrap() throws Exception {
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        try (var fixture = new GroupScheduleFixture()) {
+            var outer = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                            BatchOptions.inheritTimeout("outer").spec(), 1)
+                    .deadlineCeilingNanos(cutoff)
+                    .ticker(fixture.clock.ticker()));
+            var task = new TaskExecutionContext(outer, 0, 0);
+            var previous = TaskExecutionContext.install(task);
+            try {
+                fixture.clock.advanceWithoutFiring(Duration.ofNanos(cutoff));
+                assertThrows(CheckpointCancellation.class, Checkpoints::checkpoint);
+                fixture.clock.advanceWithoutFiring(Duration.ofNanos(2));
+                var timeout = Duration.ofNanos(7);
+                var unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                                BatchOptions.timeout("inner", timeout).spec(), 1)
+                        .structuralParent(outer));
+                var result = fixture.runtime
+                        .group("late group", timeout)
+                        .par(GroupScheduleFixture.FIRST, fixture.direct, () -> "unused")
+                        .runAll();
+                var empty = fixture.runtime.group("late empty", timeout).runAll();
+                assertAll(
+                        () -> assertEquals(cutoff, unit.cancellationToken().deadlineNanos()),
+                        () -> assertEquals(Duration.ZERO, unit.remaining()),
+                        () -> assertEquals(
+                                cutoff, unit.forSnapshot(2).cancellationToken().deadlineNanos()),
+                        () -> assertEquals(cutoff, result.deadlineNanos()),
+                        () -> assertEquals(cutoff, empty.deadlineNanos()),
+                        () -> assertTrue(fixture.handoffs.isEmpty()));
+            } finally {
+                task.closeCancellationHooks();
+                TaskExecutionContext.restore(previous);
+            }
+        }
+    }
+
     @Test
     void completedInlineWorkStillOwesItsSubmissionAtRollback() throws Exception {
         var clock = new ManualClock();

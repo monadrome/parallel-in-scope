@@ -274,7 +274,14 @@ member deadline            = min(requested member deadline, group deadline)
 The structural parent supplies the waiter when a group waits for its members.
 The group [registers with its cancellation parent](cancellation-propagation.md#parent-listener-release)
 and independently with its [effective deadline](cancellation-propagation.md#deadline-clock-domain).
-An empty group keeps the clock domain and needs neither registration. Outer
+An empty group keeps the clock domain and needs neither registration.
+The ceiling for member preparation and the group's reported
+deadline MUST use the effective cutoff selected by the token. This includes
+empty groups. A timeout requested after signed clock wrap can look earlier
+than an already confirmed inherited cutoff. Keeping a second copy of that
+request would let the report disagree with the deadline the tasks observe.
+A unit snapshot still keeps its structural ceiling separate from the
+cancellation token's cutoff as described above. Outer
 completion cannot grant a new budget to work still running after its future
 settled. Apply the [local attribution rules](task-group-cancellation.md#outcome-attribution-mapping)
 even when the outer scope has already timed out.

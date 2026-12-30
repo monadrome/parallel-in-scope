@@ -365,7 +365,10 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 Nested calls inherit cancellation and the earliest applicable deadline.
 If a group has 100 ms left, a nested batch asking for 200 ms still has at most
 100 ms. Even a batch started by code still running after its outer result
-settled keeps the original cutoff. Keep blocking parents off pools their children need.
+settled keeps the original cutoff. A nested group's `deadlineNanos()` reports
+the effective cutoff, including when the enclosing budget has already expired.
+A blocking adapter that exhausts this budget cannot restart the wait.
+Keep blocking parents off pools their children need.
 
 Where you set a **shorter** timeout matters under both join policies.
 

@@ -51,6 +51,19 @@ final class Deadline {
         return expired ? 0L : Deadlines.remaining(due, now);
     }
 
+    /**
+     * A zero sample used to arm a timer or bound a blocking call must survive a later
+     * ticker wrap. Keep ordinary budget queries pure and leave the local decision
+     * to the caller, which might still acquire a value without waiting.
+     */
+    long remainingForWait() {
+        long delay = remaining();
+        if (delay == 0L) {
+            confirm();
+        }
+        return delay;
+    }
+
     boolean elapsed() {
         return remaining() == 0;
     }
@@ -132,13 +145,8 @@ final class Deadline {
 
     /** A rejected attempt can consume the remaining budget before the fallback takes over. */
     private @Nullable ScheduledFuture<?> arm(Alarm alarm, ScheduledExecutorService timer) {
-        long delay = remaining();
-        if (delay == 0L) {
-            // Equality already decides admission. A later sample may cross signed wrap.
-            confirm();
-            return null;
-        }
-        return timer.schedule(alarm, delay, TimeUnit.NANOSECONDS);
+        long delay = remainingForWait();
+        return delay == 0L ? null : timer.schedule(alarm, delay, TimeUnit.NANOSECONDS);
     }
 
     void unregister(CancellationToken token) {

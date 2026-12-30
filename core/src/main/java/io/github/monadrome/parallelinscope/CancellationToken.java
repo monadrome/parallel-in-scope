@@ -111,10 +111,16 @@ final class CancellationToken extends CancellationTarget {
             long deadlineNanos,
             Ticker ticker,
             @Nullable ScheduledExecutorService timeoutScheduler) {
+        this(
+                parent,
+                parent == null
+                        ? new Deadline(deadlineNanos, checkNotNull(ticker, "ticker cannot be null"), timeoutScheduler)
+                        : parent.deadline.cappedAt(deadlineNanos));
+    }
+
+    private CancellationToken(@Nullable CancellationToken parent, Deadline deadline) {
         this.parent = parent;
-        deadline = parent == null
-                ? new Deadline(deadlineNanos, checkNotNull(ticker, "ticker cannot be null"), timeoutScheduler)
-                : parent.deadline.cappedAt(deadlineNanos);
+        this.deadline = deadline;
         if (parent != null) {
             parent.children.add(this);
             // Link before checking state. A broadcaster that missed the insertion has
@@ -127,6 +133,11 @@ final class CancellationToken extends CancellationTarget {
                 deliverCancellation();
             }
         }
+    }
+
+    /** An empty nested group reports the effective cutoff without registering for cancellation. */
+    CancellationToken emptyGroupToken(long requested) {
+        return new CancellationToken(null, deadline.cappedAt(requested));
     }
 
     /** Creates an unlinked root token with no deadline. */
@@ -163,6 +174,11 @@ final class CancellationToken extends CancellationTarget {
      */
     Duration remaining() {
         return Duration.ofNanos(deadline.remaining());
+    }
+
+    /** Bound an adapter call without losing an observed expiry during the call. */
+    long remainingForWaitNanos() {
+        return deadline.remainingForWait();
     }
 
     /** The monotonic clock of this token's deadline domain; inherited by every child token. */
