@@ -501,6 +501,14 @@ the child's independent timeout. If another thread has already claimed a separat
 delivery, the two listener passes have no global order. Waiting for another
 pass could block cancellation behind an arbitrary callback.
 
+An `Error` from one cancellation handle MUST NOT skip the other handle,
+a completed child's pending submission, another branch or the final check
+for releasing a settled registration. The delivering thread MUST rethrow
+the first escaping error after these attempts and suppress later distinct
+errors on it. Catching errors only between tokens leaves the throwing token
+partly delivered. A failed interrupt also has its own
+[task notification rule](interruption-contract.md#cancel-interrupt-delivery).
+
 A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has
 committed `TIMEOUT`, the group MUST include that member in its listener pass.

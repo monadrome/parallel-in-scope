@@ -1249,7 +1249,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "if (transitionTo(FAIL_FAST)) {\n            cancelBinding();",
+          "find": "if (transitionTo(FAIL_FAST)) {\n            DeliveryErrors errors = new DeliveryErrors();\n            cancelBinding(errors);\n            errors.rethrow();",
           "replace": "if (transitionTo(FAIL_FAST)) {\n            futureToken.cancel(true);"
         }
       ],
@@ -1368,6 +1368,22 @@
       "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner,FailurePreservingFutureTest#aLaterListenerErrorCannotReplaceARefusedInterrupt",
       "expect": "failure",
       "note": "Throwing inside Guava's interrupt hook leaves the listener count at zero and loses the second failure."
+    },
+    {
+      "id": "escaping-error-does-not-skip-delivery",
+      "protocol": "CancellationToken.finishDelivery",
+      "claim": "Every claimed cancellation must finish both handles and recheck retirement even after the business bridge throws an Error.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        errors.attempt(this, () -> futureToken.cancel(true));",
+          "replace": "        runListener(() -> futureToken.cancel(true));"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#anEscapingInterruptErrorCannotStrandListenersSubmissionOrTheSharedAlarm+cancellationReportsBothHandleErrorsBeforeTheTimerError",
+      "expect": "failure",
+      "note": "Let the first error escape immediately. The submission stays pending, the token keeps its binding and later cleanup failures are lost."
     }
   ]
 }
