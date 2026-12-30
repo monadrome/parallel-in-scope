@@ -696,8 +696,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                memberSuccesses.incrementAndGet();\n            }\n",
-          "replace": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                memberSuccesses.incrementAndGet();\n            }\n"
+          "find": "            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                member.context.multiTaskContext().cancellationToken().memberSucceeded();\n                memberSuccesses.incrementAndGet();\n            }\n",
+          "replace": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                member.context.multiTaskContext().cancellationToken().memberSucceeded();\n                memberSuccesses.incrementAndGet();\n            }\n"
         },
         {
           "find": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n        } finally {",
@@ -1336,6 +1336,22 @@
       "tests": "TokenPathConfirmationTest#aLateExplicitBudgetCannotReviveExpiryAfterParentCompletion",
       "expect": "failure",
       "note": "A live sibling confirms expiry before wrap. The later explicit request must have zero budget and cancel without a fresh alarm."
+    },
+    {
+      "id": "successful-member-retires-before-combine",
+      "protocol": "TaskGroup.memberCompleted",
+      "claim": "A successful member with a tighter deadline must commit completion and release its timer before the success count can trigger an inline combine.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "                member.context.multiTaskContext().cancellationToken().memberSucceeded();",
+          "replace": "                // Leave the member deadline active until the singleton callback."
+        }
+      ],
+      "tests": "SharedDeadlineTest#successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine",
+      "expect": "failure",
+      "note": "The direct combine advances past the successful member cutoff while the group still has time. Neither policy may cancel the group or keep the member timer armed."
     }
   ]
 }

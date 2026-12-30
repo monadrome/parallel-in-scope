@@ -223,15 +223,23 @@ final class CancellationToken extends CancellationTarget {
 
     private void retireIfSettled() {
         ListenableFuture<?> work = boundWork;
-        if (work != null && work.isDone() && (state() == COMPLETED || delivery.get() == Delivery.FINISHED)) {
-            if (state() == COMPLETED) {
-                if (parent != null) {
-                    parent.children.remove(this);
-                }
-                severRequest();
-            }
-            runListener(this::releaseDeadline);
+        if (work == null) {
+            return;
         }
+        if (state() == COMPLETED) {
+            // A tighter member has no separate submission. Its success callback can run
+            // before the singleton aggregate has observed the same settlement.
+            if (!escalateMemberTimeout && !work.isDone()) {
+                return;
+            }
+            if (parent != null) {
+                parent.children.remove(this);
+            }
+            severRequest();
+        } else if (delivery.get() != Delivery.FINISHED || !work.isDone()) {
+            return;
+        }
+        runListener(this::releaseDeadline);
     }
 
     /** Admission recovery can retire a binding even if a cancellation callback threw. */
@@ -381,6 +389,13 @@ final class CancellationToken extends CancellationTarget {
     /** Only a strictly tighter group member escalates its own deadline. */
     void escalateTimeoutToGroup() {
         escalateMemberTimeout = true;
+    }
+
+    /** Retire a tighter member's deadline before its successful result can start an inline combine. */
+    void memberSucceeded() {
+        if (escalateMemberTimeout) {
+            transitionTo(COMPLETED);
+        }
     }
 
     private void confirmEscalation() {
