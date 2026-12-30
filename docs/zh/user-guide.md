@@ -371,6 +371,7 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 如果注册信号时抛出异常，调用会清理已准备的工作并原样抛出该异常。信号仍由调用方管理。
 
+嵌套任务内联执行时，取消操作会先尝试执行该任务已注册的资源中止回调，再通过外层等待中断共用的工作线程。
 如果取消期间启动失败，提交线程可能在中断工作线程前执行剩余的 `Checkpoints.onCancellation` 回调。
 每次注册的回调最多执行一次。回调应尽快返回，避免等待提交线程。
 

@@ -157,6 +157,24 @@ class TokenPathConfirmationTest {
     }
 
     @Test
+    void reentrantRollbackLeavesTheClaimedChildNotificationToTheParent() {
+        var pair = PreparedStates.parentChild();
+        var calls = new ArrayList<String>();
+        pair.parent().addStateListener(state -> {
+            calls.add("parent");
+            pair.child().cancelForStartupFailure();
+            calls.add("resume");
+        });
+        pair.child().addStateListener(state -> calls.add("child"));
+
+        pair.parent().cancel();
+
+        assertEquals(List.of("parent", "resume", "child"), calls);
+        assertEquals(PROPAGATED_CANCELLED, pair.child().state());
+        assertEquals(0, pair.parent().linkedChildCount());
+    }
+
+    @Test
     void startupRecoveryCanDeliverARequestPausedAfterPublication() throws Exception {
         var token = CancellationToken.create();
         var request = SettableFuture.<Void>create();

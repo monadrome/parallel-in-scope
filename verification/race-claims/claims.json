@@ -1185,8 +1185,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT",
-          "replace": "child.state() == PROPAGATED_CANCELLED || child.state() == TIMEOUT && node.state() == TIMEOUT"
+          "find": "State decision = child.state();",
+          "replace": "State decision = child.state();\n                if (decision == TIMEOUT && node.state() != TIMEOUT) { continue; }"
         }
       ],
       "tests": "SharedDeadlineTest#requestCancellationAbortsTheTimedOutMemberBeforeInterruptingIt",
@@ -1233,13 +1233,61 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "terminal != PROPAGATED_CANCELLED && terminal != TIMEOUT",
-          "replace": "terminal != PROPAGATED_CANCELLED && !(terminal == TIMEOUT && escalateMemberTimeout)"
+          "find": "        severRequest();\n        return true;",
+          "replace": "        if (parent != null && terminal == TIMEOUT && !escalateMemberTimeout) { parent.children.remove(this); }\n        severRequest();\n        return true;"
         }
       ],
-      "tests": "InlineDeadlineDeliveryTest",
+      "tests": "InlineDeadlineDeliveryTest#outerRequestAbortsTheTimedOutInlineMapperBeforeInterruptingIt",
       "expect": "failure",
       "note": "A checkpoint wins the tighter cutoff. The enclosing request arrives before the alarm. Both policies must observe one abort before the interrupt wakes the mapper."
+    },
+    {
+      "id": "enclosing-window-after-inline-abort",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "An enclosing wait window cannot interrupt a shared inline worker before the nested resource receives its abort.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            firePendingAborts();\n            deliver(affected, Collections.emptyList());",
+          "replace": "            deliver(affected, Collections.emptyList());"
+        }
+      ],
+      "tests": "InlineDeadlineDeliveryTest#enclosingGetCannotInterruptAnInlineResourceBeforeItsAbort",
+      "expect": "failure",
+      "note": "Hold the outer listener pass after its waiting adapter. A child that has already confirmed its own deadline must see the abort before the interrupt under either join policy."
+    },
+    {
+      "id": "inline-request-reachable-at-rollback",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "Rollback can still reach the armed abort of an inline child whose own request has committed.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        severRequest();\n        return true;",
+          "replace": "        if (parent != null && terminal == CANCELLED) { parent.children.remove(this); }\n        severRequest();\n        return true;"
+        }
+      ],
+      "tests": "InlineDeadlineDeliveryTest#rollbackReachesAnInlineRequestPausedAfterPublication",
+      "expect": "failure",
+      "note": "Pause the nested request after publication and fail outer admission under each join policy. Observe the child abort before the outer worker is interrupted."
+    },
+    {
+      "id": "reentrant-rollback-single-delivery",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "Reentrant rollback leaves a claimed child notification with its original broadcaster.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "&& child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)",
+          "replace": "&& true"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#reentrantRollbackLeavesTheClaimedChildNotificationToTheParent",
+      "expect": "failure",
+      "note": "Invoke rollback from a parent listener after the child has been claimed. The child listener must run exactly once after the parent listener resumes."
     },
     {
       "id": "completed-child-retains-submission-inputs",

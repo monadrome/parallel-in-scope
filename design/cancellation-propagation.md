@@ -530,17 +530,21 @@ return would hold startup cleanup behind an arbitrary callback and delay
 retirement of a tighter member timer.
 
 **Delivery.** Each propagating thread MUST first publish all decisions for
-the branches it covers, then synchronously notify listeners including live
-aborts, then request cancellation of the affected futures with interruption.
+the branches it covers, then attempt all armed resource aborts before notifying
+wait windows and other listeners. A wait window can interrupt a worker shared
+with a nested inline task. Only after notification may the broadcaster request
+cancellation of the affected futures with interruption.
 Include queued work that may never reach a checkpoint. A blocking abort can
 delay another abort and future cancellation on that thread. It cannot delay
 publication on another branch of the same traversal. Siblings have no fixed
-order. A child that confirmed an independent timeout at a checkpoint MUST
-remain linked until delivery is claimed. An enclosing cancellation can then
-include its live aborts before interrupting the same inline worker. It preserves
-the child's independent timeout. If another thread has already claimed a separate
-delivery, the two listener passes have no global order. Waiting for another
-pass could block cancellation behind an arbitrary callback.
+order. A child that committed its own timeout or request MUST remain reachable
+from a live enclosing cancellation through listener notification. Detaching at
+publication or on claiming delivery could hide a resource while its publisher
+is paused. An enclosing broadcaster may claim a pending child notification
+without replacing the child's decision. A deciding join retains its own drain.
+When another thread owns notification, help only the individually claimed
+aborts. Never repeat an ordinary listener or wait for a claimed callback to
+return. Waiting could block cancellation behind an arbitrary callback.
 
 An escaping `Error` or checked exception from one cancellation handle MUST NOT skip the other handle,
 a completed child's pending submission, another branch or the final check
