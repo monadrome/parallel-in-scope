@@ -74,7 +74,9 @@
 - Nested batches and groups now share one timer for an inherited deadline.
   A checkpoint that detects expiry first lets the enclosing scopes recognize
   the timeout before the task responds. A late notification for a finished
-  member with a shorter timeout cannot cancel its group.
+  member with a shorter timeout cannot cancel its group. Once a timeout
+  wins, a successful last member no longer submits the combine to an
+  executor that could reject it and mask the timeout.
 - Closing the runtime that set a deadline no longer strands a nested scope
   on another runtime when its timer was already scheduled.
 - Cancellation now reaches a batch's pending submission signal under both

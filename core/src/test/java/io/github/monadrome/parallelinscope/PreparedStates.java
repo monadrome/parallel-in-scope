@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -200,6 +201,47 @@ final class PreparedStates {
                 Uninterruptibles.awaitUninterruptibly(publish);
             }
         };
+    }
+
+    /** A queued combine has no running context from which to read its token. */
+    static CancellationToken taskToken(TaskFuture<?> task) throws ReflectiveOperationException {
+        var field = Task.class.getDeclaredField("token");
+        field.setAccessible(true);
+        return (CancellationToken) com.google.common.base.Verify.verifyNotNull(field.get(task));
+    }
+
+    /** Install a probe after the group classifies the first member and before its singleton join. */
+    static TaskGroup<?> beforeMemberJoin(GroupScheduleFixture fixture, Callable<String> first, Runnable probe) {
+        return fixture.runtime.whileOpen(() -> {
+            var prepared = new AtomicReference<TaskGroup<?>>();
+            var request = new SimpleForwardingListenableFuture<Void>(SettableFuture.create()) {
+                @Override
+                public void addListener(Runnable listener, Executor executor) {
+                    super.addListener(listener, executor);
+                    com.google.common.base.Verify.verifyNotNull(prepared.get())
+                            .futureAt(0)
+                            .addListener(probe, Runnable::run);
+                }
+            };
+            var definition = new TaskGroupDefinition(
+                    "long",
+                    GroupScheduleFixture.LIMIT,
+                    ScopeSettings.DEFAULTS.joinPolicy(JoinPolicy.AWAIT_ALL).cancelOn(request),
+                    List.of(
+                            new TaskGroupDefinition.Slot(
+                                    GroupScheduleFixture.FIRST, fixture.queued, GroupScheduleFixture.budget(30)),
+                            new TaskGroupDefinition.Slot(
+                                    GroupScheduleFixture.SECOND, fixture.queued, TaskOptions.inheritTimeout())),
+                    null);
+            var bindings = new TaskGroupPreparation.RunBindings(
+                    new Callable<?>[] {first, () -> "healthy"}, new AdoptedSource[2], null);
+            var admission = new ParRuntime.Admission();
+            TaskGroup<?> group = TaskGroupPreparation.prepare(fixture.runtime, definition, bindings, admission);
+            prepared.set(group);
+            group.start(fixture.runtime, definition, admission);
+            group.submitPrepared(fixture.runtime, admission);
+            return group;
+        });
     }
 
     /** A source that records the listener, then lets a checked exception escape registration. */

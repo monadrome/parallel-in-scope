@@ -297,9 +297,9 @@ the barrier, so submission publishes `SUCCESS` immediately without a physical ti
 Each completion callback follows this order.
 
 1. Win the member's `counted` CAS once. Record its classification and retain the task's
-   identity for failure selection at convergence. Then [report a committed member
-   timeout](task-group-cancellation.md#group-deadline) before any join action. When
-   success wins instead, retire the tighter deadline before counting the success.
+   identity for failure selection at convergence. Before any join action,
+   [retire the tighter deadline or report an earlier timeout](task-group-cancellation.md#group-deadline)
+   for every outcome.
    The success count update itself takes no locks and makes no external calls.
    A timer cleanup failure cannot prevent the update.
 2. Trigger any combine submission or cancellation cascade under the

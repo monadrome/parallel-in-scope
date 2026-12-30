@@ -350,7 +350,8 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 
 两种等待策略下，**更短的超时设在哪里**都会影响结果。
 
-- 用 `TaskOptions.timeout` 给组成员设 30 毫秒。成员超时会停止整组。若成员先完成，其他成员保留原预算。
+- 用 `TaskOptions.timeout` 给组成员设 30 毫秒。成员超时会停止整组。在 `AWAIT_ALL` 下，即使成员先失败，也会解除自己的计时器，其他成员保留原预算。
+  若组已确认超时，成员正常返回的值仍可保留，但组会跳过汇总。
 - 给**成员内部调用的批次**设 30 毫秒。批次超时后，成员可以处理这个结果，在剩余预算内继续执行。
 
 要区分请求信号、继承的超时和同伴失败，请查[取消来源表](reference/cooperative-cancellation.md#cancellation-sources)。

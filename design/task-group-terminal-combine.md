@@ -158,8 +158,13 @@ framework runs after confirming the join condition.
    everything, publish the registry and bind the group and any tighter member deadlines.
 2. Submit the members, handling failures, rejections, timeouts, and cancellations per the
    structured rules;
-3. After all members succeed, call the target executor's `execute()` on the already-prepared
-   terminal future; the Group completes only after the combine goes terminal.
+3. After all members succeed, check the combine's cancellation path before calling
+   the executor. A cancellation already committed on that path MUST prevent handoff.
+   The winning broadcaster settles the prepared future after notifying aborts. A
+   future can still be pending during this interval. Submitting it could let an
+   executor rejection replace the timeout or block the final member's callback.
+   Cancellation racing a handoff already admitted still competes with execution
+   and settlement. The group waits for the terminal result in either case.
 
 A group with zero ordinary members may not declare a combine (use a single-member group for a
 single task); an empty group without a combine succeeds immediately and creates no timer — the
@@ -302,7 +307,7 @@ observation snapshots; when the caller needs to consume results item by item, re
 through `results`/`resultOf`/`resultAt`; for partial results, fallbacks, or multi-dependency
 nodes, design a workflow/DAG API separately.
 
-After the join succeeds, submit the prepared combine to its declared executor.
+Once admitted, submit the prepared combine to its declared executor.
 The library makes no inline fallback. For a recognized `ThreadPoolExecutor`,
 the guard checks whether `run()` entered on the thread still inside the
 corresponding `execute()` call. If so, the combine body MUST NOT run.

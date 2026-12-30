@@ -72,16 +72,18 @@ Before submission, `start()` proceeds in order.
    use group coverage. If one observes shared expiry first, it follows the
    [path through the group](cancellation-propagation.md#token-commit).
 
-The tighter member owns its registration. If completion wins, release it.
-The group MUST retire a successful member's tighter deadline before counting
-its success toward the combine. The last success can run the combine inline
-and delay every later listener, including the member's own join callback.
-Committing through the same token in the early observer preserves the first
-decision and avoids a second aggregate over all ordinary members.
+The tighter member owns its registration. Once it has classified a value,
+failure or cancellation, the group MUST retire that member's deadline before
+counting a success or applying the join policy. The member token's
+`COMPLETED` records the end of its budget. The frozen result still determines
+success or failure. Waiting for the singleton join leaves the alarm live
+while an inline combine runs or while an `AWAIT_ALL` sibling can still succeed.
+Using the same token transition lets an earlier timeout stand even if its
+timer is still reporting it.
 
 Retirement detaches the registration before cancelling the timer handle.
 If cancellation of the handle throws after completion won, report the cleanup
-failure through the listener failure path and still count the success. Letting
+failure through the listener failure path and still process the outcome. Letting
 the failure escape here can strand a declared combine. Cancellation delivery
 keeps its own error reporting rules.
 
