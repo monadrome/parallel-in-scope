@@ -176,6 +176,33 @@ class TokenPathConfirmationTest {
     }
 
     @Test
+    void aLateExplicitBudgetCannotReviveExpiryAfterParentCompletion() {
+        var clock = new ManualClock();
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        var parent = new CancellationToken(null, cutoff, clock.ticker(), clock.scheduler());
+        var live = new CancellationToken(parent);
+        var pending = PreparedStates.bindSingleton(live, Futures.immediateVoidFuture(), clock.scheduler());
+        ScopeJoin.bind(
+                parent, List.of(Futures.immediateVoidFuture()), Futures.immediateVoidFuture(), clock.scheduler());
+        assertEquals(COMPLETED, parent.state());
+        clock.advance(Duration.ofNanos(cutoff));
+        assertTrue(pending.isCancelled());
+        assertEquals(TIMEOUT, live.state());
+
+        // The next relative timeout produces a numerically earlier cutoff on the other side of wrap.
+        clock.advanceWithoutFiring(Duration.ofNanos(2));
+        long requested = MultiTaskContext.resolveDeadlineNanos(Duration.ofNanos(7), cutoff, clock.read());
+        assertTrue(requested < cutoff);
+        var late = new CancellationToken(parent, requested);
+        assertEquals(Duration.ZERO, late.remaining());
+        var task = PreparedStates.bindSingleton(late, Futures.immediateVoidFuture(), clock.scheduler());
+        assertTrue(task.isCancelled());
+        assertEquals(TIMEOUT, late.state());
+        assertEquals(COMPLETED, parent.state());
+        assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
     void confirmedExpirySurvivesTheSignedClockWrapForEveryInheritingScope() {
         ManualClock clock = new ManualClock();
         long cutoff = Deadlines.LATEST_FINITE_DEADLINE;

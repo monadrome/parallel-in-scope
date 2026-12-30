@@ -1304,6 +1304,22 @@
       "tests": "CancellationHooksTest#aDelayedAlarmCannotClaimAnAbortRegisteredAfterCheckpointExpiry",
       "expect": "failure",
       "note": "If registration publishes the late hook, the alarm runs before the registering thread rechecks its token. The callback then runs on the wrong thread."
+    },
+    {
+      "id": "late-timeout-retains-confirmed-expiry",
+      "protocol": "Deadline.cappedAt",
+      "claim": "A child created after normal parent completion cannot extend an already expired budget, even when a signed clock wrap makes a new cutoff numerically smaller.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "return requested < due && !expired ?",
+          "replace": "return requested < due ?"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aLateExplicitBudgetCannotReviveExpiryAfterParentCompletion",
+      "expect": "failure",
+      "note": "A live sibling confirms expiry before wrap. The later explicit request must have zero budget and cancel without a fresh alarm."
     }
   ]
 }

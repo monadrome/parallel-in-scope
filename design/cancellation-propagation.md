@@ -250,8 +250,8 @@ need appears, and the new design takes effect consistently across all cancellati
 
 The package-private `Deadline` holds an absolute cutoff on a monotonic clock.
 Inheritance and requests at or after the parent's cutoff MUST reuse the same
-deadline. A strictly earlier request gets a separate deadline in the same clock
-domain. A nested scope with its own shorter budget can time out and return
+deadline. While that deadline remains active, a strictly earlier request gets
+a separate deadline in the same clock domain. A nested scope with its own shorter budget can time out and return
 control to its caller. [A group member](task-group-cancellation.md#group-deadline)
 with a shorter budget can instead stop its group.
 
@@ -263,7 +263,7 @@ Only inheritance can supply that sentinel.
 Public entries always have a deadline. At the clamp point the deadline has already expired,
 a case reachable with a manual clock.
 
-For a given reading of the token's clock, bind and checkpoints MUST treat the deadline
+Until expiry is confirmed, bind and checkpoints MUST treat the deadline
 as expired exactly when `Deadlines.remaining` returns zero. Equality expires a finite
 deadline. A raw comparison would also expire an unbounded token when the clock
 reads `Long.MAX_VALUE`, even though its remaining budget stays at `Long.MAX_VALUE`.
@@ -301,7 +301,9 @@ future can also start a nested scope later. On a cancelled path the child accept
 the cancellation before entering user code. On a completed path without
 cancellation, it registers against the original cutoff, rearming for the remaining
 budget if necessary. After expiry it can commit `TIMEOUT` itself. A completed
-parent stays completed. Transferring the parent's timer to one child would miss
+parent stays completed. A confirmed expiry still applies if the ticker crosses
+the signed boundary and a new explicit timeout produces a numerically earlier
+cutoff. Transferring the parent's timer to one child would miss
 other branches and children created after release.
 
 The runtime MUST dispatch timeout actions off the timer thread. A blocked
