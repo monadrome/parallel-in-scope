@@ -897,8 +897,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work));",
-          "replace": "        errors.attempt(this, () -> drain(work));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }"
+          "find": "        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work, errors));",
+          "replace": "        errors.attempt(this, () -> drain(work, errors));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }"
         }
       ],
       "expect": "failure",
@@ -961,8 +961,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work));",
-          "replace": "        boolean won = commit.tryCommit(decision);\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        if (won) {\n            errors.attempt(this, () -> drain(work));\n        }"
+          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work, errors));",
+          "replace": "        boolean won = commit.tryCommit(decision);\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        if (won) {\n            errors.attempt(this, () -> drain(work, errors));\n        }"
         }
       ],
       "expect": "failure",
@@ -1425,7 +1425,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            errors.attemptInput(this, () -> input.cancel(interrupt));",
+          "find": "            try {\n                input.cancel(interrupt);\n            } catch (Throwable failure) {\n                rememberCancellationFailure();\n                if (failures == null) {\n                    failures = new ArrayList<>();\n                }\n                failures.add(failure);\n            }",
           "replace": "            input.cancel(interrupt);"
         }
       ],
@@ -1535,14 +1535,14 @@
     },
     {
       "id": "work-reports-interrupt-refusal",
-      "protocol": "CancellationToken.cancelAll",
+      "protocol": "ScopeJoin.Aggregate.cancel",
       "claim": "The work handle must report the original runtime refusal after later inputs and its listeners have run.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
       "mutations": [
         {
-          "find": "errors.attemptInput(this, () -> input.cancel(interrupt));",
-          "replace": "errors.attempt(this, () -> input.cancel(interrupt));"
+          "find": "cancelInputs(interrupt, errors::record)",
+          "replace": "cancelInputs(interrupt, failure -> errors.fromListener(token, failure))"
         }
       ],
       "tests": "TokenBindingDeliveryTest#theWorkHandleReportsARefusalAfterNotifyingItsListeners",
@@ -1644,6 +1644,38 @@
       "tests": "SharedDeadlineTest#confirmedTimeoutSkipsEvenARejectingCombineExecutor+terminalTimeoutStopsHandoffBeforeItReachesTheGroup+settlementReportsAPausedMemberTimeoutBeforeTheJoin",
       "expect": "failure",
       "note": "The recording executor detects handoff independently of entry. A rejecting executor would overwrite timeout while delivery is paused."
+    },
+    {
+      "id": "race-isolates-runtime-before-suppression",
+      "protocol": "QuorumRace.cancel",
+      "claim": "A runtime refusal must not swallow the first escaping failure of a later race candidate.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "cancelInputs(mayInterruptIfRunning, failure -> errors.fromListener(token, failure))",
+          "replace": "cancelInputs(mayInterruptIfRunning, errors::record)"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#mixedInterruptRefusalsRespectTheCallingBoundary",
+      "expect": "failure",
+      "note": "Aggregate the runtime refusal before the token can isolate it. The callback loses a later Error or checked exception, or reports the wrong suppressed failures."
+    },
+    {
+      "id": "ordinary-join-shares-delivery-errors",
+      "protocol": "ScopeJoin.cancelWork",
+      "claim": "The business handle and remaining work report into one collector in delivery order.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
+      "mutations": [
+        {
+          "find": "aggregate.cancelInputs(true, failure -> errors.fromListener(aggregate.token, failure));",
+          "replace": "aggregate.cancel(true);"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#mixedInterruptRefusalsRespectTheCallingBoundary",
+      "expect": "failure",
+      "note": "Direct cancellation of the remaining work hides errors after a runtime refusal or nests later errors under a different primary. Both ordinary policies must expose the same ordered failures."
     }
   ]
 }

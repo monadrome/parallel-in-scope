@@ -7,7 +7,6 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM
 
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
-import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
@@ -35,16 +34,14 @@ import org.jspecify.annotations.Nullable;
  * first closes the tally so the accepted prefix stays frozen, then cancels every candidate with the
  * same interrupt flag.
  */
-final class QuorumRace extends AbstractFuture<Object> {
+final class QuorumRace extends ScopeJoin.Aggregate<Object> {
 
     /** Propagate the decision, publish this race and then drain its losers. */
     interface Commit {
         void commit(boolean won);
     }
 
-    private final CancellationToken token;
     private final int quorum;
-    private final List<? extends ListenableFuture<?>> candidates;
     private final AtomicReference<Tally> tally;
     private volatile @Nullable Commit decisionCommit;
 
@@ -56,11 +53,10 @@ final class QuorumRace extends AbstractFuture<Object> {
      *     settle terminations are pinned before this race reads them
      */
     QuorumRace(CancellationToken token, int quorum, List<? extends Task<?>> candidates) {
+        super(token, candidates);
         checkArgument(
                 quorum >= 1 && quorum <= candidates.size(), "quorum %s is outside [1, %s]", quorum, candidates.size());
-        this.token = token;
         this.quorum = quorum;
-        this.candidates = ImmutableList.copyOf(candidates);
         this.tally = new AtomicReference<>(new Tally(null, 0, candidates.size(), -1, false));
         for (int index = 0; index < candidates.size(); index++) {
             int position = index;
@@ -75,7 +71,7 @@ final class QuorumRace extends AbstractFuture<Object> {
      * thread so nested scopes see the committed reason before a candidate is interrupted.
      */
     ListenableFuture<?> bindRace(ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
-        ListenableFuture<?> allFutures = ScopeJoin.allWork(token, candidates, submitCanceller);
+        ListenableFuture<?> allFutures = ScopeJoin.allWork(token, inputs, submitCanceller);
         ListenableFuture<?> completion = token.bindOutcome(allFutures, timer, commit -> {
             decisionCommit = won -> token.decide(commit, won ? QUORUM_REACHED : FAIL_FAST, () -> set(null), allFutures);
             return this;
@@ -152,14 +148,10 @@ final class QuorumRace extends AbstractFuture<Object> {
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
         tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());
-        return super.cancel(mayInterruptIfRunning);
-    }
-
-    @Override
-    protected void afterDone() {
-        if (isCancelled()) {
-            token.cancelAll(candidates, wasInterrupted());
-        }
+        CancellationToken.DeliveryErrors errors = new CancellationToken.DeliveryErrors();
+        boolean cancelled = cancelInputs(mayInterruptIfRunning, failure -> errors.fromListener(token, failure));
+        errors.rethrow();
+        return cancelled;
     }
 
     /** One accepted winner position, linked to the one accepted before it. */
