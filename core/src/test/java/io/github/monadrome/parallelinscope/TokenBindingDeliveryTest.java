@@ -64,6 +64,7 @@ class TokenBindingDeliveryTest {
         };
         var submission = new SettlementPromise();
         var work = ScopeJoin.allWork(token, List.of(member), submission);
+        assertThat(work.toString()).contains("status=PENDING", "signals=2");
         var completed = new ArrayList<Boolean>();
         work.addListener(() -> completed.add(submission.wasInterrupted()), Runnable::run);
 
@@ -71,6 +72,40 @@ class TokenBindingDeliveryTest {
                 .isSameAs(refusal);
         assertThat(completed).containsExactly(true);
         assertThat(work.cancel(true)).isFalse();
+    }
+
+    @Test
+    void aBrokenEarlierWorkListenerCannotKeepTheCompletedTokensTimerAlive() {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var failure = new AssertionError("submission listener");
+        var work = failingCancellation(failure);
+        token.bindOutcome(work, clock.scheduler(), commit -> {
+            commit.tryCommit(State.COMPLETED);
+            return Futures.immediateVoidFuture();
+        });
+        assertThat(clock.pendingHandles()).isOne();
+
+        assertThat(assertThrows(Error.class, token::cancel)).isSameAs(failure);
+
+        assertThat(work.wasInterrupted()).isTrue();
+        assertThat(token.state()).isEqualTo(State.COMPLETED);
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    void recoveryObservesAnIndependentTimerReleaseFailure() {
+        var token = new CancellationToken(null, 7, new ManualClock().ticker());
+        var failure = new AssertionError("release");
+        var work = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), failingTimer(failure));
+        var recovery = new Recovery();
+
+        Error thrown = assertThrows(Error.class, () -> token.observeCancellation(recovery, token::releaseDeadline));
+
+        assertThat(thrown).isSameAs(failure);
+        assertThat(recovery.failed).isTrue();
+        assertThat(work.set("ok")).isTrue();
+        assertThat(token.state()).isEqualTo(State.COMPLETED);
     }
 
     @Test
