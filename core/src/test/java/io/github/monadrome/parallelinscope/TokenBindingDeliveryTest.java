@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.AbstractFuture;
@@ -24,6 +26,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,10 +76,67 @@ class TokenBindingDeliveryTest {
         var completed = new ArrayList<Boolean>();
         work.addListener(() -> completed.add(submission.wasInterrupted()), Runnable::run);
 
-        assertThat(assertThrows(SecurityException.class, () -> work.cancel(true)))
+        var recovery = new Recovery();
+        assertThat(assertThrows(
+                        SecurityException.class, () -> token.observeCancellation(recovery, () -> work.cancel(true))))
                 .isSameAs(refusal);
+        assertThat(recovery.failed).isTrue();
         assertThat(completed).containsExactly(true);
         assertThat(work.cancel(true)).isFalse();
+    }
+
+    @Test
+    void directWorkCancellationReportsTheListenerErrorAfterCancellingBothInputs() {
+        var member = new SettlementPromise();
+        var submission = new SettlementPromise();
+        var work = ScopeJoin.allWork(CancellationToken.create(), List.of(member), submission);
+        var broken = new AssertionError("work listener");
+        work.addListener(
+                () -> {
+                    throw broken;
+                },
+                Runnable::run);
+
+        assertThat(assertThrows(AssertionError.class, () -> work.cancel(true))).isSameAs(broken);
+        assertThat(member.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(work.cancel(true)).isFalse();
+    }
+
+    @Test
+    void aRaceRejectsAnImpossibleQuorumAndOnlyTheFirstCancellationWins() {
+        var token = CancellationToken.create();
+        var candidate = new SettlementPromise();
+        var members = List.of(Task.of("only", token, candidate));
+        assertThrows(IllegalArgumentException.class, () -> new QuorumRace(token, 2, members));
+        var race = new QuorumRace(token, 1, members);
+
+        assertThat(race.cancel(true)).isTrue();
+        assertThat(candidate.wasInterrupted()).isTrue();
+        assertThat(race.cancel(false)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void retiringTheTimerReportsAnIsolatedCleanupFailure(boolean completed) {
+        var token = new CancellationToken(null, 7, new ManualClock().ticker());
+        var failure = new IllegalStateException("timer cleanup");
+        var member = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), failingTimer(failure));
+        var log = Logger.getLogger(CancellationToken.class.getName());
+        var handler = mock(Handler.class);
+        log.addHandler(handler);
+        try {
+            if (completed) {
+                assertThat(member.set("ok")).isTrue();
+                assertThat(token.state()).isEqualTo(State.COMPLETED);
+            } else {
+                token.cancel();
+                assertThat(member).isCancelled();
+            }
+            verify(handler).publish(argThat(record -> record.getThrown() == failure));
+        } finally {
+            log.removeHandler(handler);
+        }
     }
 
     @Test
@@ -174,7 +235,7 @@ class TokenBindingDeliveryTest {
         assertThat(outerTask).isCancelled();
     }
 
-    private static ScheduledExecutorService failingTimer(Error failure) {
+    private static ScheduledExecutorService failingTimer(Throwable failure) {
         ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> handle = mock(ScheduledFuture.class);
         when(timer.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
