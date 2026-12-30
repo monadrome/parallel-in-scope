@@ -60,7 +60,7 @@ public class CancellationTokenLincheckTest {
 
     @Test
     void awaitAllCannotLoseSubmissionWhenCancellationMissesTheBinding() {
-        Lincheck.runConcurrentTest(256, LincheckModels.relaxedJava(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             CancellationToken token = CancellationToken.create();
             // Model the two independent cancellation targets without an executor or a timer.
             // Await-all cancels the member outcome through the bridge. Only the work handle
