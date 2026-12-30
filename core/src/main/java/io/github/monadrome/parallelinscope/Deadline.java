@@ -38,7 +38,8 @@ final class Deadline {
 
     /** Equal and later limits preserve this exact identity for timeout ownership. */
     Deadline cappedAt(long requested) {
-        return requested < due ? new Deadline(requested, ticker, scheduler) : this;
+        // After signed ticker wrap, even a new positive budget can look earlier than an expired cutoff.
+        return requested < due && !expired ? new Deadline(requested, ticker, scheduler) : this;
     }
 
     long remaining() {
