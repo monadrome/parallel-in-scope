@@ -200,14 +200,15 @@ class SlidingWindowSubmitterTest {
     void ioBatchReportsEveryInitialSubmissionRejection() {
         ListeningExecutorService rejected = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         rejected.shutdownNow();
-        try {
-            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(rejected, context(3, 2));
-            TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
-            assertThat(batch.results()).hasSize(3);
-            for (ListenableFuture<Integer> result : batch.results()) {
-                assertThatThrownBy(result::get).isInstanceOf(ExecutionException.class);
-            }
-        } finally {
+        SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(rejected, context(3, 2));
+        TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
+        assertThat(batch.results()).hasSize(3);
+        for (ListenableFuture<Integer> result : batch.results()) {
+            assertThat(result.isDone()).isTrue();
+            assertThatThrownBy(result::get)
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(SubmissionException.class)
+                    .hasRootCauseInstanceOf(RejectedExecutionException.class);
         }
     }
 
@@ -466,11 +467,13 @@ class SlidingWindowSubmitterTest {
         ListeningExecutorService direct = MoreExecutors.listeningDecorator(MoreExecutors.newDirectExecutorService());
         try {
             SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(direct, context(1, 1));
-            assertThat(submitAllWithViews(executor, futures(() -> 7))
-                            .results()
-                            .get(0)
-                            .get())
-                    .isEqualTo(7);
+            Thread submitter = Thread.currentThread();
+            TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> {
+                assertThat(Thread.currentThread()).isSameAs(submitter);
+                return 7;
+            }));
+            assertThat(batch.results().get(0).isDone()).isTrue();
+            assertThat(batch.results().get(0).get()).isEqualTo(7);
         } finally {
             direct.shutdownNow();
         }
