@@ -368,6 +368,8 @@ If a group has 100 ms left, a nested batch asking for 200 ms still has at most
 settled keeps the original cutoff. A nested group's `deadlineNanos()` reports
 the effective cutoff, including when the enclosing budget has already expired.
 A blocking adapter that exhausts this budget cannot restart the wait.
+If a timed wait gets no result and a request has already cancelled the scope,
+the adapter throws cancellation even if its own timeout has also elapsed.
 Keep blocking parents off pools their children need.
 
 Where you set a **shorter** timeout matters under both join policies.

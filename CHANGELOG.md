@@ -67,6 +67,11 @@
 
 ### Fixed
 
+- A nested task with a shorter deadline can no longer regain time across
+  clock wrap after its enclosing deadline has expired.
+- A timed wait could return an ordinary timeout while a resource callback
+  delayed the interrupt for an already cancelled request. A wait that acquired
+  nothing now reports that cancellation.
 - A failed handoff during cancellation could interrupt a worker before its
   resource received the registered abort. Batch and group cleanup now reach
   the remaining aborts even when another callback is still running.

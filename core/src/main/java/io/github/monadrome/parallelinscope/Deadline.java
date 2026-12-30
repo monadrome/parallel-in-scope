@@ -20,6 +20,7 @@ final class Deadline {
     final long due;
     final Ticker ticker;
     final @Nullable ScheduledExecutorService scheduler;
+    private final @Nullable Deadline enclosing;
     private volatile boolean expired;
 
     // Serialize first registration and last release, including scheduler rejection. Neither
@@ -31,6 +32,12 @@ final class Deadline {
     private @Nullable Alarm current;
 
     Deadline(long due, Ticker ticker, @Nullable ScheduledExecutorService scheduler) {
+        this(due, ticker, scheduler, null);
+    }
+
+    private Deadline(
+            long due, Ticker ticker, @Nullable ScheduledExecutorService scheduler, @Nullable Deadline enclosing) {
+        this.enclosing = enclosing;
         this.due = due;
         this.ticker = ticker;
         this.scheduler = scheduler;
@@ -39,16 +46,26 @@ final class Deadline {
     /** Equal and later limits preserve this exact identity for timeout ownership. */
     Deadline cappedAt(long requested) {
         // After signed ticker wrap, even a new positive budget can look earlier than an expired cutoff.
-        return requested < due && !expired ? new Deadline(requested, ticker, scheduler) : this;
+        return requested < due && !confirmed() ? new Deadline(requested, ticker, scheduler, this) : this;
+    }
+
+    /** A completed parent cuts off cancellation propagation but its later cutoff still bounds this one. */
+    private boolean confirmed() {
+        for (Deadline limit = this; limit != null; limit = limit.enclosing) {
+            if (limit.expired) {
+                return true;
+            }
+        }
+        return false;
     }
 
     long remaining() {
-        if (expired) {
+        if (confirmed()) {
             return 0L;
         }
         long now = ticker.read();
         // The alarm can confirm expiry while this sample crosses signed wrap.
-        return expired ? 0L : Deadlines.remaining(due, now);
+        return confirmed() ? 0L : Deadlines.remaining(due, now);
     }
 
     /**

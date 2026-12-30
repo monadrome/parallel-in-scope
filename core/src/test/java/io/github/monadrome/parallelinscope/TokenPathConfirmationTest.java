@@ -29,6 +29,30 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TokenPathConfirmationTest {
     @Test
+    void aShorterChildKeepsExpiryConfirmedAfterCapping() {
+        long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
+        var clock = new ManualClock();
+        clock.advanceWithoutFiring(Duration.ofNanos(cutoff - 10));
+        var parent = new CancellationToken(null, cutoff, clock.ticker(), clock.scheduler());
+        var keeper = new CancellationToken(parent);
+        var work = PreparedStates.bindSingleton(keeper, Futures.immediateVoidFuture(), clock.scheduler());
+        var completed = PreparedStates.bindSingleton(parent, Futures.immediateVoidFuture(), clock.scheduler());
+        assertTrue(completed.set(null));
+        assertEquals(COMPLETED, parent.state());
+        var child = new CancellationToken(parent, cutoff - 2);
+
+        clock.advance(Duration.ofNanos(10));
+        assertTrue(work.isCancelled());
+        clock.advanceWithoutFiring(Duration.ofNanos(3));
+
+        assertEquals(Duration.ZERO, child.remaining());
+        var nested = PreparedStates.bindSingleton(child, Futures.immediateVoidFuture(), clock.scheduler());
+        assertTrue(nested.isCancelled());
+        assertEquals(TIMEOUT, child.state());
+        assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
     void aZeroWaitSampleCannotTurnIntoAnUnboundedWait() {
         long cutoff = Deadlines.LATEST_FINITE_DEADLINE;
         for (boolean timed : List.of(false, true)) {
@@ -154,6 +178,134 @@ class TokenPathConfirmationTest {
         assertFalse(work.isDone());
         clock.advance(Duration.ZERO);
         assertTrue(work.isCancelled());
+    }
+
+    @Test
+    void sharedAlarmAbortsTheNestedResourceBeforeInterruptingTheOuterWindow() throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            var observations = worker.submit(() -> {
+                var clock = new ManualClock();
+                var outer = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+                var child = new CancellationToken(outer);
+                var work = PreparedStates.bindSingleton(child, Futures.immediateVoidFuture(), clock.scheduler());
+                var waiting = new CancellationHooks(outer, "outer");
+                var nested = new CancellationHooks(child, "inline");
+                var interrupted = new ArrayList<Boolean>();
+                try (var window = waiting.openWindow();
+                        var abort = nested.addAbort(
+                                () -> interrupted.add(Thread.currentThread().isInterrupted()))) {
+                    clock.advance(Duration.ofNanos(7));
+                    interrupted.add(Thread.currentThread().isInterrupted());
+                    assertTrue(work.isCancelled());
+                    assertEquals(TIMEOUT, outer.state());
+                    assertEquals(PROPAGATED_CANCELLED, child.state());
+                } finally {
+                    nested.close();
+                    waiting.close();
+                }
+                return interrupted;
+            });
+            assertEquals(List.of(false, true), observations.get(5, SECONDS));
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void enclosingCancellationReleasesAChildWhoseOwnListenerIsStillRunning() {
+        var pair = PreparedStates.parentChild();
+        var counts = new ArrayList<Integer>();
+        pair.child().addStateListener(state -> {
+            counts.add(pair.parent().linkedChildCount());
+            pair.parent().cancel();
+            counts.add(pair.parent().linkedChildCount());
+        });
+
+        pair.child().cancel();
+
+        assertEquals(List.of(1, 0), counts);
+        assertEquals(CancellationToken.State.CANCELLED, pair.child().state());
+    }
+
+    @Test
+    void aCompetingAlarmCannotReenterTheWinningCallbackPass() {
+        var clock = new ManualClock();
+        var group = new CancellationToken(null, 11, clock.ticker(), clock.scheduler());
+        var member = new CancellationToken(group, 7);
+        member.escalateTimeoutToGroup();
+        var groupWork = PreparedStates.bindSingleton(group, Futures.immediateVoidFuture(), clock.scheduler());
+        var task = PreparedStates.bindSingleton(member, Futures.immediateVoidFuture(), clock.scheduler());
+        var hooks = new CancellationHooks(member, "member");
+        var events = new ArrayList<String>();
+        AutoCloseable callback = () -> {
+            events.add("begin");
+            if (events.size() == 1) {
+                clock.advance(Duration.ofNanos(4));
+            }
+            events.add("end");
+        };
+        try (var one = hooks.addAbort(callback);
+                var two = hooks.addAbort(callback)) {
+            clock.advance(Duration.ofNanos(7));
+            assertEquals(List.of("begin", "end", "begin", "end"), events);
+            assertTrue(groupWork.isCancelled());
+            assertTrue(task.isCancelled());
+            assertEquals(TIMEOUT, group.state());
+            assertEquals(TIMEOUT, member.state());
+        } finally {
+            hooks.close();
+        }
+    }
+
+    @Test
+    void anUnsuccessfulCallerWaitCannotHideCancellationWhileAnAbortIsRunning() throws Exception {
+        for (boolean expired : List.of(false, true)) {
+            var clock = new ManualClock();
+            var parent = new CancellationToken(null, 10, clock.ticker());
+            var unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                            BatchOptions.inheritTimeout("child").spec(), 1)
+                    .cancellationParent(parent)
+                    .deadlineCeilingNanos(10));
+            var task = new TaskExecutionContext(unit, 0, 0);
+            var previous = TaskExecutionContext.install(task);
+            var signal = SettableFuture.<Void>create();
+            parent.cancelOn(signal);
+            var broadcaster = Executors.newSingleThreadExecutor();
+            var insideAbort = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var delivered = new CompletableFuture<Boolean>();
+            var latch = new CountDownLatch(1) {
+                @Override
+                public boolean await(long timeout, TimeUnit timeUnit) throws InterruptedException {
+                    broadcaster.execute(() -> delivered.complete(signal.set(null)));
+                    assertTrue(insideAbort.await(5, SECONDS));
+                    if (expired) {
+                        clock.advanceWithoutFiring(Duration.ofNanos(10));
+                    }
+                    return super.await(timeout, timeUnit);
+                }
+            };
+            try (var ignored = Checkpoints.onCancellation(() -> {
+                insideAbort.countDown();
+                release.await(10, SECONDS);
+            })) {
+                assertThrows(
+                        CheckpointCancellation.class, () -> Checkpoints.checkAwait(latch, 50, TimeUnit.MILLISECONDS));
+                assertEquals(PROPAGATED_CANCELLED, unit.cancellationToken().state());
+                assertEquals(
+                        CancellationToken.State.CANCELLED,
+                        unit.cancellationToken().originState());
+                assertFalse(delivered.isDone());
+            } finally {
+                release.countDown();
+                task.closeCancellationHooks();
+                TaskExecutionContext.restore(previous);
+                broadcaster.shutdown();
+                assertTrue(broadcaster.awaitTermination(5, SECONDS));
+            }
+            assertTrue(delivered.get(5, SECONDS));
+        }
     }
 
     @Test

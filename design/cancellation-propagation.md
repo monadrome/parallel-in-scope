@@ -328,7 +328,10 @@ cancellation, it registers against the original cutoff, rearming for the remaini
 budget if necessary. After expiry it can commit `TIMEOUT` itself. A completed
 parent stays completed. A confirmed expiry still applies if the ticker crosses
 the signed boundary and a new explicit timeout produces a numerically earlier
-cutoff. A remaining-time read MUST also honor expiry confirmed during its
+cutoff. A shorter deadline created before confirmation MUST also observe a
+later confirmation of its enclosing cutoff. Its independent timer and local
+decision remain separate. Checking only at creation misses a wrap while
+the child waits to bind. A remaining-time read MUST also honor expiry confirmed during its
 clock sample. Checking only before the sample can restore a positive budget
 when the clock wraps during the read. Transferring the parent's timer to one child would miss
 other branches and children created after release.
