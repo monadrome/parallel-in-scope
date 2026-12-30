@@ -746,8 +746,11 @@ class TaskGroupTest {
 
             assertThat(firstThread.get()).isSameAs(submitThread);
             assertThat(group.members().keySet()).containsExactly("first", "second");
+            assertThat(group.futureOf(KEY_FIRST_INTEGER).isDone()).isTrue();
             assertThat(group.futureOf(KEY_FIRST_INTEGER).get()).isEqualTo(1);
+            assertThat(group.futureOf(KEY_SECOND_INTEGER).isDone()).isTrue();
             assertThat(group.futureOf(KEY_SECOND_INTEGER).get()).isEqualTo(2);
+            assertThat(group.convergenceFuture().isDone()).isTrue();
             TerminationAssertions.assertScopeSucceeded(
                     group.convergenceFuture().get().termination());
         } finally {
@@ -970,6 +973,7 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
             TaskGroup<Void> group = global.groupDraft("empty", TIMEOUT).submitAll();
+            assertThat(group.convergenceFuture().isDone()).isTrue();
             TerminationAssertions.assertScopeSucceeded(
                     group.convergenceFuture().get().termination());
 
