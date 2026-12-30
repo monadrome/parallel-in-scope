@@ -448,11 +448,16 @@ final class CancellationToken extends CancellationTarget {
         escalateMemberTimeout = true;
     }
 
-    /** Retire a tighter member's deadline before its successful result can start an inline combine. */
-    void memberSucceeded() {
-        if (escalateMemberTimeout) {
+    /** Settle a tighter deadline before the group can start a combine or decide fail-fast. */
+    void memberSettled(boolean succeeded) {
+        if (!escalateMemberTimeout) {
+            return;
+        }
+        if (succeeded) {
             transitionTo(COMPLETED);
         }
+        // The timer can pause between publishing TIMEOUT and reporting it to the group.
+        confirmEscalation();
     }
 
     private void confirmEscalation() {

@@ -696,8 +696,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                member.context.multiTaskContext().cancellationToken().memberSucceeded();\n                memberSuccesses.incrementAndGet();\n            }\n",
-          "replace": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                member.context.multiTaskContext().cancellationToken().memberSucceeded();\n                memberSuccesses.incrementAndGet();\n            }\n"
+          "find": "            if (member != terminal && succeeded) {\n                memberSuccesses.incrementAndGet();\n            }\n",
+          "replace": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n            if (member != terminal && succeeded) {\n                memberSuccesses.incrementAndGet();\n            }\n"
         },
         {
           "find": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n        } finally {",
@@ -1340,13 +1340,13 @@
     {
       "id": "successful-member-retires-before-combine",
       "protocol": "TaskGroup.memberCompleted",
-      "claim": "A successful member with a tighter deadline must commit completion and release its timer before the success count can trigger an inline combine.",
+      "claim": "When success wins, a tighter member must retire its deadline before the success count can trigger an inline combine.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "                member.context.multiTaskContext().cancellationToken().memberSucceeded();",
-          "replace": "                // Leave the member deadline active until the singleton callback."
+          "find": "            member.context.multiTaskContext().cancellationToken().memberSettled(succeeded);",
+          "replace": "            member.context.multiTaskContext().cancellationToken().memberSettled(false);"
         }
       ],
       "tests": "SharedDeadlineTest#successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine",
@@ -1596,6 +1596,22 @@
       "tests": "TokenPathConfirmationTest#aNestedGroupReportsTheConfirmedCutoffAfterClockWrap",
       "expect": "failure",
       "note": "Detaching the group from the parent must leave the effective deadline intact."
+    },
+    {
+      "id": "settlement-reports-committed-member-timeout",
+      "protocol": "CancellationToken.memberSettled",
+      "claim": "After a tighter member has timed out, settlement must report the timeout before an inline combine or fail-fast can decide the group.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        // The timer can pause between publishing TIMEOUT and reporting it to the group.\n        confirmEscalation();",
+          "replace": "        // Leave reporting to the paused timer."
+        }
+      ],
+      "tests": "SharedDeadlineTest#settlementReportsAPausedMemberTimeoutBeforeTheJoin",
+      "expect": "failure",
+      "note": "Hold the timer after the member commits TIMEOUT. Both policies must record TIMEOUT in the group while the timer is still paused, including on a normal return or a business failure."
     }
   ]
 }

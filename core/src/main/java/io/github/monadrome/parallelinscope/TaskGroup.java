@@ -561,8 +561,9 @@ final class TaskGroup<R> implements AutoCloseable {
             member.termination = classifyMemberTermination(member);
             TaskTermination<Object> observedTermination = member.termination;
 
-            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {
-                member.context.multiTaskContext().cancellationToken().memberSucceeded();
+            boolean succeeded = observedTermination.kind() == TaskTermination.Kind.SUCCESS;
+            member.context.multiTaskContext().cancellationToken().memberSettled(succeeded);
+            if (member != terminal && succeeded) {
                 memberSuccesses.incrementAndGet();
             }
             if (terminal != null && memberSuccesses.get() == memberStates.size()) {

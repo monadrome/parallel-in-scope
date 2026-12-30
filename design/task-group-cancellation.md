@@ -94,7 +94,16 @@ Before the member or a descendant responds to this timeout, the group MUST have
 accepted it or reached a competing decision. Another observer finding the
 member timed out with the reporting thread paused must complete that check
 itself. A listener on the member alone leaves a gap in which its acknowledgement
-can trigger fail-fast. Escalation came from `proposal:P0015`.
+can trigger fail-fast.
+
+The timer can pause after recording the member timeout and before reporting it
+to the group. After classifying the member locally, the completion observer
+MUST report that timeout before counting a success or applying the join policy.
+This keeps a normal return as the member's value while preventing an inline
+combine from entering user code under a group that missed the timeout. A
+business failure keeps its cause. Waiting for the timer would block the
+completion observer, and relying on the later join callback would let the
+group commit a different decision first. Escalation came from `proposal:P0015`.
 
 A shorter deadline on a **nested scope** inside the member belongs to that
 scope. The member may handle its result and continue. The group applies its

@@ -273,6 +273,75 @@ class SharedDeadlineTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "FAIL_FAST, SUCCESS", "FAIL_FAST, CANCELLED", "FAIL_FAST, FAILED",
+        "AWAIT_ALL, SUCCESS", "AWAIT_ALL, CANCELLED", "AWAIT_ALL, FAILED"
+    })
+    void settlementReportsAPausedMemberTimeoutBeforeTheJoin(JoinPolicy policy, TaskTermination.Kind outcome)
+            throws Exception {
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> resumed = new CompletableFuture<>();
+        ExecutorService timer = Executors.newSingleThreadExecutor();
+        AtomicReference<Future<?>> firing = new AtomicReference<>();
+        AtomicReference<CancellationToken> groupToken = new AtomicReference<>();
+        AtomicInteger combined = new AtomicInteger();
+        IllegalStateException businessFailure = new IllegalStateException("business failure");
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture();
+                TaskGroup<String> group = fixture.runtime
+                        .groupDraft("long", LIMIT)
+                        .joinPolicy(policy)
+                        .par(FIRST, fixture.queued, budget(30), () -> {
+                            CancellationToken member = currentToken();
+                            groupToken.set(parent(member));
+                            TokenPublicationGate.pauseAfterCommit(TIMEOUT, member, committed, release, resumed);
+                            firing.set(timer.submit(() -> fixture.clock.advance(Duration.ofNanos(30))));
+                            assertTrue(committed.await(5, SECONDS));
+                            assertEquals(TIMEOUT, member.state());
+                            assertEquals(RUNNING, parent(member).state());
+                            if (outcome == TaskTermination.Kind.CANCELLED) {
+                                throw new CancellationException("member stopped");
+                            }
+                            if (outcome == TaskTermination.Kind.FAILED) {
+                                throw businessFailure;
+                            }
+                            return "ok";
+                        })
+                        .combineValues(END, fixture.direct, values -> {
+                            combined.incrementAndGet();
+                            return values.valueOf(FIRST);
+                        })
+                        .submitAll()) {
+            fixture.commands.get(0).run();
+            assertFalse(resumed.isDone());
+            assertEquals(TIMEOUT, verifyNotNull(groupToken.get()).state());
+            assertEquals(0, combined.get());
+            release.countDown();
+            verifyNotNull(firing.get()).get(5, SECONDS);
+            assertTrue(resumed.get(5, SECONDS));
+            assertTrue(group.convergenceFuture().isDone());
+            TaskGroupResult<String> result = group.finish();
+            if (outcome == TaskTermination.Kind.SUCCESS) {
+                assertEquals("ok", result.resultOf(FIRST).valueOrThrow());
+            } else if (outcome == TaskTermination.Kind.CANCELLED) {
+                assertCancelled(result.resultOf(FIRST).termination(), DEADLINE_EXCEEDED);
+            } else {
+                assertUserFailure(result.resultOf(FIRST).termination());
+            }
+            assertCancelled(result.resultOf(END).termination(), DEADLINE_EXCEEDED);
+            if (outcome == TaskTermination.Kind.FAILED) {
+                assertScopeFailed(result.termination(), FailureCause.Kind.USER_CODE_FAILURE);
+                assertSame(businessFailure, result.termination().failure());
+            } else {
+                assertScopeCancelled(result.termination(), DEADLINE_EXCEEDED);
+            }
+        } finally {
+            release.countDown();
+            timer.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void checkpointCompletesThePausedShorterMemberReportBeforeResponding(JoinPolicy policy) throws Exception {
         CountDownLatch committed = new CountDownLatch(1);
