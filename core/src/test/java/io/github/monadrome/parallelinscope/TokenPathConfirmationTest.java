@@ -25,6 +25,48 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TokenPathConfirmationTest {
     @Test
+    void completedInlineWorkStillOwesItsSubmissionAtRollback() throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var value = Futures.immediateFuture(42);
+        var submission = new SettlementPromise();
+        var all = ScopeJoin.bind(token, List.of(value), submission, clock.scheduler());
+        assertEquals(COMPLETED, token.state());
+        assertFalse(submission.isDone());
+        assertEquals(1, clock.pendingHandles());
+
+        token.cancelForStartupFailure();
+
+        assertTrue(submission.wasInterrupted());
+        assertTrue(all.isCancelled());
+        assertEquals(COMPLETED, token.state());
+        assertEquals(42, Futures.getDone(value));
+        assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
+    void checkpointConfirmsEveryLiveLevelBeforeReturningTrue() {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var middle = new CancellationToken(parent);
+        var nested = new CancellationToken(middle);
+        var work = PreparedStates.bindSingleton(nested, Futures.immediateVoidFuture(), clock.scheduler());
+        clock.advanceWithoutFiring(Duration.ofNanos(7));
+        parent.confirmDeadline();
+        assertEquals(TIMEOUT, parent.state());
+        assertEquals(RUNNING, middle.state());
+        assertEquals(RUNNING, nested.state());
+
+        assertTrue(nested.confirmCancellation());
+        assertEquals(PROPAGATED_CANCELLED, middle.state());
+        assertEquals(PROPAGATED_CANCELLED, nested.state());
+        assertEquals(TIMEOUT, nested.originState());
+        assertFalse(work.isDone());
+        clock.advance(Duration.ZERO);
+        assertTrue(work.isCancelled());
+    }
+
+    @Test
     void startupRecoveryCanDeliverARequestPausedAfterPublication() throws Exception {
         var token = CancellationToken.create();
         var request = SettableFuture.<Void>create();
