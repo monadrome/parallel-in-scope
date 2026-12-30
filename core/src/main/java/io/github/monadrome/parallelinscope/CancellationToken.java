@@ -213,8 +213,10 @@ final class CancellationToken extends CancellationTarget {
         // retires the registration, unless a checkpoint still needs the alarm to deliver.
         allFutures.addListener(this::retireIfSettled, directExecutor());
         futureToken.setFuture(connectOutcome.apply(this::transitionTo));
-        if (delivery.get() == Delivery.FINISHED && futureToken.isCancelled()) {
-            allFutures.cancel(true);
+        // The canceller may have missed boundWork and still be returning from cancelBinding.
+        // The bridge covers the members, but an await-all join can still owe its submission.
+        if (futureToken.isCancelled()) {
+            drain(allFutures);
         }
         return allFutures;
     }
