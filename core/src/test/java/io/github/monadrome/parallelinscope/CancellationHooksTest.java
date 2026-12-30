@@ -83,6 +83,32 @@ class CancellationHooksTest {
     }
 
     @Test
+    void rollbackHelpsTheArmedAbortButLeavesTheWaitWindowToTheBroadcaster() throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            var observations = worker.submit(() -> {
+                var token = CancellationToken.create();
+                token.addStateListener(ignored -> token.cancelForStartupFailure());
+                var hooks = new CancellationHooks(token, "handoff");
+                var interrupted = new ArrayList<Boolean>();
+                try (var window = hooks.openWindow();
+                        var abort = hooks.addAbort(
+                                () -> interrupted.add(Thread.currentThread().isInterrupted()))) {
+                    token.cancel();
+                    interrupted.add(Thread.currentThread().isInterrupted());
+                } finally {
+                    hooks.close();
+                }
+                return interrupted;
+            });
+            // Rollback ran the abort once. The original delivery then interrupted the open window.
+            assertThat(observations.get(3, TimeUnit.SECONDS)).containsExactly(false, true);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
     void anAbortRegisteredOnACancelledScopeRunsAtOnceAndReturnsNormally() throws Exception {
         MultiTaskContext scope = scope();
         AtomicReference<Thread> closedOn = new AtomicReference<>();
