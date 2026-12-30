@@ -317,7 +317,11 @@ final class CancellationToken extends CancellationTarget {
     private void cancelPendingSubmission() {
         ListenableFuture<?> work = boundWork;
         if (work != null && state() == COMPLETED) {
-            runListener(() -> work.cancel(true));
+            DeliveryErrors errors = new DeliveryErrors();
+            errors.attempt(this, () -> work.cancel(true));
+            // A failing cancellation can skip the aggregate's completion listener.
+            errors.attempt(this, this::retireIfSettled);
+            errors.rethrow();
         }
     }
 
@@ -349,7 +353,9 @@ final class CancellationToken extends CancellationTarget {
      */
     void failFastCancel() {
         if (transitionTo(FAIL_FAST)) {
-            cancelBinding();
+            DeliveryErrors errors = new DeliveryErrors();
+            cancelBinding(errors);
+            errors.rethrow();
         }
     }
 
@@ -473,10 +479,7 @@ final class CancellationToken extends CancellationTarget {
                 source.collect(affected);
             }
         }
-        deliver(affected);
-        for (CancellationToken token : participants) {
-            token.cancelPendingSubmission();
-        }
+        deliver(affected, participants);
     }
 
     /** Rollback can remove the last alarm before it delivers a checkpoint's decision. */
@@ -560,7 +563,7 @@ final class CancellationToken extends CancellationTarget {
     private void deliverCancellation() {
         List<CancellationToken> affected = new ArrayList<>();
         collect(affected);
-        deliver(affected);
+        deliver(affected, Collections.emptyList());
     }
 
     /** Children helped by a checkpoint remain linked until their broadcast claims them. */
@@ -585,16 +588,56 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    private static void deliver(List<CancellationToken> affected) {
+    private static void deliver(List<CancellationToken> affected, List<CancellationToken> expiring) {
         // A competing join must not interrupt a task whose exit would disarm a live abort.
         for (CancellationToken node : affected) {
             node.notifyStateListeners(node.state());
         }
-        Error first = null;
+        DeliveryErrors errors = new DeliveryErrors();
         for (int i = affected.size() - 1; i >= 0; i--) {
+            affected.get(i).finishDelivery(errors);
+        }
+        for (CancellationToken token : expiring) {
+            errors.attempt(token, token::cancelPendingSubmission);
+        }
+        errors.rethrow();
+    }
+
+    private void finishDelivery(DeliveryErrors errors) {
+        // Completion cuts off propagation to descendants. Its own final handoff
+        // can still need a cancellation after all live aborts have been notified.
+        for (CancellationToken child : children) {
+            errors.attempt(child, child::cancelPendingSubmission);
+        }
+        children.clear();
+        delivery.set(Delivery.DRAINABLE);
+        State committed = state();
+        // A deciding aggregate (including a race) has its own completion-before-drain order.
+        if (committed == PROPAGATED_CANCELLED || committed == TIMEOUT || committed == CANCELLED) {
+            cancelBinding(errors);
+        }
+        delivery.set(Delivery.FINISHED);
+        errors.attempt(this, this::retireIfSettled);
+    }
+
+    /** A settled business bridge no longer forwards cancellation to a pending refill. */
+    private void cancelBinding(DeliveryErrors errors) {
+        errors.attempt(this, () -> futureToken.cancel(true));
+        ListenableFuture<?> work = boundWork;
+        if (work != null) {
+            errors.attempt(this, () -> work.cancel(true));
+        }
+    }
+
+    /** Confined to the delivering thread. Defer errors until every independent action has run. */
+    private static final class DeliveryErrors {
+        private @Nullable Error first;
+
+        void attempt(CancellationToken token, Runnable action) {
             try {
-                affected.get(i).finishDelivery();
+                token.runListener(action);
             } catch (Error failure) {
+                token.rememberCancellationFailure();
                 if (first == null) {
                     first = failure;
                 } else {
@@ -602,34 +645,11 @@ final class CancellationToken extends CancellationTarget {
                 }
             }
         }
-        if (first != null) {
-            throw first;
-        }
-    }
 
-    private void finishDelivery() {
-        // Completion cuts off propagation to descendants. Its own final handoff
-        // can still need a cancellation after all live aborts have been notified.
-        for (CancellationToken child : children) {
-            child.cancelPendingSubmission();
-        }
-        children.clear();
-        delivery.set(Delivery.DRAINABLE);
-        State committed = state();
-        // A deciding aggregate (including a race) has its own completion-before-drain order.
-        if (committed == PROPAGATED_CANCELLED || committed == TIMEOUT || committed == CANCELLED) {
-            cancelBinding();
-        }
-        delivery.set(Delivery.FINISHED);
-        retireIfSettled();
-    }
-
-    /** A settled business bridge no longer forwards cancellation to a pending refill. */
-    private void cancelBinding() {
-        runListener(() -> futureToken.cancel(true));
-        ListenableFuture<?> work = boundWork;
-        if (work != null) {
-            runListener(() -> work.cancel(true));
+        void rethrow() {
+            if (first != null) {
+                throw first;
+            }
         }
     }
 

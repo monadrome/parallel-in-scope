@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -14,6 +15,7 @@ import io.github.monadrome.parallelinscope.CancellationToken.State;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -115,6 +117,135 @@ class TokenBindingDeliveryTest {
                 .thenAnswer(call -> handle);
         when(handle.cancel(false)).thenThrow(failure);
         return timer;
+    }
+
+    @Test
+    void anEscapingInterruptErrorCannotStrandListenersSubmissionOrTheSharedAlarm() throws Exception {
+        ManualClock clock = new ManualClock();
+        CancellationToken parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        CancellationToken child = new CancellationToken(parent);
+        var healthy = PreparedStates.bindSingleton(parent, Futures.immediateVoidFuture(), clock.scheduler());
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutionPhaseHintFuture<Void> task = ExecutionPhaseHintFuture.create(() -> {
+            entered.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return null;
+        });
+        List<String> actions = new ArrayList<>();
+        AssertionError refused = new AssertionError("interrupt denied");
+        Thread worker = new Thread(task) {
+            @Override
+            public void interrupt() {
+                actions.add("interrupt");
+                throw refused;
+            }
+        };
+        worker.setDaemon(true);
+        SettlementPromise submission = new SettlementPromise();
+        child.addStateListener(state -> actions.add("abort"));
+        task.addListener(() -> actions.add("settled"), Runnable::run);
+        var all = ScopeJoin.bind(child, List.of(task), submission, clock.scheduler(), JoinPolicy.AWAIT_ALL);
+        Recovery recovery = new Recovery();
+        worker.start();
+        try {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(clock.pendingHandles()).isOne();
+            Error first = assertThrows(Error.class, () -> child.observeCancellation(recovery, child::cancel));
+            assertThat(first).isSameAs(refused);
+            assertAll(
+                    () -> assertThat(recovery.failed).as("recovery").isTrue(),
+                    () -> assertThat(task).isCancelled(),
+                    () -> assertThat(submission.wasInterrupted())
+                            .as("submission")
+                            .isTrue(),
+                    () -> assertThat(all).isCancelled(),
+                    () -> assertThat(actions).containsExactly("abort", "interrupt", "settled"),
+                    () -> assertThat(child).hasFieldOrPropertyWithValue("boundWork", null));
+            assertThat(healthy).isNotDone();
+            assertThat(clock.pendingHandles()).isOne();
+            healthy.set("ok");
+            assertThat(parent.state()).isEqualTo(State.COMPLETED);
+            assertThat(clock.pendingHandles()).isZero();
+        } finally {
+            release.countDown();
+            worker.join(5000);
+        }
+        assertThat(worker.isAlive()).isFalse();
+    }
+
+    @Test
+    void cancellationReportsBothHandleErrorsBeforeTheTimerError() {
+        var token = new CancellationToken(null, 7, new ManualClock().ticker());
+        var bridgeError = new AssertionError("business");
+        var workError = new AssertionError("submission");
+        var timerError = new AssertionError("timer");
+        var business = failingCancellation(bridgeError);
+        var work = failingCancellation(workError);
+        var bound = token.bindOutcome(work, failingTimer(timerError), commit -> business);
+
+        Error first = assertThrows(Error.class, token::cancel);
+
+        assertThat(first).isSameAs(bridgeError);
+        assertThat(first.getSuppressed()).containsExactly(workError, timerError);
+        assertThat(business.wasInterrupted()).isTrue();
+        assertThat(bound).isCancelled();
+        assertThat(work.wasInterrupted()).isTrue();
+        assertThat(token).hasFieldOrPropertyWithValue("boundWork", null);
+    }
+
+    @Test
+    void anErrorStoppingACompletedChildCannotSkipTheParentsOwnWork() {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var child = new CancellationToken(parent);
+        var failure = new AssertionError("completed child");
+        var pending = failingCancellation(failure);
+        var healthy = PreparedStates.bindSingleton(parent, Futures.immediateVoidFuture(), clock.scheduler());
+        var bound = ScopeJoin.bind(child, List.of(Futures.immediateVoidFuture()), pending, clock.scheduler());
+        assertThat(child.state()).isEqualTo(State.COMPLETED);
+        assertThat(bound).isNotDone();
+
+        assertThat(assertThrows(Error.class, parent::cancel)).isSameAs(failure);
+
+        assertThat(healthy).isCancelled();
+        assertThat(pending.wasInterrupted()).isTrue();
+        assertThat(child.state()).isEqualTo(State.COMPLETED);
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    void expiryStillReachesACompletedScopeAfterItsIndependentChildThrows() {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var pending = new SettlementPromise();
+        var bound = ScopeJoin.bind(parent, List.of(Futures.immediateVoidFuture()), pending, clock.scheduler());
+        assertThat(parent.state()).isEqualTo(State.COMPLETED);
+        assertThat(bound).isNotDone();
+        var child = new CancellationToken(parent);
+        var failure = new AssertionError("child");
+        var business = failingCancellation(failure);
+        var work = child.bindOutcome(new SettlementPromise(), clock.scheduler(), commit -> business);
+
+        assertThat(assertThrows(Error.class, () -> clock.advance(Duration.ofNanos(7))))
+                .isSameAs(failure);
+
+        assertThat(child.state()).isEqualTo(State.TIMEOUT);
+        assertThat(work).isCancelled();
+        assertThat(parent.state()).isEqualTo(State.COMPLETED);
+        assertThat(pending.wasInterrupted()).isTrue();
+        assertThat(bound).isCancelled();
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    private static SettlementPromise failingCancellation(Error failure) {
+        var promise = new SettlementPromise();
+        promise.addListener(
+                () -> {
+                    throw failure;
+                },
+                Runnable::run);
+        return promise;
     }
 
     @Test
