@@ -208,6 +208,11 @@ This includes a checked exception thrown by a custom worker through a JVM
 method that declares none. Preserve its identity and type across the deferred
 rethrow. Wrapping it would change the failure observed by the caller.
 
+This rule governs the call that cancels the task or work handle. An enclosing
+[scope cancellation](cancellation-propagation.md#bind-protocol) can itself be
+that caller. Its listener policy isolates runtime exceptions after the handle
+has reported them.
+
 ### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
 
 Task code can observe cancellation without handling interruption through

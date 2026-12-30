@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.CancellationToken.State;
@@ -24,6 +25,54 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class DeadlineRegistrationTest {
+    @Test
+    void aZeroSchedulingDelayCannotReviveAcrossClockWrap() {
+        long due = Deadlines.LATEST_FINITE_DEADLINE;
+        Ticker ticker = mock(Ticker.class);
+        // The initial bind and registration see time left. The delay sample reaches equality.
+        when(ticker.read()).thenReturn(due - 1, due - 1, due, Long.MIN_VALUE);
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, due, ticker);
+        var ready = Futures.immediateVoidFuture();
+
+        ScopeJoin.bind(token, List.of(ready), ready, clock.scheduler());
+
+        assertEquals(State.TIMEOUT, token.state());
+        assertTrue(token.remaining().isZero());
+        assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
+    void aSlowRejectionCannotExtendTheSharedFallbackDeadline() {
+        var clock = new ManualClock();
+        var primary = mock(ScheduledExecutorService.class);
+        when(primary.schedule(any(Runnable.class), eq(100L), eq(TimeUnit.NANOSECONDS)))
+                .thenAnswer(ignored -> {
+                    clock.advanceWithoutFiring(Duration.ofNanos(90));
+                    throw new RejectedExecutionException();
+                });
+        var parent = new CancellationToken(null, 100, clock.ticker(), primary);
+        var first = new CancellationToken(parent);
+        var second = new CancellationToken(parent);
+        var one = SettableFuture.<Void>create();
+        var two = SettableFuture.<Void>create();
+        var ready = Futures.immediateVoidFuture();
+
+        ScopeJoin.bind(first, List.of(one), ready, clock.scheduler());
+        clock.advance(Duration.ofNanos(5));
+        ScopeJoin.bind(second, List.of(two), ready, clock.scheduler());
+        assertEquals(1, clock.pendingHandles());
+        clock.advance(Duration.ofNanos(4));
+        assertFalse(one.isDone());
+        assertFalse(two.isDone());
+        clock.advance(Duration.ofNanos(1));
+
+        assertTrue(one.isCancelled());
+        assertTrue(two.isCancelled());
+        assertEquals(State.TIMEOUT, parent.state());
+        assertEquals(0, clock.pendingHandles());
+    }
+
     @Test
     void aRejectedBindingCannotKeepItsSiblingsTimerAlive() throws Exception {
         ManualClock clock = new ManualClock();

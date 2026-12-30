@@ -53,6 +53,27 @@ class TokenBindingDeliveryTest {
     }
 
     @Test
+    void theWorkHandleReportsARefusalAfterNotifyingItsListeners() {
+        var refusal = new SecurityException("interrupt denied");
+        var token = CancellationToken.create();
+        AbstractFuture<Void> member = new AbstractFuture<>() {
+            @Override
+            protected void interruptTask() {
+                throw refusal;
+            }
+        };
+        var submission = new SettlementPromise();
+        var work = ScopeJoin.allWork(token, List.of(member), submission);
+        var completed = new ArrayList<Boolean>();
+        work.addListener(() -> completed.add(submission.wasInterrupted()), Runnable::run);
+
+        assertThat(assertThrows(SecurityException.class, () -> work.cancel(true)))
+                .isSameAs(refusal);
+        assertThat(completed).containsExactly(true);
+        assertThat(work.cancel(true)).isFalse();
+    }
+
+    @Test
     void theLastSubmissionRetiresTheTimerAfterBusinessCompletion() {
         ManualClock clock = new ManualClock();
         CancellationToken token = new CancellationToken(null, 7, clock.ticker());

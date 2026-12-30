@@ -1121,13 +1121,13 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
       "mutations": [
         {
-          "find": "if (expired || (due != Long.MAX_VALUE && elapsed())) {",
-          "replace": "if (expired) {"
+          "find": "if (expired || (due != Long.MAX_VALUE && elapsed())) {\n                return false;",
+          "replace": "if (expired || (due != Long.MAX_VALUE && elapsed())) {\n                return true;"
         }
       ],
       "tests": "CancellationPropagationDeadlinePropertyTest#aChildBindingDuringLastReleaseMustObserveExpiryBeforeAcceptingSuccess",
       "expect": "failure",
-      "note": "The child waits for the last release across the cutoff. The retired scheduler rejects a second installation. Binding must return a cancelled aggregate and expose the timeout instead of throwing rejection."
+      "note": "Treating expiry after a wait as successful registration admits the ready result. The child must time out and release its submission without scheduling a second timer."
     },
     {
       "id": "losing-join-respects-live-aborts",
@@ -1425,7 +1425,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            errors.attempt(this, () -> input.cancel(interrupt));",
+          "find": "            errors.attemptInput(this, () -> input.cancel(interrupt));",
           "replace": "            input.cancel(interrupt);"
         }
       ],
@@ -1496,6 +1496,58 @@
       "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner",
       "expect": "failure",
       "note": "The checked refusal escapes from the hook before notification. The original security exception remains a passing control."
+    },
+    {
+      "id": "zero-scheduling-delay-confirms-expiry",
+      "protocol": "Deadline.arm",
+      "claim": "Reaching the cutoff at the delay sample must prevent a ready result from winning across ticker wrap.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "if (delay == 0L) {",
+          "replace": "if (delay < 0L) {"
+        }
+      ],
+      "tests": "DeadlineRegistrationTest#aZeroSchedulingDelayCannotReviveAcrossClockWrap",
+      "expect": "failure",
+      "note": "Deferring confirmation until after scheduling loses the observation at equality and allows completion."
+    },
+    {
+      "id": "rejection-consumes-inherited-budget",
+      "protocol": "Deadline.schedule",
+      "claim": "A fallback alarm must respect the original cutoff after a delayed rejection.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Deadline.java",
+      "mutations": [
+        {
+          "find": "try {\n            return arm(alarm, primary);",
+          "replace": "long delay = remaining();\n        if (delay == 0L) {\n            confirm();\n            return null;\n        }\n        try {\n            return primary.schedule(alarm, delay, TimeUnit.NANOSECONDS);"
+        },
+        {
+          "find": "return arm(alarm, fallback);",
+          "replace": "return fallback.schedule(alarm, delay, TimeUnit.NANOSECONDS);"
+        }
+      ],
+      "tests": "DeadlineRegistrationTest#aSlowRejectionCannotExtendTheSharedFallbackDeadline",
+      "expect": "failure",
+      "note": "Reuse the initial delay. Both pending siblings miss the shared cutoff after the first scheduler consumes most of the budget."
+    },
+    {
+      "id": "work-reports-interrupt-refusal",
+      "protocol": "CancellationToken.cancelAll",
+      "claim": "The work handle must report the original runtime refusal after later inputs and its listeners have run.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "errors.attemptInput(this, () -> input.cancel(interrupt));",
+          "replace": "errors.attempt(this, () -> input.cancel(interrupt));"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#theWorkHandleReportsARefusalAfterNotifyingItsListeners",
+      "expect": "failure",
+      "note": "Applying the scope listener policy to each individual input hides the refusal from the direct caller."
     }
   ]
 }
