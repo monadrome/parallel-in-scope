@@ -73,6 +73,11 @@ Before submission, `start()` proceeds in order.
    [path through the group](cancellation-propagation.md#token-commit).
 
 The tighter member owns its registration. If completion wins, release it.
+The group MUST retire a successful member's tighter deadline before counting
+its success toward the combine. The last success can run the combine inline
+and delay every later listener, including the member's own join callback.
+Committing through the same token in the early observer preserves the first
+decision and avoids a second aggregate over all ordinary members.
 A delayed notification MUST NOT use that member to time out the group. If the
 member commits `TIMEOUT` first, it reports the timeout to its group under either
 join policy. The group commits `TIMEOUT` if still running and propagates to

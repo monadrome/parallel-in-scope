@@ -38,6 +38,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class SharedDeadlineTest {
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine(JoinPolicy policy) throws Exception {
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture()) {
+            AtomicInteger pendingAtCombine = new AtomicInteger();
+            TaskGroupResult<String> result = fixture.runtime
+                    .group("group", Duration.ofSeconds(1))
+                    .joinPolicy(policy)
+                    .par(FIRST, fixture.direct, budget(30), () -> {
+                        fixture.clock.advance(Duration.ofNanos(10));
+                        return "ok";
+                    })
+                    .combineValues(END, fixture.direct, values -> {
+                        pendingAtCombine.set(fixture.clock.pendingHandles());
+                        fixture.clock.advance(Duration.ofNanos(30));
+                        return values.valueOf(FIRST) + "!";
+                    })
+                    .runAll();
+
+            assertThat(fixture.timers).containsExactly(1_000_000_000L, 30L);
+            assertEquals(40L, fixture.clock.read());
+            assertEquals("ok", result.resultOf(FIRST).valueOrThrow());
+            assertScopeSucceeded(result.termination());
+            assertEquals("ok!", result.terminalValueOrThrow());
+            assertEquals(1, pendingAtCombine.get());
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
     @Test
     void nestedBatchOrThrowAcknowledgesTheOuterTimeoutBeforeTheAlarmReachesSiblings() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
