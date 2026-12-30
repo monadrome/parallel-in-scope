@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -135,6 +137,36 @@ class ExecutionExitTrackerTest {
         ExecutionExitTracker.cancelAndAwaitExecutionExit(() -> cancelled.set(true), tracker, 0L);
 
         assertThat(cancelled).isTrue();
+    }
+
+    @Test
+    void zeroGraceSkipsTheCallersInterruptCheckWhenAnExecutionIsOutstanding() throws Exception {
+        var tracker = ExecutionExitTracker.create(1);
+        tracker.register(context("task"));
+        var cancelled = new AtomicBoolean();
+        var queried = new AtomicBoolean();
+        var close = new FutureTask<>(() -> {
+            ExecutionExitTracker.cancelAndAwaitExecutionExit(() -> cancelled.set(true), tracker, 0L);
+            return queried.get();
+        });
+        // An interrupt query can invoke application code even before the first blocking wait.
+        Thread caller = new Thread(close) {
+            @Override
+            public boolean isInterrupted() {
+                if (cancelled.get()) {
+                    queried.set(true);
+                }
+                return super.isInterrupted();
+            }
+        };
+        caller.start();
+        try {
+            assertThat(close.get(3, TimeUnit.SECONDS)).isFalse();
+            assertThat(cancelled).isTrue();
+        } finally {
+            close.cancel(true);
+            caller.join(3000L);
+        }
     }
 
     @Test

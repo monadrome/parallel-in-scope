@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -74,6 +75,46 @@ class BatchStartupFailureTest {
             assertThat(fixture.clock.pendingHandles()).isZero();
             assertThat(combine.get()).isZero();
             assertThat(events).containsExactly("abort", "interrupted");
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void failedAssemblyDrainsSubmissionWhileAnotherThreadOwnsCancellation() throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        var request = SettableFuture.<Void>create();
+        var claimed = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var resumed = new CompletableFuture<Boolean>();
+        var failure = new AssertionError("batch assembly");
+        try (var fixture = new BatchCombineFixture();
+                AutoCloseable ignored = PreparedStates.failBatchAssembly(claimed, failure)) {
+            fixture.mapper.action = worker::execute;
+            var batch = fixture.map
+                    .batch("assembly", LIMIT)
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .cancelOn(request)
+                    .closeGrace(Duration.ZERO)
+                    .map(List.of(1), value -> {
+                        try (var registration = Checkpoints.onCancellation(() -> {
+                            claimed.countDown();
+                            resumed.complete(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS));
+                        })) {
+                            request.set(null);
+                            return value;
+                        }
+                    });
+
+            assertThatThrownBy(batch::runAll).isSameAs(failure);
+            // The broadcaster has yet to reach the submission signal. Recovery must settle it independently.
+            assertThat(fixture.runtime.inFlight()).isZero();
+            assertThat(resumed.isDone()).isFalse();
+            release.countDown();
+            assertThat(resumed.get(2, TimeUnit.SECONDS)).isTrue();
+            fixture.runtime.close();
+            assertThat(fixture.runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
         } finally {
             release.countDown();
             worker.shutdownNow();

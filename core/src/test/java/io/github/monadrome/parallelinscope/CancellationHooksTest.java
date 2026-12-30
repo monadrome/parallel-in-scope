@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
+import com.google.common.base.Ticker;
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
@@ -108,6 +109,23 @@ class CancellationHooksTest {
         });
         assertThat(closed).isTrue();
         assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void expiryDuringRegistrationFiresTheNewAbortBeforeReturning() throws Exception {
+        var ticker = mock(Ticker.class);
+        var scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofNanos(1)).spec(), 1)
+                .ticker(ticker));
+        List<Thread> closedOn = new ArrayList<>();
+        runInTask(scope, () -> {
+            // Entry sees a live deadline. The first read after adding the hook sees expiry.
+            doReturn(0L, 1L).when(ticker).read();
+            try (var ignored = Checkpoints.onCancellation(() -> closedOn.add(Thread.currentThread()))) {
+                assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+                assertThat(closedOn).containsExactly(Thread.currentThread());
+            }
+        });
     }
 
     @Test
@@ -853,6 +871,7 @@ class CancellationHooksTest {
         hooks.close();
         assertThat(hooks.registeredHookCount()).as("hooks retained after exit").isZero();
         assertThatThrownBy(() -> hooks.addAbort(() -> {})).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> hooks.abortNow(() -> {})).isInstanceOf(IllegalStateException.class);
         kept.close();
     }
 
