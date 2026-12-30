@@ -279,10 +279,15 @@ final class CancellationToken extends CancellationTarget {
                 parent.children.remove(this);
             }
             severRequest();
-        } else if (delivery.get() != Delivery.FINISHED || !work.isDone()) {
-            return;
+            // A completed member still owes its success to the group, even if timer cleanup fails.
+            try {
+                releaseDeadline();
+            } catch (Throwable failure) {
+                listenerFailed(failure);
+            }
+        } else if (delivery.get() == Delivery.FINISHED && work.isDone()) {
+            runListener(this::releaseDeadline);
         }
-        runListener(this::releaseDeadline);
     }
 
     /** Admission recovery can retire a binding even if a cancellation callback threw. */

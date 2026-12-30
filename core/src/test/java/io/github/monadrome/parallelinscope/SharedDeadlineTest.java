@@ -15,6 +15,12 @@ import static io.github.monadrome.parallelinscope.TerminationAssertions.*;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
@@ -28,11 +34,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -64,6 +73,43 @@ class SharedDeadlineTest {
             assertEquals("ok!", result.terminalValueOrThrow());
             assertEquals(1, pendingAtCombine.get());
             assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAIL_FAST, false", "FAIL_FAST, true", "AWAIT_ALL, false", "AWAIT_ALL, true"})
+    void failedTimerReleaseCannotLoseASuccessfulMember(JoinPolicy policy, boolean combine) throws Exception {
+        try (GroupScheduleFixture fixture = new GroupScheduleFixture()) {
+            ScheduledFuture<?> handle = mock(ScheduledFuture.class);
+            when(handle.cancel(false)).thenThrow(new AssertionError("timer release"));
+            doAnswer(call -> {
+                        Runnable alarm = call.getArgument(0);
+                        fixture.clock.scheduler().schedule(alarm, 30L, TimeUnit.NANOSECONDS);
+                        return handle;
+                    })
+                    .when(fixture.runtime.timeoutScheduler())
+                    .schedule(any(Runnable.class), eq(30L), eq(TimeUnit.NANOSECONDS));
+            var draft = fixture.runtime
+                    .groupDraft("group", LIMIT)
+                    .joinPolicy(policy)
+                    .par(FIRST, fixture.queued, budget(30), () -> "ok");
+            try (TaskGroup<?> group = combine
+                    ? draft.combineValues(END, fixture.direct, values -> {
+                                fixture.clock.advance(Duration.ofNanos(30));
+                                return values.valueOf(FIRST) + "!";
+                            })
+                            .submitAll()
+                    : draft.submitAll()) {
+                fixture.commands.get(0).run();
+                verify(handle).cancel(false);
+                assertTrue(group.convergenceFuture().isDone());
+                TaskGroupResult<?> result = group.finish();
+                assertScopeSucceeded(result.termination());
+                assertEquals("ok", result.resultOf(FIRST).valueOrThrow());
+                if (combine) {
+                    assertEquals("ok!", result.terminalValueOrThrow());
+                }
+            }
         }
     }
 
