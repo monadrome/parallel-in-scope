@@ -12,6 +12,7 @@ import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import io.github.monadrome.parallelinscope.CancellationTarget.Recovery;
 import io.github.monadrome.parallelinscope.CancellationToken.State;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -330,6 +331,51 @@ class TokenBindingDeliveryTest {
         assertThat(submission.wasInterrupted()).isTrue();
         assertThat(refusal.getSuppressed()).containsExactly(later);
         assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void skippedCombineStillDrainsAfterADescendantRefusesInterruption(boolean checked) {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var child = new CancellationToken(parent);
+        Throwable first = checked ? new IOException("nested") : new AssertionError("nested");
+        var later = new AssertionError("submission");
+        var task = new FailurePreservingFuture<Void>() {
+            @Override
+            protected void interruptTask() {
+                PreparedStates.throwUnchecked(first);
+            }
+
+            @Override
+            protected String pendingToString() {
+                return "nested";
+            }
+        };
+        var settled = new CountDownLatch(1);
+        task.addListener(settled::countDown, Runnable::run);
+        var sibling = new SettlementPromise();
+        ScopeJoin.bind(
+                child, List.of(task, sibling), Futures.immediateVoidFuture(), clock.scheduler(), JoinPolicy.AWAIT_ALL);
+
+        var mapper = new SettlementPromise();
+        var combine = new SettlementPromise();
+        var submission = failingCancellation(later);
+        ScopeJoin.bind(parent, List.of(mapper, combine), submission, clock.scheduler(), JoinPolicy.AWAIT_ALL);
+        // The mapper is cancelled without interrupting the nested execution it started.
+        assertThat(mapper.cancel(false)).isTrue();
+
+        Throwable thrown = assertThrows(Throwable.class, parent::failFastCancel);
+
+        assertAll(
+                () -> assertThat(thrown).isSameAs(first),
+                () -> assertThat(settled.getCount()).as("nested listener").isZero(),
+                () -> assertThat(sibling.wasInterrupted()).as("sibling").isTrue(),
+                () -> assertThat(combine.wasInterrupted()).as("combine").isTrue(),
+                () -> assertThat(submission.wasInterrupted()).as("submission").isTrue(),
+                () -> assertThat(first.getSuppressed()).containsExactly(later),
+                () -> assertThat(parent.state()).isEqualTo(State.FAIL_FAST),
+                () -> assertThat(clock.pendingHandles()).isZero());
     }
 
     @Test

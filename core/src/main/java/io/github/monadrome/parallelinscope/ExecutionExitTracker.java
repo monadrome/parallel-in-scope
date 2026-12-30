@@ -213,7 +213,7 @@ final class ExecutionExitTracker {
         if (token == null || token.deadlineNanos() == Long.MAX_VALUE) {
             return 0;
         }
-        return Deadlines.remaining(token.deadlineNanos(), token.ticker().read());
+        return token.remaining().toNanos();
     }
 
     /**

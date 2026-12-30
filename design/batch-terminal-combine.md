@@ -26,7 +26,9 @@ the terminal outside the cancellation set.
   combine does not run and goes terminal as cancelled (following batch attribution), and a
   submission rejection is FAILED(SUBMISSION_REJECTED). The
   [join policy](cancellation-propagation.md#join-policy) determines when to cancel a
-  skipped combine under `AWAIT_ALL`.
+  skipped combine under `AWAIT_ALL`. If the skip wins the scope decision,
+  its owner MUST cancel both the terminal and any outstanding submission
+  even when delivering cancellation to a nested execution throws.
 - MUST: both join policies decide eligibility and read values from the same
   [pinned element outcomes](batch-settle-attribution.md#settle-attribution).
   A future may return truncated data after an abort. Register the wakeup on the

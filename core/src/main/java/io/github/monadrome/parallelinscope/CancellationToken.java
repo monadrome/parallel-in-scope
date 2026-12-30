@@ -215,7 +215,7 @@ final class CancellationToken extends CancellationTarget {
         ListenableFuture<?> outcome = connectOutcome.apply(this::transitionTo);
         try {
             futureToken.setFuture(outcome);
-        } catch (RuntimeException | Error failure) {
+        } catch (Throwable failure) {
             // A pre-cancelled bridge immediately cancels the outcome inside setFuture.
             ParRuntime.cleanupAfterFailure(failure, () -> drain(allFutures));
             throw failure;
@@ -379,8 +379,11 @@ final class CancellationToken extends CancellationTarget {
      * reads {@code ABORTED_BY_FAIL_FAST}. A final refill can still owe its submission signal.
      */
     void failFastCancel() {
-        if (transitionTo(FAIL_FAST)) {
+        if (publish(FAIL_FAST)) {
+            // No deciding callback will drain a skipped combine. Its owner must finish
+            // both handles even if a still-running descendant refuses interruption.
             DeliveryErrors errors = new DeliveryErrors();
+            errors.attempt(this, this::deliverCancellation);
             cancelBinding(errors);
             errors.rethrow();
         }
@@ -658,12 +661,12 @@ final class CancellationToken extends CancellationTarget {
 
     /** Confined to the delivering thread. Defer errors until every independent action has run. */
     private static final class DeliveryErrors {
-        private @Nullable Error first;
+        private @Nullable Throwable first;
 
         void attempt(CancellationToken token, Runnable action) {
             try {
                 token.runListener(action);
-            } catch (Error failure) {
+            } catch (Throwable failure) {
                 token.rememberCancellationFailure();
                 if (first == null) {
                     first = failure;
@@ -675,7 +678,7 @@ final class CancellationToken extends CancellationTarget {
 
         void rethrow() {
             if (first != null) {
-                throw first;
+                rethrowCancellationFailure(first);
             }
         }
     }

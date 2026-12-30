@@ -1,6 +1,5 @@
 package io.github.monadrome.parallelinscope;
 
-import static com.google.common.base.Throwables.throwIfUnchecked;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
@@ -52,7 +51,7 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
             Throwable refused = interruptFailure;
             if (refused != null) {
                 interruptFailure = null;
-                throwIfUnchecked(refused);
+                rethrowCancellationFailure(refused);
             }
             return true;
         }
@@ -61,7 +60,7 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
         protected void interruptTask() {
             try {
                 FailurePreservingFuture.this.interruptTask();
-            } catch (RuntimeException | Error failure) {
+            } catch (Throwable failure) {
                 rememberCancellationFailure();
                 interruptFailure = failure;
             }

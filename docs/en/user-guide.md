@@ -322,7 +322,7 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
         .runAll();
 ```
 
-The default exit wait uses the remaining budget, usually zero at timeout. Set `closeGrace` to allow extra time. If `unexitedExecutions()` still lists work, arrange later cleanup. Check side effects before retrying. [Make blocking calls responsive to cancellation](reference/cooperative-cancellation.md).
+The default exit wait uses the remaining budget. Once the deadline is confirmed expired, that wait is zero. Set `closeGrace` to allow extra time. If `unexitedExecutions()` still lists work, arrange later cleanup. Check side effects before retrying. [Make blocking calls responsive to cancellation](reference/cooperative-cancellation.md).
 
 If cleanup runs out of time, the runtime requests a warning with the scope
 name and the outcome of each wait. A task can exit before its final observation

@@ -80,11 +80,14 @@ Both policies share the commit, cascade, interruption, attribution and freeze st
 - MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
   and the internal scope `close()` can cancel the scope under either policy.
 - MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
-  member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
-  scope token (`failFastCancel`), which cancels the never-submitted combine and
-  any pending submission signal. The last mapper may have returned while the
+  member has settled and any did not succeed, the settling thread attempts
+  `FAIL_FAST` on the scope token through `failFastCancel`. If it wins, it MUST
+  cancel the never-submitted combine and any pending submission signal, even
+  if a still-running descendant refuses interruption. The last mapper may have returned while the
   executor is still inside `execute`. Cancelling only the business outcome
-  would strand the caller there. The combine reads `ABORTED_BY_FAIL_FAST`.
+  would strand the caller there. A winning skip attributes the combine to
+  `ABORTED_BY_FAIL_FAST`. If a prior decision won, the skip leaves both
+  delivery and attribution to that winner.
   A group calls this after the settling member's
   success count is published, before that member is counted by the convergence barrier, so
   convergence never waits for a combine nothing would settle.
@@ -362,6 +365,8 @@ have their own nonblocking limit and never run on its workers.
   deadline would strand waiters.
 - MUST: a cleanup budget derived from a deadline (the closeGrace default) derives its relative
   budget inside the token's own clock domain, then spends that budget as a real bounded wait.
+  Use the token's remaining time. Repeating the subtraction from the raw cutoff
+  would revive a confirmed deadline across signed wrap.
   Never cross-subtract the token's deadline with `System.nanoTime()`: inside a manual clock
   domain that reads 0 and would silently shrink the cleanup wait into a single check.
 - Nested ParRuntimes: `MultiTaskContext.resolve` inherits the parent token's clock and
@@ -509,11 +514,11 @@ the child's independent timeout. If another thread has already claimed a separat
 delivery, the two listener passes have no global order. Waiting for another
 pass could block cancellation behind an arbitrary callback.
 
-An `Error` from one cancellation handle MUST NOT skip the other handle,
+An escaping `Error` or checked exception from one cancellation handle MUST NOT skip the other handle,
 a completed child's pending submission, another branch or the final check
 for releasing a settled registration. The delivering thread MUST rethrow
-the first escaping error after these attempts and suppress later distinct
-errors on it. A deciding join MUST still drain its own work after a descendant
+the first escaping failure after these attempts and suppress later distinct
+failures on it. A deciding join MUST still drain its own work after a descendant
 refuses interruption. A deciding race MUST publish before that drain, even
 on the error path. Deferring errors only between tokens leaves the callback
 that won the decision unable to finish its obligations. A failed interrupt also has its own
