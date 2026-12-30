@@ -84,7 +84,7 @@ final class Deadline {
 
         ScheduledFuture<?> handle = null;
         try {
-            handle = schedule(alarm, fallback, remaining());
+            handle = schedule(alarm, fallback);
         } catch (RejectedExecutionException rejected) {
             if (!token.state().shouldInterruptCurrentThread()) {
                 throw rejected;
@@ -114,20 +114,31 @@ final class Deadline {
 
     /** A retired clock domain can reject work submitted through another live runtime. */
     @SuppressWarnings("ReferenceEquality")
-    private ScheduledFuture<?> schedule(Alarm alarm, ScheduledExecutorService fallback, long delay) {
+    private @Nullable ScheduledFuture<?> schedule(Alarm alarm, ScheduledExecutorService fallback) {
         ScheduledExecutorService primary = scheduler == null ? fallback : scheduler;
         try {
-            return primary.schedule(alarm, delay, TimeUnit.NANOSECONDS);
+            return arm(alarm, primary);
         } catch (RejectedExecutionException rejected) {
             if (primary != fallback) {
                 try {
-                    return fallback.schedule(alarm, delay, TimeUnit.NANOSECONDS);
+                    return arm(alarm, fallback);
                 } catch (RejectedExecutionException bothRetired) {
                     throw rejected;
                 }
             }
             throw rejected;
         }
+    }
+
+    /** A rejected attempt can consume the remaining budget before the fallback takes over. */
+    private @Nullable ScheduledFuture<?> arm(Alarm alarm, ScheduledExecutorService timer) {
+        long delay = remaining();
+        if (delay == 0L) {
+            // Equality already decides admission. A later sample may cross signed wrap.
+            confirm();
+            return null;
+        }
+        return timer.schedule(alarm, delay, TimeUnit.NANOSECONDS);
     }
 
     void unregister(CancellationToken token) {

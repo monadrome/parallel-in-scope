@@ -333,7 +333,7 @@ backend failure or runtime shutdown can drop it.
 
 ### Application shutdown <a id="shutdown"></a>
 
-A nested scope running on another runtime keeps its inherited deadline even if the runtime that set it closes first.
+A nested scope running on another runtime keeps its inherited deadline even if the runtime that set it closes first. If that runtime rejects a new timer, the nested runtime uses only the time left after the rejection.
 
 If group preparation fails after attaching an external future, the runtime still waits for that source to settle. A source that refuses cancellation can keep the runtime from draining.
 

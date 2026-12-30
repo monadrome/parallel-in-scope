@@ -198,6 +198,11 @@ aggregate over the same tasks. The work handle therefore observes settlement
 through Guava and cancels the individual signals itself. It uses the same
 [deferred failure rule](interruption-contract.md#cancel-interrupt-delivery)
 as a task to finish notifying listeners before reporting a refusal.
+A direct call to cancel the work handle receives the original refusal, including
+a runtime exception. The enclosing token treats runtime exceptions from its
+cancellation handles as listener failures. It records them for admission
+recovery and logs them while continuing delivery. Applying this policy inside
+the work handle would hide the failure from a direct caller.
 
 ## 4. The two-way bridge of setFuture and cancel <a id="setfuture-cancel-bridge"></a>
 
@@ -287,7 +292,10 @@ If expiry precedes registration, bind resolves the cancellation path and
 cancels the bound work before returning, without arming a timer. Both the
 thread installing the timer and any thread waiting for installation or
 retirement MUST recheck the budget before admitting a ready result. If expiry
-wins during installation, release the handle when notification duties finish. A registration racing expiry MUST either
+wins during installation, release the handle when notification duties finish.
+Each scheduling attempt MUST sample the remaining budget on the shared
+clock. A zero delay confirms expiry immediately. Waiting for a later sample
+can lose that observation at signed wrap. A registration racing expiry MUST either
 participate in the broadcast or observe expiry itself. The first registration for a
 live finite deadline arms its timer. At most one timer per deadline may be effective
 at a time. Independent timers would duplicate scheduling and let notification order
@@ -338,9 +346,9 @@ have their own nonblocking limit and never run on its workers.
   time.  Exceptional pairing: the ancestor runtime owning the domain scheduler may already be
   closed (a cancelled execution still running and nesting submissions into another runtime),
   and its scheduler rejects new tasks; bind then falls back to the caller's live scheduler to
-  arm the deadline — when the ancestor retired on the real clock the delay value is still
-  valid, and a retired manual clock would never advance again, so the fallback cannot fire
-  later.
+  arm the deadline. Recompute the delay on the original clock after rejection.
+  Reusing the first delay would add the rejection time to the inherited budget.
+  At zero, confirm expiry without asking another scheduler to fire.
 - Shutdown MUST preserve a timer already accepted for a scope on a different
   runtime. The clock owner's timer drains accepted entries, even after the
   owner's action pool stops accepting work. If that pool rejects an accepted

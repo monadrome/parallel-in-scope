@@ -243,7 +243,7 @@ final class CancellationToken extends CancellationTarget {
     void cancelAll(List<? extends ListenableFuture<?>> inputs, boolean interrupt) {
         DeliveryErrors errors = new DeliveryErrors();
         for (ListenableFuture<?> input : inputs) {
-            errors.attempt(this, () -> input.cancel(interrupt));
+            errors.attemptInput(this, () -> input.cancel(interrupt));
         }
         errors.rethrow();
     }
@@ -664,8 +664,14 @@ final class CancellationToken extends CancellationTarget {
         private @Nullable Throwable first;
 
         void attempt(CancellationToken token, Runnable action) {
+            attemptInput(token, () -> token.runListener(action));
+        }
+
+        // The work handle reports a refused interrupt to its own caller. Only an enclosing
+        // token broadcast applies the listener policy for runtime exceptions.
+        void attemptInput(CancellationToken token, Runnable action) {
             try {
-                token.runListener(action);
+                action.run();
             } catch (Throwable failure) {
                 token.rememberCancellationFailure();
                 if (first == null) {
