@@ -31,13 +31,18 @@ class FailurePreservingFutureTest {
                 return "test";
             }
         };
+        var recovery = new CancellationTarget.Recovery();
+        var observedBeforeListenerFailure = new AtomicReference<Boolean>();
         task.addListener(
                 () -> {
+                    observedBeforeListenerFailure.set(recovery.failed);
                     throw second;
                 },
                 Runnable::run);
 
-        assertThatThrownBy(() -> task.cancel(true)).isSameAs(first);
+        assertThatThrownBy(() -> task.observeCancellation(recovery, () -> task.cancel(true)))
+                .isSameAs(first);
+        assertThat(observedBeforeListenerFailure).hasValue(true);
         assertThat(first.getSuppressed()).containsExactly(second);
         assertThat(task.cancel(true)).isFalse();
     }

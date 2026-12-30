@@ -59,6 +59,27 @@ class BatchRaceFreezeOrderTest {
     }
 
     @Test
+    void raceCancellationInterruptsCandidatesBeforeItsFirstListener() {
+        var token = CancellationToken.create();
+        var first = new SettlementPromise();
+        var second = new SettlementPromise();
+        var batch = PreparedStates.batchOver(token, List.of(first, second));
+        var interrupted = new AtomicReference<List<Boolean>>();
+        var race = PreparedStates.raceOver(
+                token,
+                batch,
+                1,
+                timer,
+                () -> interrupted.set(List.of(first.wasInterrupted(), second.wasInterrupted())));
+
+        token.cancel();
+
+        assertThat(race.isCancelled()).isTrue();
+        assertThat(interrupted).hasValue(List.of(true, true));
+        assertThat(race.winnerIndices()).isEmpty();
+    }
+
+    @Test
     void theFreezeWaitsForTheRaceToCommitTheToken() throws Exception {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> element = SettableFuture.create();
