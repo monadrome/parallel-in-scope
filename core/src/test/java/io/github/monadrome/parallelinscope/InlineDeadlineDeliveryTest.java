@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -30,6 +31,7 @@ final class InlineDeadlineDeliveryTest {
         var request = SettableFuture.<Void>create();
         var ready = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var delivered = new CountDownLatch(1);
         var events = new ConcurrentLinkedQueue<String>();
         var nested = new CompletableFuture<TaskBatchResult<Integer>>();
         var shorter = Duration.ofSeconds(1);
@@ -55,6 +57,10 @@ final class InlineDeadlineDeliveryTest {
                                     }
                                 })
                                 .runAll());
+                        // The inner interrupt can wake this mapper before cancellation reaches
+                        // its own future. Hold the return so a legitimate success cannot win.
+                        assertThat(Uninterruptibles.awaitUninterruptibly(delivered, 10, SECONDS))
+                                .isTrue();
                         return value;
                     })
                     .runAll());
@@ -63,6 +69,7 @@ final class InlineDeadlineDeliveryTest {
             assertThat(fixture.clock.pendingHandles()).isEqualTo(2);
             assertThat(events).isEmpty();
             assertThat(request.set(null)).isTrue();
+            delivered.countDown();
 
             // Let the interrupt close the registration before the delayed alarm can cover a missed abort.
             var outer = run.get(5, SECONDS);
@@ -77,6 +84,7 @@ final class InlineDeadlineDeliveryTest {
             assertThat(events).containsExactly("abort", "interrupted");
             assertThat(fixture.clock.pendingHandles()).isZero();
         } finally {
+            delivered.countDown();
             release.countDown();
             caller.shutdownNow();
         }
