@@ -78,6 +78,13 @@ its success toward the combine. The last success can run the combine inline
 and delay every later listener, including the member's own join callback.
 Committing through the same token in the early observer preserves the first
 decision and avoids a second aggregate over all ordinary members.
+
+Retirement detaches the registration before cancelling the timer handle.
+If cancellation of the handle throws after completion won, report the cleanup
+failure through the listener failure path and still count the success. Letting
+the failure escape here can strand a declared combine. Cancellation delivery
+keeps its own error reporting rules.
+
 A delayed notification MUST NOT use that member to time out the group. If the
 member commits `TIMEOUT` first, it reports the timeout to its group under either
 join policy. The group commits `TIMEOUT` if still running and propagates to
