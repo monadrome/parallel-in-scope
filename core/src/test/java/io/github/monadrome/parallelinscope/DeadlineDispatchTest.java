@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
@@ -29,6 +30,24 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineDispatchTest {
+    @Test
+    void aFailedHandleInstallationReleasesTheQueuedTimer() throws Exception {
+        try (var runtime = ParRuntime.builder().build()) {
+            var timer = PreparedStates.deadlineTimer(runtime);
+            var failure = new OutOfMemoryError("timer handle allocation failed");
+            try (var ignored = mockConstruction(DeadlineDispatch.class, (value, context) -> {
+                throw failure;
+            })) {
+                assertThatThrownBy(() ->
+                                runtime.timeoutScheduler().schedule(() -> {}, 1, java.util.concurrent.TimeUnit.DAYS))
+                        .hasRootCause(failure);
+            }
+            runtime.close();
+            assertThat(timer.getQueue()).isEmpty();
+            assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void retryDeliversTheTimeoutAfterACheckpointBeatsTheAlarm(JoinPolicy policy) throws Exception {

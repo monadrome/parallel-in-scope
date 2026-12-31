@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +27,32 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class DeadlineRegistrationTest {
+    @Test
+    void aFailedAlarmAllocationCannotStrandTheNextRegistration() throws Exception {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker());
+        var failed = new CancellationToken(parent);
+        var unavailable = new OutOfMemoryError("alarm allocation failed");
+        // Fail construction itself, before any scheduler call can fail.
+        var alarm = Class.forName(Deadline.class.getName() + "$Alarm");
+        try (var ignored = mockConstruction(alarm, (value, context) -> {
+            throw unavailable;
+        })) {
+            assertThatThrownBy(() -> ScopeJoin.bind(
+                            failed, List.of(SettableFuture.create()), Futures.immediateVoidFuture(), clock.scheduler()))
+                    .hasRootCause(unavailable);
+        } finally {
+            failed.releaseDeadline();
+        }
+        var sibling = new CancellationToken(parent);
+        var work = SettableFuture.<Void>create();
+        bindOnAnotherThread(sibling, work, clock);
+        assertEquals(1, clock.pendingHandles());
+        assertTrue(work.set(null));
+        assertEquals(State.COMPLETED, sibling.state());
+        assertEquals(0, clock.pendingHandles());
+    }
+
     @Test
     void aChildJoiningAnActiveAlarmRechecksExpiryBeforeAcceptingSuccess() {
         var clock = new ManualClock();

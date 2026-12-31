@@ -60,12 +60,16 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
                 accepted.set(null);
             }
         };
+        ScheduledFuture<?> attempts = null;
         try {
-            return new DeadlineDispatch(
-                    accepted,
-                    timer.scheduleWithFixedDelay(attempt, unit.toNanos(delay), RETRY_NANOS, TimeUnit.NANOSECONDS));
+            attempts = timer.scheduleWithFixedDelay(attempt, unit.toNanos(delay), RETRY_NANOS, TimeUnit.NANOSECONDS);
+            return new DeadlineDispatch(accepted, attempts);
         } catch (Throwable failure) {
             accepted.cancel(false);
+            // A failed handle construction may never have installed the cancellation listener.
+            if (attempts != null) {
+                attempts.cancel(false);
+            }
             throw failure;
         }
     }
