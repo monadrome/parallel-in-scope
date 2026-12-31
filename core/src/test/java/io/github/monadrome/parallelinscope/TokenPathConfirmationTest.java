@@ -23,8 +23,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TokenPathConfirmationTest {
@@ -255,6 +258,53 @@ class TokenPathConfirmationTest {
             assertEquals(TIMEOUT, member.state());
         } finally {
             hooks.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aCallerLimitCannotHideAShorterMembersTimeout(boolean timed) {
+        var ticker = new Ticker() {
+            int reads;
+
+            @Nullable
+            Runnable onWait;
+
+            @Override
+            public long read() {
+                // Let the entry check pass. Confirm the other member's timeout
+                // as the adapter samples the budget for its first JDK wait.
+                if (onWait != null && ++reads == 2) {
+                    onWait.run();
+                }
+                return reads < 2 ? 0 : 30;
+            }
+        };
+        var group = new CancellationToken(null, 100, ticker);
+        var shorter = new CancellationToken(group, 30);
+        shorter.escalateTimeoutToGroup();
+        var unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.inheritTimeout("waiting").spec(), 1)
+                .cancellationParent(group)
+                .deadlineCeilingNanos(100));
+        var task = new TaskExecutionContext(unit, 0, 0);
+        var previous = TaskExecutionContext.install(task);
+        try {
+            ticker.onWait = shorter::confirmDeadline;
+            if (timed) {
+                assertThrows(
+                        CheckpointCancellation.class,
+                        () -> Checkpoints.checkAwait(new CountDownLatch(1), Duration.ZERO));
+            } else {
+                assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkSleep(Duration.ZERO));
+            }
+            assertEquals(TIMEOUT, shorter.state());
+            assertEquals(TIMEOUT, group.state());
+            assertEquals(PROPAGATED_CANCELLED, unit.cancellationToken().state());
+            assertFalse(unit.cancellationToken().deadlineExpired());
+        } finally {
+            task.closeCancellationHooks();
+            TaskExecutionContext.restore(previous);
         }
     }
 
