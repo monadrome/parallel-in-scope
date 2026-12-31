@@ -78,13 +78,15 @@ class C0260BroadcastMonitorContractTest {
         ListenableFuture<Boolean> signal = new SimpleForwardingListenableFuture<Boolean>(request) {
             @Override
             public void addListener(Runnable listener, Executor executor) {
-                super.addListener(() -> {
-                    try {
-                        listener.run();
-                    } catch (Throwable failure) {
-                        escaped.complete(failure);
-                    }
-                }, executor);
+                super.addListener(
+                        () -> {
+                            try {
+                                listener.run();
+                            } catch (Throwable failure) {
+                                escaped.complete(failure);
+                            }
+                        },
+                        executor);
             }
         };
 
@@ -103,8 +105,8 @@ class C0260BroadcastMonitorContractTest {
         try (ParRuntime runtime = ParRuntime.builder().register(id, workers).build()) {
             try {
                 Par par = runtime.par(id);
-                Future<TaskGroupResult<Void>> group = callers.submit(() ->
-                        runtime.group("independent-broadcast", Duration.ofMinutes(3))
+                Future<TaskGroupResult<Void>> group =
+                        callers.submit(() -> runtime.group("independent-broadcast", Duration.ofMinutes(3))
                                 .joinPolicy(JoinPolicy.AWAIT_ALL)
                                 .closeGrace(Duration.ZERO)
                                 .cancelOn(signal)
@@ -121,7 +123,8 @@ class C0260BroadcastMonitorContractTest {
                         synchronized (refusals.get(2)) {
                             refuseInterrupts.set(true);
                             delivery = callers.submit(() -> request.set(Boolean.TRUE));
-                            assertTrue(attempted.await(WAIT_SECONDS, SECONDS),
+                            assertTrue(
+                                    attempted.await(WAIT_SECONDS, SECONDS),
                                     "All three workers must be reached while the error monitors are held");
                         }
                     }
@@ -129,7 +132,8 @@ class C0260BroadcastMonitorContractTest {
 
                 assertEquals(Boolean.TRUE, delivery.get(WAIT_SECONDS, SECONDS));
                 Throwable primary = escaped.get(WAIT_SECONDS, SECONDS);
-                assertTrue(refusals.stream().anyMatch(refusal -> refusal == primary),
+                assertTrue(
+                        refusals.stream().anyMatch(refusal -> refusal == primary),
                         "The listener must escape with an original refusal");
 
                 Throwable[] report = primary.getSuppressed();
@@ -139,7 +143,8 @@ class C0260BroadcastMonitorContractTest {
                     if (refusal == primary) {
                         assertSame(existingEntries.get(i), report[0]);
                     } else {
-                        assertTrue(report[1] == refusal || report[2] == refusal,
+                        assertTrue(
+                                report[1] == refusal || report[2] == refusal,
                                 "The other refusal must be directly suppressed");
                         Throwable[] retained = refusal.getSuppressed();
                         assertEquals(1, retained.length);
@@ -148,28 +153,29 @@ class C0260BroadcastMonitorContractTest {
                 }
 
                 TaskGroupResult<Void> result = group.get(WAIT_SECONDS, SECONDS);
-                assertEquals(ScopeTermination.Kind.CANCELLED, result.termination().kind());
+                assertEquals(
+                        ScopeTermination.Kind.CANCELLED, result.termination().kind());
                 for (TaskKey<Integer> key : List.of(first, second, third)) {
-                    assertEquals(TaskTermination.Kind.CANCELLED,
-                            result.resultOf(key).termination().kind(), key.name());
+                    assertEquals(
+                            TaskTermination.Kind.CANCELLED,
+                            result.resultOf(key).termination().kind(),
+                            key.name());
                 }
                 assertFalse(result.executionExitConfirmed(), "Worker bodies are still gated");
             } finally {
                 refuseInterrupts.set(false);
                 releaseWorkers.countDown();
                 runtime.close();
-                assertTrue(runtime.awaitQuiescence(Duration.ofSeconds(WAIT_SECONDS)),
-                        "The closed runtime must drain");
+                assertTrue(runtime.awaitQuiescence(Duration.ofSeconds(WAIT_SECONDS)), "The closed runtime must drain");
                 assertFalse(workers.isShutdown(), "The worker executor is application-owned");
             }
         } finally {
             callers.shutdownNow();
             workers.shutdownNow();
             assertAll(
-                    () -> assertTrue(callers.awaitTermination(WAIT_SECONDS, SECONDS),
-                            "Caller executor must terminate"),
-                    () -> assertTrue(workers.awaitTermination(WAIT_SECONDS, SECONDS),
-                            "Worker executor must terminate"));
+                    () -> assertTrue(callers.awaitTermination(WAIT_SECONDS, SECONDS), "Caller executor must terminate"),
+                    () -> assertTrue(
+                            workers.awaitTermination(WAIT_SECONDS, SECONDS), "Worker executor must terminate"));
         }
     }
 }
