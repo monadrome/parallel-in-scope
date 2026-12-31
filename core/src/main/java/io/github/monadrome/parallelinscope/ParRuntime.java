@@ -889,14 +889,14 @@ public final class ParRuntime implements AutoCloseable {
         /**
          * Builds an immutable runtime without taking ownership of registered executors.
          *
-         * <p>Starts the deadline timer and checks its first handoff to an action worker.
+         * <p>Starts the deadline timer and checks that it can start an action worker.
          * Build outside requests in a non-daemon thread group. TTL inheritance is disabled on
          * the timer. Ordinary {@link InheritableThreadLocal} values must be safe to copy
          * on both the builder and timer threads. A startup failure propagates to the caller.
          *
          * @return a runtime bound to the registered application-owned executors
          * @throws IllegalStateException if built in a daemon thread group or the timer fails
-         *     to hand off startup work within ten seconds of starting the timer
+         *     to start its first worker within the ten-second startup budget
          * @throws SecurityException if a security manager denies the permission to stop the pool
          * @throws IllegalArgumentException if the configured default id is not registered, or a
          *     registered thread pool, including one behind a recognized TTL wrapper, uses {@link

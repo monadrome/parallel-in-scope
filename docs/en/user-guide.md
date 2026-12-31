@@ -73,16 +73,18 @@ For overloads, defaults and exceptions, use the Javadoc for your installed versi
 Build one [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java) at startup. Inject a `Par` for each downstream service. Two names on the same pool still compete for the same workers. [Choose a pool and rejection policy](reference/diagnostics.md#executor-registration) before setting per-request limits.
 
 Build outside requests in a non-daemon thread group. Each runtime starts
-one deadline timer and checks that it can dispatch to a reusable worker.
-The timer stays alive when idle. The worker can retire. If startup fails
-or the first handoff does not finish within ten seconds of starting the
-timer, `build()` fails. On older JDKs a security manager must allow
+one deadline timer and its first reusable worker. The timer stays alive
+when idle. The worker can retire. If either thread fails to start or
+the first worker misses its ten-second budget, `build()` fails. The
+budget starts after constructing the timer thread, before starting it. On older JDKs a security manager must allow
 `modifyThread` so the runtime can stop its pools. Registered executors
 remain yours to close.
 
 The timer disables TTL inheritance. Keep ordinary `InheritableThreadLocal`
 values off the startup thread unless they can be copied safely to the timer
-and again to workers. Tasks still capture their own TTL context.
+and again to workers. Tasks still capture their own TTL context. A TTL
+agent can also transmit context when an alarm is scheduled, including
+to a callback that runs after the runtime has closed.
 
 ```java
 ParRuntime global = ParRuntime.builder()
