@@ -376,6 +376,18 @@ and fail construction. Borrowed executors remain with their owners.
 A successful handoff cannot guarantee future thread creation. Per-task
 TTL capture and the retry policy for accepted alarms stay independent.
 
+Bind the factory to the checked thread group. On older JDKs a security
+manager can select a different group for the default factory. Clear TTL
+during submission too. With a TTL agent, disabling inheritance alone
+still allowed the builder's hooks to run on both workers.
+
+Start the timer before queueing the probe. A failed start then leaves an
+empty queue for orderly shutdown. If the handoff times out, cancel the
+probe without interrupting the timer. Interrupting a thread blocked in a
+channel read can run the application's blocking close on the builder.
+An inheritance hook already running on the timer can outlive the failed
+build until the application releases it.
+
 **Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
 timer thread. If submission or worker startup fails before handoff, the timer
 MUST retry while the alarm is still needed. This includes a failure to copy
