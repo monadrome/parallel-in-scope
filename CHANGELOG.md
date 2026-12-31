@@ -67,6 +67,9 @@
 
 ### Fixed
 
+- Holding a cancellation failure's monitor could stall the rest of the
+  broadcast when another action failed. Cancellation now attempts the
+  remaining work before attaching those failures.
 - A temporary failure to start a timeout worker could leave siblings
   running and the caller waiting after a checkpoint confirmed expiry.
   Timeout delivery now retries, including for alarms accepted before

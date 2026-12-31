@@ -413,6 +413,10 @@ thrown by a direct listener as that same task settles is recorded as a
 suppressed exception on the refusal. The scope handles failures from other
 workers separately.
 
+When several cancellation actions fail, the scope attempts the remaining
+work before attaching later failures to the first one. A thread holding
+that exception's monitor can still delay the return from cancellation.
+
 If nested work runs inline, cancellation attempts its active resource aborts
 before interrupting the shared worker through an enclosing wait. This order
 covers registrations completed before the abort pass began. If you are still

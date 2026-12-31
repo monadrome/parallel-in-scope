@@ -1,0 +1,147 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.SettableFuture;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+@Timeout(value = 15, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class CancellationDeliveryProgressTest {
+    enum Trigger {
+        REQUEST,
+        EXPIRY,
+        FAIL_FAST,
+        SKIP_COMBINE
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void childErrorsCannotHoldUpTheParentsDrain(Trigger trigger) throws Exception {
+        var clock = new ManualClock();
+        var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var decision = new SettlementPromise();
+        var remaining = new SettlementPromise();
+        var submission = new SettlementPromise();
+        var policy = trigger == Trigger.SKIP_COMBINE ? JoinPolicy.AWAIT_ALL : JoinPolicy.FAIL_FAST;
+        var work = ScopeJoin.bind(parent, List.of(decision, remaining), submission, clock.scheduler(), policy);
+        var first = new AssertionError("first");
+        var second = new AssertionError("second");
+        // The tree does not prescribe sibling order. Assign the errors in notification order.
+        var refusals = List.of(first, second).iterator();
+        for (int i = 0; i < 2; i++) {
+            var task = PreparedStates.bindSingleton(
+                    new CancellationToken(parent), Futures.immediateVoidFuture(), clock.scheduler());
+            task.addListener(
+                    () -> {
+                        throw refusals.next();
+                    },
+                    Runnable::run);
+        }
+        if (trigger == Trigger.SKIP_COMBINE) {
+            assertThat(decision.cancel(false)).isTrue();
+        }
+        Runnable cancel;
+        if (trigger == Trigger.REQUEST) {
+            cancel = parent::cancelFromCaller;
+        } else if (trigger == Trigger.EXPIRY) {
+            cancel = () -> clock.advance(Duration.ofNanos(7));
+        } else if (trigger == Trigger.FAIL_FAST) {
+            cancel = () -> decision.setException(new IllegalStateException("trigger"));
+        } else {
+            cancel = parent::failFastCancel;
+        }
+
+        assertDrainedBeforeSuppression(cancel, work, first, second);
+
+        assertThat(remaining.wasInterrupted()).isTrue();
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void completedChildHandoffCannotDelayParentCancellation(JoinPolicy policy) throws Exception {
+        var timer = new ManualClock().scheduler();
+        var parent = CancellationToken.create();
+        var child = new CancellationToken(parent);
+        var parentTask = new SettlementPromise();
+        var parentSubmission = new SettlementPromise();
+        var work = ScopeJoin.bind(parent, List.of(parentTask), parentSubmission, timer, policy);
+        var pending = SettableFuture.create();
+        var handoff = ScopeJoin.bind(child, List.of(Futures.immediateVoidFuture()), pending, timer, policy);
+        var first = new AssertionError("submission");
+        var second = new AssertionError("aggregate");
+        pending.addListener(
+                () -> {
+                    throw first;
+                },
+                Runnable::run);
+        handoff.addListener(
+                () -> {
+                    throw second;
+                },
+                Runnable::run);
+        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+        assertThat(handoff).isNotDone();
+
+        assertDrainedBeforeSuppression(parent::cancel, work, first, second);
+
+        assertThat(parentTask.wasInterrupted()).isTrue();
+        assertThat(parentSubmission.wasInterrupted()).isTrue();
+        assertThat(pending).isCancelled();
+        assertThat(handoff).isCancelled();
+        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+    }
+
+    @Test
+    void rethrowPreservesExistingFailuresAndAddsDistinctFailuresInOrder() {
+        var errors = new CancellationToken.DeliveryErrors();
+        var first = new AssertionError("first");
+        var prior = new AssertionError("existing");
+        var second = new AssertionError("second");
+        var third = new AssertionError("third");
+        first.addSuppressed(prior);
+
+        for (var failure : List.of(first, prior, first, second, second, third)) {
+            errors.record(failure);
+        }
+
+        assertThat(first.getSuppressed()).containsExactly(prior);
+        assertThat(assertThrows(AssertionError.class, errors::rethrow)).isSameAs(first);
+        assertThat(first.getSuppressed()).containsExactly(prior, second, third);
+    }
+
+    private static void assertDrainedBeforeSuppression(
+            Runnable cancel, ListenableFuture<?> work, AssertionError first, AssertionError second) throws Exception {
+        var drained = new CountDownLatch(1);
+        work.addListener(drained::countDown, Runnable::run);
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            // Throwable.getSuppressed and addSuppressed both acquire this exact monitor.
+            Future<AssertionError> outcome;
+            synchronized (first) {
+                outcome = executor.submit(() -> assertThrows(AssertionError.class, cancel::run));
+                assertThat(drained.await(2, TimeUnit.SECONDS))
+                        .as("parent work completed while the first error is locked")
+                        .isTrue();
+            }
+            assertThat(outcome.get(2, TimeUnit.SECONDS)).isSameAs(first);
+            assertThat(first.getSuppressed()).containsExactly(second);
+        } finally {
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(3, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+}

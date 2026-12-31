@@ -612,6 +612,16 @@ on the error path. Deferring errors only between tokens leaves the callback
 that won the decision unable to finish its obligations. A failed interrupt also has its own
 [task notification rule](interruption-contract.md#cancel-interrupt-delivery).
 
+The broadcast MUST collect escaping failures by reference. It MUST NOT read
+or modify their suppressed exceptions until it has attempted all the work
+above, including pending submissions on expiry. A completed child's handoff
+and a deciding callback's descendant pass share the enclosing collection.
+Attaching failures at either inner boundary could block the remaining work
+on an exception monitor held by application code. Final attachment preserves
+encounter order and skips duplicates by identity. It can delay the return
+to the caller. This rule covers aggregation across independent actions in
+one broadcast. The task notification rule above still applies within a task.
+
 A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has
 committed `TIMEOUT`, the group MUST include that member in its listener pass.
