@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
@@ -41,6 +42,28 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineDispatchTest {
+    @Test
+    void instrumentedStartupSubmissionCannotCaptureBuilderTtl() throws Exception {
+        var ttl = new TransmittableThreadLocal<String>();
+        var submitted = new CompletableFuture<String>();
+        ttl.set("builder");
+        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                    doReturn(true).when(timer).prestartCoreThread();
+                    doAnswer(invocation -> {
+                                submitted.complete(ttl.get());
+                                return Futures.immediateVoidFuture();
+                            })
+                            .when(timer)
+                            .submit(any(Runnable.class));
+                });
+                var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
+            assertThat(submitted.get(1, SECONDS)).isNull();
+            assertThat(ttl.get()).isEqualTo("builder");
+        } finally {
+            ttl.remove();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aFailedDeadlineWorkerExitsWhileTheApplicationOwnsTheExceptionMonitor(boolean fallback) throws Exception {
@@ -107,9 +130,10 @@ class DeadlineDispatchTest {
         Future<?> pending = mock(Future.class);
         Exception cause = timeout ? new TimeoutException("startup") : new Exception("checked factory failure");
         doThrow(timeout ? cause : new ExecutionException(cause)).when(pending).get(SECONDS.toNanos(10), NANOSECONDS);
-        try (var timers = mockConstruction(
-                        ScheduledThreadPoolExecutor.class,
-                        (timer, context) -> doReturn(pending).when(timer).submit(any(Runnable.class)));
+        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                    doReturn(true).when(timer).prestartCoreThread();
+                    doReturn(pending).when(timer).submit(any(Runnable.class));
+                });
                 var actions = mockConstruction(ThreadPoolExecutor.class)) {
             assertThatThrownBy(() -> ParRuntime.builder()
                             .announcements(Runnable::run)
@@ -117,7 +141,11 @@ class DeadlineDispatchTest {
                             .close())
                     .isInstanceOf(IllegalStateException.class)
                     .hasCause(cause);
-            verify(timers.constructed().get(0)).shutdownNow();
+            if (timeout) {
+                verify(pending).cancel(false);
+            }
+            verify(timers.constructed().get(0)).shutdown();
+            verify(timers.constructed().get(0), never()).shutdownNow();
             verify(actions.constructed().get(0)).shutdown();
         }
     }

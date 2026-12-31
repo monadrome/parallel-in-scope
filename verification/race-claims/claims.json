@@ -8,7 +8,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntimeDeadlines.java",
       "mutations": [
         {
-          "find": "Announcements.preservingInterrupt(this::start);",
+          "find": "Announcements.preservingInterrupt(() -> start(timer));",
           "replace": "// Defer thread creation to the first scheduling request."
         }
       ],

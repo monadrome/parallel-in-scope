@@ -5,6 +5,7 @@ import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.Uninterruptibles.getUninterruptibly;
 
+import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
@@ -16,6 +17,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -36,7 +38,12 @@ final class ParRuntimeDeadlines {
      * the startup failure. An injected clock stays borrowed and needs no runtime timer thread.
      */
     ParRuntimeDeadlines(@Nullable ScheduledExecutorService injected, Announcements announcements) {
+        // Bind both services to the group checked below, including on older JDKs where
+        // the default factory can select a different group through a security manager.
+        ThreadGroup group = Thread.currentThread().getThreadGroup();
         ThreadFactory factory = new ThreadFactoryBuilder()
+                .setThreadFactory(command -> new Thread(group, command, "ParRuntime-services"))
+                .setPriority(Thread.NORM_PRIORITY)
                 .setNameFormat("ParRuntime-services-%d")
                 .setUncaughtExceptionHandler((worker, failure) -> CancellationTarget.warnFailure(
                         ParRuntime.LOGGER, "Runtime service worker failed with", failure))
@@ -56,12 +63,11 @@ final class ParRuntimeDeadlines {
         try {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
             // A failed Thread constructor can strand a reservation in a disposable group.
-            checkState(
-                    !Thread.currentThread().getThreadGroup().isDaemon(),
-                    "build the runtime outside a daemon thread group");
-            Announcements.preservingInterrupt(this::start);
+            checkState(!group.isDaemon(), "build the runtime outside a daemon thread group");
+            Announcements.preservingInterrupt(() -> start(timer));
         } catch (Throwable failure) {
-            ParRuntime.cleanupAfterFailure(timerService::shutdownNow);
+            // Interrupting a copy in progress can run a blocking channel close on the builder.
+            ParRuntime.cleanupAfterFailure(timerService::shutdown);
             ParRuntime.cleanupAfterFailure(timeoutActionPool::shutdown);
             throw failure;
         }
@@ -72,14 +78,20 @@ final class ParRuntimeDeadlines {
      * but before its cancellation handle is returned. A second inheritance, from the timer to
      * an action worker, can independently fail. Exercise that handoff without the retry loop.
      */
-    private void start() {
+    private void start(ScheduledThreadPoolExecutor timer) {
+        // Fail before enqueueing anything so orderly shutdown works even without a worker.
+        checkState(timer.prestartCoreThread(), "deadline timer did not start");
+        // The TTL agent can capture at submission independently of thread inheritance.
+        Future<?> handoff =
+                Transmitter.runSupplierWithClear(() -> timer.submit(() -> timeoutActionPool.execute(() -> {})));
         try {
-            getUninterruptibly(timerService.submit(() -> timeoutActionPool.execute(() -> {})), 10, TimeUnit.SECONDS);
+            getUninterruptibly(handoff, 10, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {
             Throwable cause = verifyNotNull(failure.getCause());
             Throwables.throwIfUnchecked(cause);
             throw new IllegalStateException("deadline worker startup failed", cause);
         } catch (TimeoutException timeout) {
+            handoff.cancel(false);
             throw new IllegalStateException("deadline worker startup did not finish within 10 seconds", timeout);
         }
     }
