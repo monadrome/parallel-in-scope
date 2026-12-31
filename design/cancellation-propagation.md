@@ -352,13 +352,29 @@ when the clock wraps during the read. Transferring the parent's timer to one chi
 other branches and children created after release.
 
 **Timer startup.** A runtime MUST start its own deadline timer before
-returning from construction, with TTL inheritance disabled. If startup
-fails, fail construction and retire the owned services. Borrowed executors
-remain with their owners. This costs one daemon even for an idle runtime.
+returning from construction, with TTL inheritance disabled. The timer MUST
+hand off one empty action to the real worker pool before admitting requests.
 A lazy start could copy the first request into later timeout workers or
-fail after the queue accepts an entry but before the caller gets a handle.
-Ordinary inheritable values can still come from the construction thread.
-Build outside requests. This has no effect on per-task TTL capture.
+fail after the queue accepts an alarm but before the caller gets a handle.
+Starting just the timer misses an inherited value that refuses a second
+copy. Retrying that copy indefinitely would leave every timeout pending.
+
+Build outside requests. Ordinary inheritable values must be safe to copy
+on the builder and timer threads without waiting for the builder to return.
+Java 8 has no public switch to suppress every such value. Reject construction
+in a daemon thread group before reserving a thread. A failed constructor
+could otherwise prevent automatic group destruction on older JDKs.
+Moving the thread to an ancestor would escape application ownership.
+
+The timer stays alive while idle. The initial action worker can service
+later alarms and ages out with the cached pool. Wait at most ten seconds
+after submitting the startup handoff, preserving caller interruption.
+That bound keeps an inheritance hook waiting on the builder from holding
+the caller forever. It does not cover synchronous thread construction on
+the caller. On startup failure, request shutdown of all owned services
+and fail construction. Borrowed executors remain with their owners.
+A successful handoff cannot guarantee future thread creation. Per-task
+TTL capture and the retry policy for accepted alarms stay independent.
 
 **Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
 timer thread. If submission or worker startup fails before handoff, the timer

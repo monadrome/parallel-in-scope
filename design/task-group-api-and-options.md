@@ -293,8 +293,9 @@ so applications can route failures, warnings and debug output independently.
   Java 8, 11 and 17, a failed or discarded unstarted thread can keep
   a daemon thread group alive. Even the first constructor can fail
   while copying inherited values, after the JVM reserves the thread.
-  Skip this worker in a daemon thread group. Moving it to an ancestor
-  would escape the application's thread group.
+  Skip this worker in a daemon thread group. The required deadline
+  timer rejects that construction for the same reason. Moving workers
+  to an ancestor would escape the application's thread group.
 - A terminal caller MUST NOT invoke application inheritance hooks,
   capture request TTL for logging or query the caller's overridable
   `isInterrupted()` during diagnostic handoff. Each can wait on a
