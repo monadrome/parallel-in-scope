@@ -1498,6 +1498,22 @@
       "note": "The direct combine advances past the successful member cutoff while the group still has time. Neither policy may cancel the group or keep the member timer armed."
     },
     {
+      "id": "refusal-keeps-listener-error",
+      "protocol": "FailurePreservingFuture.Completion.cancel",
+      "claim": "When a worker refuses interruption before a settlement listener throws, scope delivery isolates the runtime refusal with that same task's later error suppressed.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
+      "mutations": [
+        {
+          "find": "                ParRuntime.suppressCleanupFailure(interruptFailure, failure);",
+          "replace": "                throw failure;"
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#aScopeLogsTheRefusalWithItsOwnTasksListenerError",
+      "expect": "failure",
+      "note": "Replacing the original refusal with the listener error makes the error escape the request callback under both join policies."
+    },
+    {
       "id": "refused-interrupt-preserves-settlement",
       "protocol": "FailurePreservingFuture.Completion.cancel",
       "claim": "An interrupt failure reaches the winning cancellation call only after the task has notified settlement listeners. A reentrant cancellation cannot take that failure.",

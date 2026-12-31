@@ -398,6 +398,12 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 If registering the signal throws, the call releases its prepared work and rethrows the original exception. The library leaves the signal under your control.
 
+If a custom worker throws `SecurityException` from `interrupt()`, check the
+cancellation log even when completing the signal returns normally. An error
+thrown by a direct listener as that same task settles is recorded as a
+suppressed exception on the refusal. The scope handles failures from other
+workers separately.
+
 If nested work runs inline, cancellation attempts its registered resource
 aborts before interrupting the shared worker through an enclosing wait.
 If startup fails during cancellation, the submitting thread can run any remaining

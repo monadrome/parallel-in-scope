@@ -200,11 +200,17 @@ through Guava and cancels the individual signals itself. It uses the same
 as a task to finish notifying listeners before reporting a refusal.
 A direct call to cancel the work handle receives the first refusal, including
 a runtime exception, with later distinct failures suppressed in order. During
-a token broadcast, ordinary joins and races MUST instead apply the listener
-policy to each refusal before choosing which failure escapes. Record runtime
-exceptions for admission recovery and log them. Keep checked exceptions and
-errors for the [delivering caller](#token-commit). Suppressing an error on a
-runtime exception first would hide both when the listener logs the exception.
+a token broadcast, ordinary joins and races MUST apply the listener policy
+separately to the primary failure from each input. Record runtime exceptions
+for admission recovery and log them. Keep primary checked exceptions and
+errors for the [delivering caller](#token-commit). A runtime refusal from
+one worker MUST NOT hide an error from another worker.
+
+Within one task, a settlement listener can throw after its worker refuses
+interruption. The [task notification rule](interruption-contract.md#cancel-interrupt-delivery)
+keeps that later failure suppressed on the refusal. The scope handles the
+pair once. If the refusal is a runtime exception, the signal caller can
+return normally even though the log contains the listener error.
 An application signal may itself catch exceptions after the callback throws.
 For example, Guava logs checked exceptions from a direct listener.
 
