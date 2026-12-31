@@ -126,7 +126,9 @@
   Build at application startup in a non-daemon thread group without
   request state. Ordinary inheritable values must tolerate copying to
   both the timer and its workers. A daemon thread group, startup failure
-  or a handoff still pending ten seconds after submission fails construction.
+  or a handoff still pending ten seconds after timer startup fails construction.
+  On older JDKs the builder also checks the pool shutdown permission
+  (`modifyThread`) before starting the timer.
   Registered executors remain application-owned.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept

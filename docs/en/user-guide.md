@@ -75,8 +75,10 @@ Build one [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v
 Build outside requests in a non-daemon thread group. Each runtime starts
 one deadline timer and checks that it can dispatch to a reusable worker.
 The timer stays alive when idle. The worker can retire. If startup fails
-or the first handoff does not finish within ten seconds of submission,
-`build()` fails. Registered executors remain yours to close.
+or the first handoff does not finish within ten seconds of starting the
+timer, `build()` fails. On older JDKs a security manager must allow
+`modifyThread` so the runtime can stop its pools. Registered executors
+remain yours to close.
 
 The timer disables TTL inheritance. Keep ordinary `InheritableThreadLocal`
 values off the startup thread unless they can be copied safely to the timer

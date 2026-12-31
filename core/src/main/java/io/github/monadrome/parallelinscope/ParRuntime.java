@@ -896,7 +896,8 @@ public final class ParRuntime implements AutoCloseable {
          *
          * @return a runtime bound to the registered application-owned executors
          * @throws IllegalStateException if built in a daemon thread group or the timer fails
-         *     to hand off startup work within ten seconds after submission
+         *     to hand off startup work within ten seconds of starting the timer
+         * @throws SecurityException if a security manager denies the permission to stop the pool
          * @throws IllegalArgumentException if the configured default id is not registered, or a
          *     registered thread pool, including one behind a recognized TTL wrapper, uses {@link
          *     ThreadPoolExecutor.DiscardPolicy} or {@link ThreadPoolExecutor.DiscardOldestPolicy}
