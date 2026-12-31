@@ -571,7 +571,7 @@ final class CancellationToken extends CancellationTarget {
                     }
                     source = group;
                 }
-                if (source.collect(affected)) {
+                if (source.claimBranch(affected)) {
                     roots.add(source);
                 }
             }
@@ -608,7 +608,7 @@ final class CancellationToken extends CancellationTarget {
      */
     private void firePendingAborts() {
         List<CancellationToken> affected = new ArrayList<>();
-        collectBranches(affected, false);
+        collectBranches(affected, BranchPass.FIND_ABORTS);
         for (CancellationToken node : affected) {
             for (Consumer<State> listener : node.stateListeners) {
                 if (listener instanceof CancellationHooks) {
@@ -694,23 +694,38 @@ final class CancellationToken extends CancellationTarget {
 
     private void deliverCancellation(DeliveryErrors errors) {
         List<CancellationToken> affected = new ArrayList<>();
-        if (collect(affected)) {
+        if (claimBranch(affected)) {
             firePendingAborts();
             deliver(affected, Collections.emptyList(), errors);
         }
     }
 
     /** Reserve ordinary notification once. A competing rollback can still reach armed aborts. */
-    private boolean collect(List<CancellationToken> affected) {
+    private boolean claimBranch(List<CancellationToken> affected) {
         if (!delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
             return false;
         }
-        collectBranches(affected, true);
+        collectBranches(affected, BranchPass.CLAIM_NOTIFICATIONS);
         return true;
     }
 
-    /** Rollback can visit the same branches without taking over another thread's delivery. */
-    private void collectBranches(List<CancellationToken> affected, boolean claimDelivery) {
+    /** Both passes publish the same decisions. Only the notification pass takes ownership. */
+    private enum BranchPass {
+        FIND_ABORTS,
+        CLAIM_NOTIFICATIONS;
+
+        boolean include(CancellationToken child, State decision) {
+            if (this == FIND_ABORTS) {
+                // Even a deciding join can share a worker with an enclosing wait window.
+                return decision.shouldInterruptCurrentThread();
+            }
+            return decision.broadcasterCancelsBinding()
+                    && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED);
+        }
+    }
+
+    /** Append only this root's branch. An expiry snapshot can already contain other roots. */
+    private void collectBranches(List<CancellationToken> affected, BranchPass pass) {
         int start = affected.size();
         affected.add(this);
         for (int i = start; i < affected.size(); i++) {
@@ -718,12 +733,7 @@ final class CancellationToken extends CancellationTarget {
             for (CancellationToken child : node.children) {
                 child.publish(PROPAGATED_CANCELLED);
                 State decision = child.state();
-                if (!claimDelivery) {
-                    if (decision.shouldInterruptCurrentThread()) {
-                        affected.add(child);
-                    }
-                } else if ((decision == PROPAGATED_CANCELLED || decision == TIMEOUT || decision == CANCELLED)
-                        && child.delivery.compareAndSet(Delivery.PENDING, Delivery.CLAIMED)) {
+                if (pass.include(child, decision)) {
                     affected.add(child);
                 }
             }
@@ -755,9 +765,7 @@ final class CancellationToken extends CancellationTarget {
         }
         children.clear();
         delivery.set(Delivery.DRAINABLE);
-        State committed = state();
-        // A deciding aggregate (including a race) has its own completion-before-drain order.
-        if (committed == PROPAGATED_CANCELLED || committed == TIMEOUT || committed == CANCELLED) {
+        if (state().broadcasterCancelsBinding()) {
             cancelBinding(errors);
         }
         delivery.set(Delivery.FINISHED);
@@ -874,6 +882,11 @@ final class CancellationToken extends CancellationTarget {
         CANCELLED,
         /** The parent token was cancelled. */
         PROPAGATED_CANCELLED;
+
+        /** A fail-fast join or deciding race must publish its own result before draining work. */
+        boolean broadcasterCancelsBinding() {
+            return this == PROPAGATED_CANCELLED || this == TIMEOUT || this == CANCELLED;
+        }
 
         /** Returns whether this state requires interruption. */
         boolean shouldInterruptCurrentThread() {

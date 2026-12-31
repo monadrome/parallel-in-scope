@@ -607,7 +607,11 @@ order. A child that committed its own timeout or request MUST remain reachable
 from a live enclosing cancellation through listener notification. Detaching at
 publication or on claiming delivery could hide a resource while its publisher
 is paused. An enclosing broadcaster may claim a pending child notification
-without replacing the child's decision. A deciding join retains its own drain.
+without replacing the child's decision. The same rule governs claiming a
+child and cancelling its binding. Both belong to the broadcaster for
+`PROPAGATED_CANCELLED`, `TIMEOUT` and `CANCELLED`. A join deciding
+`FAIL_FAST` or `QUORUM_REACHED` retains its own drain. The abort pass visits
+all interrupting decisions, including those joins, without claiming notification.
 When another thread owns notification, help only the individually claimed
 aborts. Never repeat an ordinary listener or wait for a claimed callback to
 return. Waiting could block cancellation behind an arbitrary callback.
