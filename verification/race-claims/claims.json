@@ -977,8 +977,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work, errors));",
-          "replace": "        boolean won = commit.tryCommit(decision);\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        if (won) {\n            errors.attempt(this, () -> drain(work, errors));\n        }"
+          "find": "        errors.attempt(this, () -> commit.tryCommit(decision, errors));\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        errors.attempt(this, () -> drain(work, errors));",
+          "replace": "        boolean won = commit.tryCommit(decision, errors);\n        if (publish != null) {\n            errors.attempt(this, publish);\n        }\n        if (won) {\n            errors.attempt(this, () -> drain(work, errors));\n        }"
         }
       ],
       "expect": "failure",
@@ -1249,8 +1249,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            firePendingAborts();\n            deliver(affected, Collections.emptyList());",
-          "replace": "            deliver(affected, Collections.emptyList());"
+          "find": "            firePendingAborts();\n            deliver(affected, Collections.emptyList(), errors);",
+          "replace": "            deliver(affected, Collections.emptyList(), errors);"
         }
       ],
       "tests": "InlineDeadlineDeliveryTest#enclosingGetCannotInterruptAnInlineResourceBeforeItsAbort",
@@ -1409,8 +1409,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            errors.attempt(this, this::deliverCancellation);\n            cancelBinding(errors);",
-          "replace": "            errors.attempt(this, this::deliverCancellation);\n            futureToken.cancel(true);"
+          "find": "            errors.attempt(this, () -> deliverCancellation(errors));\n            cancelBinding(errors);",
+          "replace": "            errors.attempt(this, () -> deliverCancellation(errors));\n            futureToken.cancel(true);"
         }
       ],
       "tests": "SharedDeadlineSubmissionTest#awaitAllSkipsTheCombineAndReleasesSubmissionWhileTheLastRefillIsBlocked",
@@ -1562,6 +1562,22 @@
       "note": "Let the first error escape immediately. The submission stays pending, the token keeps its binding and later cleanup failures are lost."
     },
     {
+      "id": "broadcast-drains-before-suppression",
+      "protocol": "CancellationToken.DeliveryErrors",
+      "claim": "A broadcast must attempt outstanding cancellation work before attaching later failures to the first escaping failure.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                later.add(failure);",
+          "replace": "                ParRuntime.suppressCleanupFailure(first, failure);"
+        }
+      ],
+      "tests": "CancellationDeliveryProgressTest#childErrorsCannotHoldUpTheParentsDrain+completedChildHandoffCannotDelayParentCancellation",
+      "expect": "failure",
+      "note": "Restore eager suppression. Holding the first failure's monitor then blocks cancellation before the parent drains."
+    },
+    {
       "id": "expiry-during-clock-sample",
       "protocol": "Deadline.remaining",
       "claim": "A clock sample crossing confirmation and signed wrap cannot restore a positive budget.",
@@ -1585,7 +1601,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        errors.attempt(this, () -> commit.tryCommit(decision));",
+          "find": "        errors.attempt(this, () -> commit.tryCommit(decision, errors));",
           "replace": "        commit.tryCommit(decision);"
         }
       ],
@@ -1633,7 +1649,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            errors.attempt(this, this::deliverCancellation);",
+          "find": "            errors.attempt(this, () -> deliverCancellation(errors));",
           "replace": "            deliverCancellation();"
         }
       ],

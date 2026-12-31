@@ -200,7 +200,12 @@ final class CancellationToken extends CancellationTarget {
     /** A binding may compete with cancellation only through this token's single transition. */
     @FunctionalInterface
     interface Commit {
-        boolean tryCommit(State terminal);
+        /** A deciding callback owns delivery errors through publication and its own drain. */
+        boolean tryCommit(State terminal, @Nullable DeliveryErrors owner);
+
+        default void tryCommit(State terminal) {
+            tryCommit(terminal, null);
+        }
     }
 
     /**
@@ -247,7 +252,7 @@ final class CancellationToken extends CancellationTarget {
     /** A descendant may refuse interruption after this decision has already won. */
     void decide(Commit commit, State decision, @Nullable Runnable publish, ListenableFuture<?> work) {
         DeliveryErrors errors = new DeliveryErrors();
-        errors.attempt(this, () -> commit.tryCommit(decision));
+        errors.attempt(this, () -> commit.tryCommit(decision, errors));
         if (publish != null) {
             errors.attempt(this, publish);
         }
@@ -386,13 +391,17 @@ final class CancellationToken extends CancellationTarget {
 
     /** A completed scope can still owe its final submission signal. */
     private void cancelPendingSubmission() {
+        DeliveryErrors errors = new DeliveryErrors();
+        cancelPendingSubmission(errors);
+        errors.rethrow();
+    }
+
+    private void cancelPendingSubmission(DeliveryErrors errors) {
         ListenableFuture<?> work = boundWork;
         if (work != null && state() == COMPLETED) {
-            DeliveryErrors errors = new DeliveryErrors();
             errors.attempt(this, () -> ScopeJoin.cancelWork(work, errors));
             // A failing cancellation can skip the aggregate's completion listener.
             errors.attempt(this, this::retireIfSettled);
-            errors.rethrow();
         }
     }
 
@@ -427,7 +436,7 @@ final class CancellationToken extends CancellationTarget {
             // No deciding callback will drain a skipped combine. Its owner must finish
             // both handles even if a still-running descendant refuses interruption.
             DeliveryErrors errors = new DeliveryErrors();
-            errors.attempt(this, this::deliverCancellation);
+            errors.attempt(this, () -> deliverCancellation(errors));
             cancelBinding(errors);
             errors.rethrow();
         }
@@ -563,7 +572,9 @@ final class CancellationToken extends CancellationTarget {
         for (CancellationToken root : roots) {
             root.firePendingAborts();
         }
-        deliver(affected, participants);
+        DeliveryErrors errors = new DeliveryErrors();
+        deliver(affected, participants, errors);
+        errors.rethrow();
     }
 
     /** Rollback can remove the last alarm before it delivers a checkpoint's decision. */
@@ -648,6 +659,10 @@ final class CancellationToken extends CancellationTarget {
     }
 
     private boolean transitionTo(State terminal) {
+        return transitionTo(terminal, null);
+    }
+
+    private boolean transitionTo(State terminal, @Nullable DeliveryErrors owner) {
         if (!publish(terminal)) {
             return false;
         }
@@ -655,17 +670,25 @@ final class CancellationToken extends CancellationTarget {
             children.clear();
             notifyStateListeners(terminal);
             retireIfSettled();
-        } else {
+        } else if (owner == null) {
             deliverCancellation();
+        } else {
+            deliverCancellation(owner);
         }
         return true;
     }
 
     private void deliverCancellation() {
+        DeliveryErrors errors = new DeliveryErrors();
+        deliverCancellation(errors);
+        errors.rethrow();
+    }
+
+    private void deliverCancellation(DeliveryErrors errors) {
         List<CancellationToken> affected = new ArrayList<>();
         if (collect(affected)) {
             firePendingAborts();
-            deliver(affected, Collections.emptyList());
+            deliver(affected, Collections.emptyList(), errors);
         }
     }
 
@@ -699,19 +722,18 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    private static void deliver(List<CancellationToken> affected, List<CancellationToken> expiring) {
+    private static void deliver(
+            List<CancellationToken> affected, List<CancellationToken> expiring, DeliveryErrors errors) {
         // A competing join must not interrupt a task whose exit would disarm a live abort.
         for (CancellationToken node : affected) {
             node.notifyStateListeners(node.state());
         }
-        DeliveryErrors errors = new DeliveryErrors();
         for (int i = affected.size() - 1; i >= 0; i--) {
             affected.get(i).finishDelivery(errors);
         }
         for (CancellationToken token : expiring) {
-            errors.attempt(token, token::cancelPendingSubmission);
+            token.cancelPendingSubmission(errors);
         }
-        errors.rethrow();
     }
 
     private void finishDelivery(DeliveryErrors errors) {
@@ -721,7 +743,7 @@ final class CancellationToken extends CancellationTarget {
         // Completion cuts off propagation to descendants. Its own final handoff
         // can still need a cancellation after all live aborts have been notified.
         for (CancellationToken child : children) {
-            errors.attempt(child, child::cancelPendingSubmission);
+            child.cancelPendingSubmission(errors);
         }
         children.clear();
         delivery.set(Delivery.DRAINABLE);
@@ -747,6 +769,7 @@ final class CancellationToken extends CancellationTarget {
     /** Confined to the delivering thread. Defer errors until every independent action has run. */
     static final class DeliveryErrors {
         private @Nullable Throwable first;
+        private @Nullable List<Throwable> later;
 
         void attempt(CancellationToken token, Runnable action) {
             try {
@@ -770,12 +793,21 @@ final class CancellationToken extends CancellationTarget {
             if (first == null) {
                 first = failure;
             } else {
-                ParRuntime.suppressCleanupFailure(first, failure);
+                if (later == null) {
+                    later = new ArrayList<>();
+                }
+                later.add(failure);
             }
         }
 
         void rethrow() {
             if (first != null) {
+                // Even reading suppressed exceptions takes the first failure's monitor.
+                if (later != null) {
+                    for (Throwable failure : later) {
+                        ParRuntime.suppressCleanupFailure(first, failure);
+                    }
+                }
                 rethrowCancellationFailure(first);
             }
         }
