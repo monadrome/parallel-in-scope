@@ -49,7 +49,7 @@ final class ParRuntimeDeadlines {
                 .setDaemon(true)
                 .build();
         this.timeoutActionPool = Executors.newCachedThreadPool(factory);
-        FutureTask<Void> handoff = new FutureTask<>(() -> timeoutActionPool.execute(() -> {}), null);
+        FutureTask<@Nullable Throwable> handoff = new FutureTask<>(this::tryHandoff);
         // Run once on the timer before it enters its queue loop. A replacement thread
         // sees a completed FutureTask. No instrumented submission captures builder TTL.
         ThreadFactory timers = command -> factory.newThread(() -> {
@@ -79,27 +79,41 @@ final class ParRuntimeDeadlines {
         }
     }
 
+    // ExecutionException(Throwable) renders the cause on the waiting thread. A user
+    // exception can block or throw there, preventing rollback and hiding the first failure.
+    private @Nullable Throwable tryHandoff() {
+        try {
+            timeoutActionPool.execute(() -> {});
+            return null;
+        } catch (Throwable failure) {
+            return failure;
+        }
+    }
+
     /**
      * Start before accepting a request. Lazy creation can fail after the first alarm is queued
      * but before its cancellation handle is returned. A second inheritance, from the timer to
      * an action worker, can independently fail. Exercise that handoff without the retry loop.
      */
-    private static void start(ScheduledThreadPoolExecutor timer, FutureTask<Void> handoff) {
+    private static void start(ScheduledThreadPoolExecutor timer, FutureTask<@Nullable Throwable> handoff) {
         // Older JDKs check this permission on shutdown, even in the caller's own group.
         SecurityManager manager = System.getSecurityManager();
         if (manager != null) {
             manager.checkPermission(new RuntimePermission("modifyThread"));
         }
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
+        Throwable cause;
         try {
-            getUninterruptibly(handoff, 10, TimeUnit.SECONDS);
+            cause = getUninterruptibly(handoff, 10, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {
-            Throwable cause = verifyNotNull(failure.getCause());
-            Throwables.throwIfUnchecked(cause);
-            throw new IllegalStateException("deadline worker startup failed", cause);
+            cause = verifyNotNull(failure.getCause());
         } catch (TimeoutException timeout) {
             handoff.cancel(false);
             throw new IllegalStateException("deadline worker startup did not finish within 10 seconds", timeout);
+        }
+        if (cause != null) {
+            Throwables.throwIfUnchecked(cause);
+            throw new IllegalStateException("deadline worker startup failed", cause);
         }
     }
 
