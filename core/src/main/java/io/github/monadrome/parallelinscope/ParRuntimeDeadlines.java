@@ -7,6 +7,7 @@ import static com.google.common.util.concurrent.Uninterruptibles.getUninterrupti
 
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Stopwatch;
 import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import java.util.List;
@@ -15,25 +16,27 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 
 /** Owns the timer and timeout workers. The runtime decides when admissions permit shutdown. */
 final class ParRuntimeDeadlines {
+    private static final long STARTUP_NANOS = TimeUnit.SECONDS.toNanos(10);
     private final ScheduledExecutorService timerService;
     private final ExecutorService timeoutActionPool;
     final ScheduledExecutorService scheduler;
 
     /**
-     * Starts the timer and checks the first handoff. On failure, attempt both shutdowns and propagate
+     * Starts the timer and its first worker. On failure, attempt both shutdowns and propagate
      * the startup failure. An injected clock stays borrowed and needs no runtime timer thread.
      */
     ParRuntimeDeadlines(@Nullable ScheduledExecutorService injected, Announcements announcements) {
@@ -48,16 +51,14 @@ final class ParRuntimeDeadlines {
                         ParRuntime.LOGGER, "Runtime service worker failed with", failure))
                 .setDaemon(true)
                 .build();
-        this.timeoutActionPool = Executors.newCachedThreadPool(factory);
-        FutureTask<@Nullable Throwable> handoff = new FutureTask<>(this::tryHandoff);
-        // Run once on the timer before it enters its queue loop. A replacement thread
-        // sees a completed FutureTask. No instrumented submission captures builder TTL.
-        ThreadFactory timers = command -> factory.newThread(() -> {
-            handoff.run();
-            command.run();
-        });
-        ScheduledThreadPoolExecutor timer =
-                new ScheduledThreadPoolExecutor(1, TtlExecutors.getDisableInheritableThreadFactory(timers));
+        // A cached pool with one prestartable worker. All idle workers can retire.
+        ThreadPoolExecutor actions =
+                new ThreadPoolExecutor(1, Integer.MAX_VALUE, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), factory);
+        actions.allowCoreThreadTimeOut(true);
+        this.timeoutActionPool = actions;
+        Stopwatch budget = Stopwatch.createUnstarted();
+        FutureTask<@Nullable Throwable> startup = new FutureTask<>(() -> startWorker(actions, budget));
+        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, timerFactory(factory, startup, budget));
         timer.setRemoveOnCancelPolicy(true);
         // An accepted alarm can still need a worker after the clock owner shuts down.
         timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
@@ -70,7 +71,7 @@ final class ParRuntimeDeadlines {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
             // A failed Thread constructor can strand a reservation in a disposable group.
             checkState(!group.isDaemon(), "build the runtime outside a daemon thread group");
-            Announcements.preservingInterrupt(() -> start(timer, handoff));
+            Announcements.preservingInterrupt(() -> start(timer, startup, budget));
         } catch (Throwable failure) {
             // Interrupting a copy in progress can run a blocking channel close on the builder.
             ParRuntime.cleanupAfterFailure(timerService::shutdown);
@@ -79,11 +80,33 @@ final class ParRuntimeDeadlines {
         }
     }
 
+    private static ThreadFactory timerFactory(ThreadFactory factory, FutureTask<?> startup, Stopwatch budget) {
+        ThreadFactory isolated = TtlExecutors.getDisableInheritableThreadFactory(factory);
+        return command -> {
+            Thread timer = isolated.newThread(() -> {
+                startup.run();
+                command.run();
+            });
+            // Start once after synchronous construction and before Thread.start publishes
+            // the read-only clock. Replacement timer threads see an already completed probe.
+            if (!startup.isDone()) {
+                budget.start();
+            }
+            return timer;
+        };
+    }
+
     // ExecutionException(Throwable) renders the cause on the waiting thread. A user
     // exception can block or throw there, preventing rollback and hiding the first failure.
-    private @Nullable Throwable tryHandoff() {
+    @VisibleForTesting
+    static @Nullable Throwable startWorker(ThreadPoolExecutor pool, Stopwatch budget) {
         try {
-            timeoutActionPool.execute(() -> {});
+            // Even submitting an empty action can invoke TTL agent capture on the timer.
+            checkState(pool.prestartCoreThread(), "deadline worker did not start");
+            // A descheduled builder can see an already completed but late probe.
+            if (budget.elapsed(TimeUnit.NANOSECONDS) >= STARTUP_NANOS) {
+                return startupTimeout(new TimeoutException("late deadline worker"));
+            }
             return null;
         } catch (Throwable failure) {
             return failure;
@@ -93,9 +116,10 @@ final class ParRuntimeDeadlines {
     /**
      * Start before accepting a request. Lazy creation can fail after the first alarm is queued
      * but before its cancellation handle is returned. A second inheritance, from the timer to
-     * an action worker, can independently fail. Exercise that handoff without the retry loop.
+     * an action worker, can independently fail. Exercise that copy without the retry loop.
      */
-    private static void start(ScheduledThreadPoolExecutor timer, FutureTask<@Nullable Throwable> handoff) {
+    private static void start(
+            ScheduledThreadPoolExecutor timer, FutureTask<@Nullable Throwable> startup, Stopwatch budget) {
         // Older JDKs check this permission on shutdown, even in the caller's own group.
         SecurityManager manager = System.getSecurityManager();
         if (manager != null) {
@@ -104,17 +128,22 @@ final class ParRuntimeDeadlines {
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
         Throwable cause;
         try {
-            cause = getUninterruptibly(handoff, 10, TimeUnit.SECONDS);
+            long remaining = STARTUP_NANOS - budget.elapsed(TimeUnit.NANOSECONDS);
+            cause = getUninterruptibly(startup, Math.max(0L, remaining), TimeUnit.NANOSECONDS);
         } catch (ExecutionException failure) {
             cause = verifyNotNull(failure.getCause());
         } catch (TimeoutException timeout) {
-            handoff.cancel(false);
-            throw new IllegalStateException("deadline worker startup did not finish within 10 seconds", timeout);
+            startup.cancel(false);
+            throw startupTimeout(timeout);
         }
         if (cause != null) {
             Throwables.throwIfUnchecked(cause);
             throw new IllegalStateException("deadline worker startup failed", cause);
         }
+    }
+
+    private static IllegalStateException startupTimeout(TimeoutException cause) {
+        return new IllegalStateException("deadline worker startup did not finish within 10 seconds", cause);
     }
 
     @VisibleForTesting

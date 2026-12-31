@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
@@ -59,8 +60,13 @@ class DeadlineDispatchTest {
                             .prestartCoreThread();
                     doReturn(Futures.immediateVoidFuture()).when(timer).submit(any(Runnable.class));
                 });
+                var actions = mockConstruction(
+                        ThreadPoolExecutor.class,
+                        (pool, context) -> doReturn(true).when(pool).prestartCoreThread());
                 var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
             verify(timers.constructed().get(0), never()).submit(any(Runnable.class));
+            verify(actions.constructed().get(0)).prestartCoreThread();
+            verify(actions.constructed().get(0), never()).execute(any(Runnable.class));
             assertThat(observed.get(5, SECONDS)).isNull();
             assertThat(ttl.get()).isEqualTo("builder");
         } finally {
@@ -153,6 +159,27 @@ class DeadlineDispatchTest {
             verify(timers.constructed().get(0)).shutdown();
             verify(timers.constructed().get(0), never()).shutdownNow();
             verify(actions.constructed().get(0)).shutdown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void workerStartupRecordsExpiryEvenBeforeTheBuilderChecks(long offset) {
+        var clock = new ManualClock();
+        var budget = Stopwatch.createStarted(clock.ticker());
+        var actions = mock(ThreadPoolExecutor.class);
+        doAnswer(invocation -> {
+                    clock.advanceWithoutFiring(Duration.ofSeconds(10).plusNanos(offset));
+                    return true;
+                })
+                .when(actions)
+                .prestartCoreThread();
+
+        Throwable failure = ParRuntimeDeadlines.startWorker(actions, budget);
+        if (offset < 0) {
+            assertThat(failure).isNull();
+        } else {
+            assertThat(failure).isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(TimeoutException.class);
         }
     }
 

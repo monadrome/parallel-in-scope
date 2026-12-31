@@ -353,7 +353,7 @@ other branches and children created after release.
 
 **Timer startup.** A runtime MUST start its own deadline timer before
 returning from construction, with TTL inheritance disabled. The timer MUST
-hand off one empty action to the real worker pool before admitting requests.
+start one worker in the real action pool before admitting requests.
 A lazy start could copy the first request into later timeout workers or
 fail after the queue accepts an alarm but before the caller gets a handle.
 Starting just the timer misses an inherited value that refuses a second
@@ -367,13 +367,16 @@ could otherwise prevent automatic group destruction on older JDKs.
 Moving the thread to an ancestor would escape application ownership.
 
 The timer stays alive while idle. The initial action worker can service
-later alarms and ages out with the cached pool. Wait at most ten seconds
-after starting the timer, preserving caller interruption.
+later alarms and ages out with the cached pool. Preserve caller interruption.
+Start one ten-second budget after constructing the timer thread and before
+starting it. The builder waits only for the remaining time. The timer also
+checks the budget after starting the worker. A delayed builder can otherwise
+accept a late success.
 That bound keeps an inheritance hook waiting on the builder from holding
 the caller forever. It does not cover synchronous thread construction on
 the caller. On startup failure, request shutdown of all owned services
 and fail construction. Borrowed executors remain with their owners.
-A successful handoff cannot guarantee future thread creation. Per-task
+Successful startup cannot guarantee future thread creation. Per-task
 TTL capture and the retry policy for accepted alarms stay independent.
 
 Bind the factory to the checked thread group. On older JDKs a security
@@ -387,8 +390,13 @@ The timer runs a private `FutureTask` once before entering its queue loop.
 There is no queued startup probe. Submitting one from the builder allowed
 a TTL agent to invoke the builder's hooks on both workers. Clearing TTL
 around submission still let an application restore hook delay the start
-of the timed wait until after a late handoff. Return any failure as the
-probe result. Exceptional completion formats the cause on the waiting
+of the timed wait until after a late handoff. Even submitting an empty
+task from the timer can initialize registered thread locals through
+agent instrumentation. Prestart a worker directly instead. A synchronous
+queue, unbounded growth and sixty-second idle retirement still apply
+to every worker, including the first.
+
+Return any failure as the probe result. Exceptional completion formats the cause on the waiting
 thread, where an application message hook could prevent rollback.
 
 On timeout cancel the probe without interrupting the timer. Interrupting a thread blocked in a

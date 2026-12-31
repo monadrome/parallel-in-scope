@@ -120,13 +120,14 @@
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 
-- `ParRuntime.Builder.build()` now starts the deadline timer and checks
-  its first handoff to a cached worker. This prevents the first request
-  from supplying context to later timeouts or stranding a queued alarm.
+- `ParRuntime.Builder.build()` now starts the deadline timer and its first
+  cached worker. The timer no longer inherits the first request's thread
+  locals through lazy thread creation. A failed first copy cannot strand
+  a queued alarm. TTL agents can still transmit context when scheduling.
   Build at application startup in a non-daemon thread group without
   request state. Ordinary inheritable values must tolerate copying to
   both the timer and its workers. A daemon thread group, startup failure
-  or a handoff still pending ten seconds after timer startup fails construction.
+  or exceeding the ten-second worker startup budget fails construction.
   On older JDKs the builder also checks the pool shutdown permission
   (`modifyThread`) before starting the timer.
   Registered executors remain application-owned.
