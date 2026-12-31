@@ -31,13 +31,16 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +50,83 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class SharedDeadlineTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void failedCloseStillRevokesBindingsOfSurvivingWorkers(boolean grouped) throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var entered = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var read = new FutureTask<String>(USER::get);
+            var refusal = new AssertionError("interrupt refused");
+            Supplier<String> running = () -> {
+                entered.countDown();
+                if (!Uninterruptibles.awaitUninterruptibly(release, 10, SECONDS)) {
+                    throw new AssertionError("worker was not released");
+                }
+                read.run();
+                return "finished";
+            };
+            AutoCloseable handle;
+            if (grouped) {
+                handle = fixture.runtime
+                        .groupDraft("group", LIMIT)
+                        .binding(USER, "live")
+                        .revokeBindingsOnClose()
+                        .closeGrace(Duration.ZERO)
+                        .par(FIRST, fixture.queued, running::get)
+                        .par(SECOND, fixture.queued, () -> acknowledgeExpiry(fixture))
+                        .submitAll();
+            } else {
+                var options = BatchOptions.timeout("batch", LIMIT)
+                        .binding(USER, "live")
+                        .revokeBindingsOnClose()
+                        .closeGrace(Duration.ZERO);
+                handle = fixture.queued.submitBatch(
+                        List.of(0, 1), i -> i == 0 ? running.get() : acknowledgeExpiry(fixture), options);
+            }
+            var worker = new Thread(fixture.commands.get(0)) {
+                @Override
+                public void interrupt() {
+                    throw refusal;
+                }
+            };
+            worker.start();
+            try {
+                assertTrue(entered.await(5, SECONDS));
+                fixture.commands.get(1).run();
+                assertSame(refusal, assertThrows(AssertionError.class, handle::close));
+            } finally {
+                release.countDown();
+                worker.join(5000);
+            }
+            assertFalse(worker.isAlive());
+            var failure = assertThrows(ExecutionException.class, () -> read.get(2, SECONDS));
+            assertThat(failure.getCause())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+        }
+    }
+
+    @Test
+    void rejectedSelfCloseDoesNotRevokeBindings() throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var handle = new CompletableFuture<AutoCloseable>();
+            var group = fixture.runtime
+                    .groupDraft("group", LIMIT)
+                    .binding(USER, "live")
+                    .revokeBindingsOnClose()
+                    .par(FIRST, fixture.queued, () -> {
+                        assertThrows(IllegalStateException.class, handle.join()::close);
+                        return USER.get();
+                    })
+                    .submitAll();
+            handle.complete(group);
+            fixture.commands.get(0).run();
+            assertEquals("live", group.futureOf(FIRST).get(2, SECONDS));
+            group.close();
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"FAIL_FAST, false", "FAIL_FAST, true", "AWAIT_ALL, false", "AWAIT_ALL, true"})
     void groupCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm(JoinPolicy policy, boolean zeroGrace) throws Exception {

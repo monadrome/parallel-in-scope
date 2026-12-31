@@ -515,8 +515,8 @@ final class TaskBatch<T> implements AutoCloseable {
                     }
                 },
                 executionExit,
-                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token));
-        bindingLifetime.close();
+                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token),
+                bindingLifetime);
     }
 
     /**

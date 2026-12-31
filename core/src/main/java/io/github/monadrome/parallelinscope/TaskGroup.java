@@ -366,8 +366,8 @@ final class TaskGroup<R> implements AutoCloseable {
                     }
                 },
                 executionExit,
-                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken));
-        bindingLifetime.close();
+                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken),
+                bindingLifetime);
     }
 
     /**

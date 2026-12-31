@@ -134,7 +134,8 @@ class ExecutionExitTrackerTest {
         tracker.register(context("task"));
         AtomicBoolean cancelled = new AtomicBoolean(false);
 
-        ExecutionExitTracker.cancelAndAwaitExecutionExit(() -> cancelled.set(true), tracker, 0L);
+        ExecutionExitTracker.cancelAndAwaitExecutionExit(
+                () -> cancelled.set(true), tracker, 0L, BindingLifetime.DEFAULT);
 
         assertThat(cancelled).isTrue();
     }
@@ -146,7 +147,8 @@ class ExecutionExitTrackerTest {
         var cancelled = new AtomicBoolean();
         var queried = new AtomicBoolean();
         var close = new FutureTask<>(() -> {
-            ExecutionExitTracker.cancelAndAwaitExecutionExit(() -> cancelled.set(true), tracker, 0L);
+            ExecutionExitTracker.cancelAndAwaitExecutionExit(
+                    () -> cancelled.set(true), tracker, 0L, BindingLifetime.DEFAULT);
             return queried.get();
         });
         // An interrupt query can invoke application code even before the first blocking wait.
@@ -170,11 +172,47 @@ class ExecutionExitTrackerTest {
     }
 
     @Test
+    void failedCancellationStillAttemptsTheWaitAndRevokesEvenIfTheWaitFails() throws Exception {
+        var tracker = ExecutionExitTracker.create(1);
+        tracker.register(context("task"));
+        var bindings = new BindingLifetime();
+        var refusal = new AssertionError("cancellation failed");
+        var waitFailure = new AssertionError("interrupt query failed");
+        var cancelled = new AtomicBoolean();
+        var close = new FutureTask<Void>(() -> {
+            ExecutionExitTracker.cancelAndAwaitExecutionExit(
+                    () -> {
+                        cancelled.set(true);
+                        throw refusal;
+                    },
+                    tracker,
+                    1L,
+                    bindings);
+            return null;
+        });
+        var caller = new Thread(close) {
+            @Override
+            public boolean isInterrupted() {
+                if (cancelled.compareAndSet(true, false)) {
+                    throw waitFailure;
+                }
+                return super.isInterrupted();
+            }
+        };
+        caller.start();
+        caller.join(5000);
+        assertThat(caller.isAlive()).isFalse();
+        assertThatThrownBy(() -> close.get(1, TimeUnit.SECONDS)).hasCauseReference(refusal);
+        assertThat(refusal.getSuppressed()).containsExactly(waitFailure);
+        assertThat(bindings.closed()).isTrue();
+    }
+
+    @Test
     void closeGraceWaitLeavesOutstandingExecutionsWhenItElapses() {
         ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
         tracker.register(context("stuck"));
         ExecutionExitTracker.cancelAndAwaitExecutionExit(
-                () -> {}, tracker, Duration.ofMillis(20).toNanos());
+                () -> {}, tracker, Duration.ofMillis(20).toNanos(), BindingLifetime.DEFAULT);
 
         assertThat(tracker.isDone()).isFalse();
         assertThat(tracker.unexitedExecutionSummary()).containsEntry("stuck", 1);
@@ -188,7 +226,7 @@ class ExecutionExitTrackerTest {
         Thread waiter = new Thread(() -> {
             try {
                 ExecutionExitTracker.cancelAndAwaitExecutionExit(
-                        () -> {}, tracker, Duration.ofSeconds(10).toNanos());
+                        () -> {}, tracker, Duration.ofSeconds(10).toNanos(), BindingLifetime.DEFAULT);
             } catch (Throwable thrown) {
                 failure.set(thrown);
             }
