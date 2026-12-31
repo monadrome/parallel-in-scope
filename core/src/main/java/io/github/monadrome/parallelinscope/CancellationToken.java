@@ -61,6 +61,8 @@ final class CancellationToken extends CancellationTarget {
 
     private final AtomicReference<Delivery> delivery = new AtomicReference<>(Delivery.PENDING);
     private volatile @Nullable ListenableFuture<?> boundWork;
+    // Only the binding canceller writes this. A callback may use it only on that same thread.
+    private volatile @Nullable DeliveryErrors bindingErrors;
     private volatile boolean escalateMemberTimeout;
     private volatile @Nullable RequestCancellationLink requestCancellationLink;
     private volatile boolean cancelledByCaller;
@@ -251,13 +253,19 @@ final class CancellationToken extends CancellationTarget {
 
     /** A descendant may refuse interruption after this decision has already won. */
     void decide(Commit commit, State decision, @Nullable Runnable publish, ListenableFuture<?> work) {
-        DeliveryErrors errors = new DeliveryErrors();
+        // Cancelling the bridge can synchronously enter a losing fail-fast callback.
+        // A concurrent decision must still drain and report on its own thread.
+        DeliveryErrors active = bindingErrors;
+        DeliveryErrors errors =
+                active != null && active.owner == Thread.currentThread() ? active : new DeliveryErrors();
         errors.attempt(this, () -> commit.tryCommit(decision, errors));
         if (publish != null) {
             errors.attempt(this, publish);
         }
         errors.attempt(this, () -> drain(work, errors));
-        errors.rethrow();
+        if (errors != active) {
+            errors.rethrow();
+        }
     }
 
     /** Collect each refusal independently. Suppression before runtime isolation can hide an Error. */
@@ -758,16 +766,22 @@ final class CancellationToken extends CancellationTarget {
 
     /** A settled business bridge no longer forwards cancellation to a pending refill. */
     private void cancelBinding(DeliveryErrors errors) {
-        errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));
-        errors.attempt(this, () -> futureToken.cancel(true));
-        ListenableFuture<?> work = boundWork;
-        if (work != null) {
-            errors.attempt(this, () -> ScopeJoin.cancelWork(work, errors));
+        bindingErrors = errors;
+        try {
+            errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));
+            errors.attempt(this, () -> futureToken.cancel(true));
+            ListenableFuture<?> work = boundWork;
+            if (work != null) {
+                errors.attempt(this, () -> ScopeJoin.cancelWork(work, errors));
+            }
+        } finally {
+            bindingErrors = null;
         }
     }
 
     /** Confined to the delivering thread. Defer errors until every independent action has run. */
     static final class DeliveryErrors {
+        private final Thread owner = Thread.currentThread();
         private @Nullable Throwable first;
         private @Nullable List<Throwable> later;
 

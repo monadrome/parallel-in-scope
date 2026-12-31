@@ -67,9 +67,10 @@
 
 ### Fixed
 
-- Holding a cancellation failure's monitor could stall the rest of the
-  broadcast when another action failed. Cancellation now attempts the
-  remaining work before attaching those failures.
+- When independent actions in one cancellation broadcast threw errors,
+  attaching a later error could block the remaining work on the first
+  error's monitor. The broadcast now defers that attachment until it has
+  attempted the remaining work.
 - A temporary failure to start a timeout worker could leave siblings
   running and the caller waiting after a checkpoint confirmed expiry.
   Timeout delivery now retries, including for alarms accepted before

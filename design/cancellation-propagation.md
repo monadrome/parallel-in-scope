@@ -616,7 +616,11 @@ The broadcast MUST collect escaping failures by reference. It MUST NOT read
 or modify their suppressed exceptions until it has attempted all the work
 above, including pending submissions on expiry. A completed child's handoff
 and a deciding callback's descendant pass share the enclosing collection.
-Attaching failures at either inner boundary could block the remaining work
+Cancelling a business bridge can invoke the same token's fail-fast callback
+inline. This callback MUST keep using the broadcaster's collection through
+its own drain. A callback on a different thread MUST report its own errors
+even if the bridge is still being cancelled. A shared flag alone cannot
+distinguish the two. Attaching failures at an inner boundary could block the remaining work
 on an exception monitor held by application code. Final attachment preserves
 encounter order and skips duplicates by identity. It can delay the return
 to the caller. This rule covers aggregation across independent actions in

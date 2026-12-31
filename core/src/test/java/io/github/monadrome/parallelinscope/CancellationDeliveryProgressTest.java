@@ -73,6 +73,15 @@ class CancellationDeliveryProgressTest {
     @ParameterizedTest
     @EnumSource
     void completedChildHandoffCannotDelayParentCancellation(JoinPolicy policy) throws Exception {
+        assertChildHandoff(policy, true);
+    }
+
+    @Test
+    void reentrantFailFastDrainCannotDelayParentCancellation() throws Exception {
+        assertChildHandoff(JoinPolicy.FAIL_FAST, false);
+    }
+
+    private static void assertChildHandoff(JoinPolicy policy, boolean completed) throws Exception {
         var timer = new ManualClock().scheduler();
         var parent = CancellationToken.create();
         var child = new CancellationToken(parent);
@@ -80,7 +89,11 @@ class CancellationDeliveryProgressTest {
         var parentSubmission = new SettlementPromise();
         var work = ScopeJoin.bind(parent, List.of(parentTask), parentSubmission, timer, policy);
         var pending = SettableFuture.create();
-        var handoff = ScopeJoin.bind(child, List.of(Futures.immediateVoidFuture()), pending, timer, policy);
+        var member = new SettlementPromise();
+        if (completed) {
+            member.set(null);
+        }
+        var handoff = ScopeJoin.bind(child, List.of(member), pending, timer, policy);
         var first = new AssertionError("submission");
         var second = new AssertionError("aggregate");
         pending.addListener(
@@ -93,7 +106,8 @@ class CancellationDeliveryProgressTest {
                     throw second;
                 },
                 Runnable::run);
-        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+        assertThat(child.state())
+                .isEqualTo(completed ? CancellationToken.State.COMPLETED : CancellationToken.State.RUNNING);
         assertThat(handoff).isNotDone();
 
         assertDrainedBeforeSuppression(parent::cancel, work, first, second);
@@ -102,7 +116,49 @@ class CancellationDeliveryProgressTest {
         assertThat(parentSubmission.wasInterrupted()).isTrue();
         assertThat(pending).isCancelled();
         assertThat(handoff).isCancelled();
-        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
+        assertThat(member.wasInterrupted()).isEqualTo(!completed);
+        assertThat(child.state())
+                .isEqualTo(
+                        completed ? CancellationToken.State.COMPLETED : CancellationToken.State.PROPAGATED_CANCELLED);
+    }
+
+    @Test
+    void aConcurrentDecisionReportsItsOwnErrorsWhileTheBridgeIsPaused() throws Exception {
+        var token = CancellationToken.create();
+        var decision = new SettlementPromise();
+        var remaining = new SettlementPromise();
+        var submission = SettableFuture.create();
+        var work = ScopeJoin.bind(token, List.of(decision, remaining), submission, new ManualClock().scheduler());
+        var refusal = new AssertionError("submission");
+        submission.addListener(
+                () -> {
+                    throw refusal;
+                },
+                Runnable::run);
+        var paused = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        TokenPublicationGate.beforeDelegateCancellation(token, () -> {
+            paused.countDown();
+            SettleSignallingExecutor.await(release);
+        });
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var cancellation = executor.submit(token::cancel);
+            try {
+                SettleSignallingExecutor.await(paused);
+                assertThat(assertThrows(AssertionError.class, () -> decision.setException(new IllegalStateException())))
+                        .isSameAs(refusal);
+                assertThat(remaining.wasInterrupted()).isTrue();
+                assertThat(work).isDone();
+            } finally {
+                release.countDown();
+            }
+            cancellation.get(2, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(3, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test
@@ -125,6 +181,7 @@ class CancellationDeliveryProgressTest {
 
     private static void assertDrainedBeforeSuppression(
             Runnable cancel, ListenableFuture<?> work, AssertionError first, AssertionError second) throws Exception {
+        assertThat(work).isNotDone();
         var drained = new CountDownLatch(1);
         work.addListener(drained::countDown, Runnable::run);
         var executor = Executors.newSingleThreadExecutor();
