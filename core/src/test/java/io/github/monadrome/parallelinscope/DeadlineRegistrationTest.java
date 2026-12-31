@@ -26,6 +26,33 @@ import org.junit.jupiter.api.Test;
 
 class DeadlineRegistrationTest {
     @Test
+    void aChildJoiningAnActiveAlarmRechecksExpiryBeforeAcceptingSuccess() {
+        var clock = new ManualClock();
+        Ticker ticker = mock(Ticker.class);
+        var parent = new CancellationToken(null, 7, ticker);
+        var child = new CancellationToken(parent);
+        var parentWork = SettableFuture.<Void>create();
+        var ready = Futures.immediateVoidFuture();
+        ScopeJoin.bind(parent, List.of(parentWork), ready, clock.scheduler());
+        assertEquals(1, clock.pendingHandles());
+
+        // The first bind check sees time left. Joining the live alarm skips timer installation
+        // and its final clock sample, so registration must catch the cutoff itself.
+        when(ticker.read()).thenReturn(6L, 7L);
+        var submission = SettableFuture.<Void>create();
+        var work = ScopeJoin.bind(child, List.of(ready), submission, clock.scheduler());
+
+        assertEquals(State.TIMEOUT, parent.state());
+        assertEquals(State.PROPAGATED_CANCELLED, child.state());
+        assertTrue(submission.isCancelled());
+        assertTrue(work.isCancelled());
+        assertFalse(parentWork.isDone());
+        clock.advance(Duration.ofNanos(7));
+        assertTrue(parentWork.isCancelled());
+        assertEquals(0, clock.pendingHandles());
+    }
+
+    @Test
     void aZeroSchedulingDelayCannotReviveAcrossClockWrap() {
         long due = Deadlines.LATEST_FINITE_DEADLINE;
         Ticker ticker = mock(Ticker.class);
