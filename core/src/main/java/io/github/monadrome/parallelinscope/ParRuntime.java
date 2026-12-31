@@ -2,8 +2,10 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
+import static com.google.common.base.Verify.verify;
 
 import com.alibaba.ttl.TtlUnwrap;
+import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableMap;
@@ -111,7 +113,8 @@ public final class ParRuntime implements AutoCloseable {
                         CancellationTarget.warnFailure(LOGGER, "Runtime service worker failed with", failure))
                 .setDaemon(true)
                 .build();
-        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, factory);
+        ScheduledThreadPoolExecutor timer =
+                new ScheduledThreadPoolExecutor(1, TtlExecutors.getDisableInheritableThreadFactory(factory));
         timer.setRemoveOnCancelPolicy(true);
         // An accepted alarm can still need a worker after the clock owner shuts down.
         timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
@@ -136,7 +139,15 @@ public final class ParRuntime implements AutoCloseable {
             }
             this.pars = builtPars.build();
             this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
+            if (builder.timeoutScheduler == null) {
+                // A lazy first start can copy the first request or fail after enqueue, before
+                // schedule returns the handle required to remove the periodic retry.
+                Announcements.preservingInterrupt(
+                        () -> verify(timer.prestartCoreThread(), "deadline timer did not start"));
+            }
         } catch (Throwable failure) {
+            cleanupAfterFailure(timerService::shutdown);
+            cleanupAfterFailure(timeoutActionPool::shutdown);
             cleanupAfterFailure(announcements::close);
             throw failure;
         }
@@ -1011,6 +1022,10 @@ public final class ParRuntime implements AutoCloseable {
 
         /**
          * Builds an immutable runtime without taking ownership of registered executors.
+         *
+         * <p>Starts the deadline timer before returning. Build at application startup, outside
+         * request context. The timer disables TTL inheritance but can inherit ordinary
+         * {@link InheritableThreadLocal} values. If the timer cannot start, construction fails.
          *
          * @return a runtime bound to the registered application-owned executors
          * @throws IllegalArgumentException if the configured default id is not registered, or a

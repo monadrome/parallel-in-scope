@@ -122,6 +122,12 @@
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 
+- `ParRuntime.Builder.build()` now starts one deadline timer daemon per runtime.
+  Build at application startup outside requests. This keeps the first
+  request's context out of later timeouts and prevents a failed first
+  thread creation from stranding an alarm. If the timer cannot start,
+  construction fails. Registered executors remain application-owned.
+
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.
 
