@@ -382,6 +382,46 @@ class TokenBindingDeliveryTest {
         assertThat(workers).noneMatch(Thread::isAlive);
     }
 
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aScopeLogsTheRefusalWithItsOwnTasksListenerError(JoinPolicy policy) throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var request = new SettlementPromise();
+        token.cancelOn(request);
+        var submission = new SettlementPromise();
+        var refusal = new SecurityException("interrupt denied");
+        var listenerError = new AssertionError("settlement");
+        var log = Logger.getLogger(CancellationToken.class.getName());
+        var handler = mock(Handler.class);
+        try (var workers = new PreparedStates.RefusingWorkers(refusal)) {
+            var work = ScopeJoin.bind(token, workers.tasks, submission, clock.scheduler(), policy);
+            var member = workers.tasks.get(0);
+            // Attach after binding so the same task reaches its settlement observers first.
+            member.addListener(
+                    () -> {
+                        throw listenerError;
+                    },
+                    Runnable::run);
+            workers.start();
+            log.addHandler(handler);
+            try {
+                assertThat(request.set(null)).isTrue();
+                assertThat(member.cancel(true)).isFalse();
+                verify(handler).publish(argThat(record -> record.getThrown() == refusal));
+            } finally {
+                log.removeHandler(handler);
+            }
+            assertThat(refusal.getSuppressed()).containsExactly(listenerError);
+            assertThat(token.cancelledByCaller()).isTrue();
+            assertThat(member).isCancelled();
+            assertThat(submission.wasInterrupted()).isTrue();
+            assertThat(work).isCancelled();
+            assertThat(clock.pendingHandles()).isZero();
+        }
+    }
+
     enum Binding {
         DIRECT,
         RACE,

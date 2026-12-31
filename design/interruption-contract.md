@@ -208,10 +208,20 @@ This includes a checked exception thrown by a custom worker through a JVM
 method that declares none. Preserve its identity and type across the deferred
 rethrow. Wrapping it would change the failure observed by the caller.
 
-This rule governs the call that cancels the task or work handle. An enclosing
-[scope cancellation](cancellation-propagation.md#bind-protocol) can itself be
-that caller. Its listener policy isolates runtime exceptions after the handle
-has reported them.
+A task MUST report its refusal and any later escaping failure from its own
+settlement as one failure, even when a scope initiated the cancellation.
+For example, if the worker throws `SecurityException` and a direct settlement
+listener throws `AssertionError`, the task reports the original
+`SecurityException` with the error suppressed. A [scope
+broadcast](cancellation-propagation.md#token-commit) logs that runtime
+exception. The error stays with it and does not escape separately.
+
+The scope MUST NOT promote suppressed exceptions into separate refusals.
+A worker can supply exceptions that already carry suppressed failures.
+Walking that list could report unrelated errors as cancellation failures.
+Reporting the listener error independently would require carrying its origin
+through the task and the aggregate. Keeping one failure per task preserves
+the direct cancellation result without that extra state.
 
 ### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
 
