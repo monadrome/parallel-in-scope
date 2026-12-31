@@ -358,7 +358,10 @@ final class TaskGroup<R> implements AutoCloseable {
     public void close() {
         ExecutionExitTracker.cancelAndAwaitExecutionExit(
                 () -> {
-                    if (!completion.isDone()) {
+                    if (completion.isDone()) {
+                        // The last member can settle before its timeout reaches nested work.
+                        groupToken.deliverPendingOnClose();
+                    } else {
                         cancel();
                     }
                 },

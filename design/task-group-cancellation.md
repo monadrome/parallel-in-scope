@@ -169,8 +169,10 @@ group token again at convergence.
 The contract requires package-private `close()` to guarantee member future completion.
 A checkpoint can confirm expiry without notifying siblings. In that case the
 [closing scope](cancellation-propagation.md#token-commit) claims pending delivery
-before waiting for execution exit. Waiting for the alarm instead could leave
-queued futures pending after the grace expires. A concurrent broadcaster
+before waiting for execution exit. Even after the report is ready, a member
+may have left a nested batch waiting for that notification. Close MUST attempt
+the pending delivery then too. Closing a successful group MUST NOT start a new
+cancellation of its descendants. A concurrent broadcaster
 that has already claimed delivery keeps it. Close MUST NOT repeat listeners
 or wait on the broadcaster's user callbacks. There is still a potential gap
 if that broadcaster pauses before cascading to members. A repeated request

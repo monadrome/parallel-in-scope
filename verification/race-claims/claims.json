@@ -1845,13 +1845,29 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "groupToken.deliverPendingOnClose();",
-          "replace": "// Leave the confirmed timeout to the delayed alarm."
+          "find": "groupToken.cancelFromCaller();\n        groupToken.deliverPendingOnClose();",
+          "replace": "groupToken.cancelFromCaller();"
         }
       ],
       "tests": "SharedDeadlineTest#groupCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm",
       "expect": "failure",
       "note": "Hold the alarm after the first task acknowledges expiry. Its queued sibling must be cancelled on close under both join policies, with zero or exhausted default grace."
+    },
+    {
+      "id": "converged-close-delivers-to-nested-work",
+      "protocol": "TaskGroup.close",
+      "claim": "Group convergence does not discard a confirmed timeout that still has to reach nested work.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "                        groupToken.deliverPendingOnClose();",
+          "replace": "                        // Leave the nested work pending until the alarm."
+        }
+      ],
+      "tests": "SharedDeadlineTest#closingAConvergedGroupDeliversItsConfirmedTimeoutToNestedWork",
+      "expect": "failure",
+      "note": "The sole member launches a batch and acknowledges expiry. Close the converged group while the alarm is held and inspect the queued child before releasing the alarm."
     },
     {
       "id": "batch-close-delivers-confirmed-timeout",
