@@ -5,6 +5,7 @@ import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.Uninterruptibles.getUninterruptibly;
 
+import com.alibaba.ttl.threadpool.DisableInheritableThreadFactory;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Stopwatch;
@@ -81,18 +82,27 @@ final class ParRuntimeDeadlines {
     }
 
     private static ThreadFactory timerFactory(ThreadFactory factory, FutureTask<?> startup, Stopwatch budget) {
-        ThreadFactory isolated = TtlExecutors.getDisableInheritableThreadFactory(factory);
-        return command -> {
-            Thread timer = isolated.newThread(() -> {
-                startup.run();
-                command.run();
-            });
-            // Start once after synchronous construction and before Thread.start publishes
-            // the read-only clock. Replacement timer threads see an already completed probe.
-            if (!startup.isDone()) {
-                budget.start();
+        ThreadFactory timers = command -> factory.newThread(() -> {
+            startup.run();
+            command.run();
+        });
+        ThreadFactory isolated = TtlExecutors.getDisableInheritableThreadFactory(timers);
+        // Preserve the marker so the TTL agent does not add a second restore after timing starts.
+        return new DisableInheritableThreadFactory() {
+            @Override
+            public ThreadFactory unwrap() {
+                return timers;
             }
-            return timer;
+
+            @Override
+            public Thread newThread(Runnable command) {
+                Thread timer = isolated.newThread(command);
+                // Thread.start publishes the read-only clock. A replacement sees a completed probe.
+                if (!startup.isDone()) {
+                    budget.start();
+                }
+                return timer;
+            }
         };
     }
 

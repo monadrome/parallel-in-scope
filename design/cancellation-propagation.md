@@ -369,9 +369,12 @@ Moving the thread to an ancestor would escape application ownership.
 The timer stays alive while idle. The initial action worker can service
 later alarms and ages out with the cached pool. Preserve caller interruption.
 Start one ten-second budget after constructing the timer thread and before
-starting it. The builder waits only for the remaining time. The timer also
-checks the budget after starting the worker. A delayed builder can otherwise
-accept a late success.
+starting it. The builder requests only the remaining duration from the
+timed wait. The timer also checks the budget after starting the worker.
+A delayed builder can otherwise accept a late success. Thread scheduling
+can delay timeout reporting, including a pause between sampling the
+remaining time and entering the relative wait. Polling more often would
+add wakeups without guaranteeing a return time.
 That bound keeps an inheritance hook waiting on the builder from holding
 the caller forever. It does not cover synchronous thread construction on
 the caller. On startup failure, request shutdown of all owned services
@@ -394,7 +397,9 @@ of the timed wait until after a late handoff. Even submitting an empty
 task from the timer can initialize registered thread locals through
 agent instrumentation. Prestart a worker directly instead. A synchronous
 queue, unbounded growth and sixty-second idle retirement still apply
-to every worker, including the first.
+to every worker, including the first. Keep the TTL isolation marker on
+the outer timer factory. A second agent wrapper can otherwise restore
+the builder's thread locals after timing starts.
 
 Return any failure as the probe result. Exceptional completion formats the cause on the waiting
 thread, where an application message hook could prevent rollback.

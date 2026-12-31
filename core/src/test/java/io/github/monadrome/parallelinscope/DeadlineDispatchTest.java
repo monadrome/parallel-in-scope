@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -48,9 +49,11 @@ class DeadlineDispatchTest {
     void startupDoesNotSubmitBuilderContextToAnInstrumentedTimer() throws Exception {
         var ttl = new TransmittableThreadLocal<String>();
         var observed = new CompletableFuture<String>();
+        var timerFactory = new CompletableFuture<ThreadFactory>();
         ttl.set("builder");
         try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
                     var factory = (ThreadFactory) context.arguments().get(1);
+                    timerFactory.complete(factory);
                     doAnswer(invocation -> {
                                 factory.newThread(() -> observed.complete(ttl.get()))
                                         .start();
@@ -64,6 +67,12 @@ class DeadlineDispatchTest {
                         ThreadPoolExecutor.class,
                         (pool, context) -> doReturn(true).when(pool).prestartCoreThread());
                 var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
+            var factory = timerFactory.get(1, SECONDS);
+            assertThat(TtlExecutors.getDisableInheritableThreadFactory(factory)).isSameAs(factory);
+            assertThat(TtlExecutors.unwrap(factory)).isNotNull().isNotSameAs(factory);
+            var replacement = new CompletableFuture<String>();
+            factory.newThread(() -> replacement.complete(ttl.get())).start();
+            assertThat(replacement.get(5, SECONDS)).isNull();
             verify(timers.constructed().get(0), never()).submit(any(Runnable.class));
             verify(actions.constructed().get(0)).prestartCoreThread();
             verify(actions.constructed().get(0), never()).execute(any(Runnable.class));
