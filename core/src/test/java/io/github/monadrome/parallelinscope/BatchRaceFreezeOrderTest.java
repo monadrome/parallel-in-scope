@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
@@ -56,6 +57,25 @@ class BatchRaceFreezeOrderTest {
         assertThat(race.winnerIndices()).isEmpty();
         assertThat(race.decidingMiss()).isEqualTo(-1);
         assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    void directRaceCancellationReportsRefusalsAfterCancellingAllCandidates() throws Exception {
+        var token = CancellationToken.create();
+        var first = new AssertionError("first candidate");
+        var second = new AssertionError("second candidate");
+        try (var workers = new PreparedStates.RefusingWorkers(first, second)) {
+            var batch = PreparedStates.batchOver(token, workers.tasks);
+            var race = PreparedStates.raceOver(token, batch, 1, timer);
+            workers.start();
+
+            var thrown = assertThrows(AssertionError.class, () -> race.cancel(true));
+
+            assertThat(thrown).isSameAs(first);
+            assertThat(thrown.getSuppressed()).containsExactly(second);
+            assertThat(race.isCancelled()).isTrue();
+            assertThat(race.cancel(true)).isFalse();
+        }
     }
 
     @Test
@@ -202,28 +222,37 @@ class BatchRaceFreezeOrderTest {
      */
     @Test
     void aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers() throws Exception {
-        CancellationToken token = CancellationToken.create();
+        CancellationToken token = spy(CancellationToken.create());
         SettableFuture<String> winner = SettableFuture.create();
         SettableFuture<String> loser = SettableFuture.create();
         TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer);
         CountDownLatch cancellationCommitted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        TokenPublicationGate.beforeDelegateCancellation(token, () -> {
-            cancellationCommitted.countDown();
-            SettleSignallingExecutor.await(release);
-        });
-
         Thread canceller = new Thread(token::cancel, "canceller");
+        // A bound race now receives cancellation before the Guava bridge. On this childless
+        // token the first state read after notification selects which handles to cancel.
+        var notified = new AtomicBoolean();
+        token.addStateListener(ignored -> notified.set(true));
+        doAnswer(invocation -> {
+                    Object state = invocation.callRealMethod();
+                    if (Thread.currentThread() == canceller && notified.compareAndSet(true, false)) {
+                        cancellationCommitted.countDown();
+                        SettleSignallingExecutor.await(release);
+                    }
+                    return state;
+                })
+                .when(token)
+                .state();
         // Enter the gap after the tally accepted the winner but before the token commit.
+        var beforeCommit = new AtomicReference<List<Boolean>>();
         Field field = QuorumRace.class.getDeclaredField("decisionCommit");
         field.setAccessible(true);
         var delegate = (QuorumRace.Commit) Verify.verifyNotNull(field.get(race));
         field.set(race, (QuorumRace.Commit) won -> {
             canceller.start();
             SettleSignallingExecutor.await(cancellationCommitted);
-            assertThat(race.isDone()).isFalse();
-            assertThat(loser.isDone()).isFalse();
+            beforeCommit.set(List.of(race.isDone(), loser.isDone()));
             delegate.commit(won);
         });
         boolean loserCancelledBeforeRelease;
@@ -235,6 +264,9 @@ class BatchRaceFreezeOrderTest {
             canceller.join(TimeUnit.SECONDS.toMillis(10));
         }
 
+        // Assert on the test thread. A future listener can catch an assertion thrown during settlement.
+        assertThat(beforeCommit).hasValue(List.of(false, false));
+        assertThat(canceller.isAlive()).isFalse();
         assertThat(race.isDone()).isTrue();
         assertThat(race.winnerIndices()).containsExactly(0);
         assertThat(loserCancelledBeforeRelease).isTrue();
