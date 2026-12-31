@@ -5,6 +5,7 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAG
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,7 +94,8 @@ class TokenPathConfirmationTest {
                 if (timed) {
                     assertFalse(Checkpoints.checkAwait(latch, Duration.ofSeconds(10)));
                 } else {
-                    assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkAwait(latch));
+                    var cancellation = assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkAwait(latch));
+                    assertThat(cancellation).hasMessageContaining("deadline expired");
                 }
                 assertEquals(TIMEOUT, unit.cancellationToken().state());
             } finally {
@@ -291,13 +293,15 @@ class TokenPathConfirmationTest {
         var previous = TaskExecutionContext.install(task);
         try {
             ticker.onWait = shorter::confirmDeadline;
+            CheckpointCancellation cancellation;
             if (timed) {
-                assertThrows(
+                cancellation = assertThrows(
                         CheckpointCancellation.class,
                         () -> Checkpoints.checkAwait(new CountDownLatch(1), Duration.ZERO));
             } else {
-                assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkSleep(Duration.ZERO));
+                cancellation = assertThrows(CheckpointCancellation.class, () -> Checkpoints.checkSleep(Duration.ZERO));
             }
+            assertThat(cancellation.getMessage()).doesNotContain("deadline expired");
             assertEquals(TIMEOUT, shorter.state());
             assertEquals(TIMEOUT, group.state());
             assertEquals(PROPAGATED_CANCELLED, unit.cancellationToken().state());
