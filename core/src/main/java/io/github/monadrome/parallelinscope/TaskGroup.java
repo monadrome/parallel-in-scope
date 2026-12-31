@@ -325,6 +325,7 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     public void cancel() {
         groupToken.cancelFromCaller();
+        groupToken.deliverPendingOnClose();
     }
 
     /**

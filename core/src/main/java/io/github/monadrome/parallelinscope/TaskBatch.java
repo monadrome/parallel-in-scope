@@ -509,6 +509,7 @@ final class TaskBatch<T> implements AutoCloseable {
                 () -> {
                     if (batchToken != null) {
                         batchToken.cancel();
+                        batchToken.deliverPendingOnClose();
                     } else {
                         submitCanceller.cancel(true);
                     }

@@ -48,6 +48,107 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class SharedDeadlineTest {
     @ParameterizedTest
+    @CsvSource({"FAIL_FAST, false", "FAIL_FAST, true", "AWAIT_ALL, false", "AWAIT_ALL, true"})
+    void groupCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm(JoinPolicy policy, boolean zeroGrace) throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var draft = fixture.runtime.groupDraft("group", LIMIT).joinPolicy(policy);
+            if (zeroGrace) {
+                draft = draft.closeGrace(Duration.ZERO);
+            }
+            var group = draft.par(FIRST, fixture.queued, () -> acknowledgeExpiry(fixture))
+                    .par(SECOND, fixture.queued, () -> "queued")
+                    .submitAll();
+            fixture.commands.get(0).run();
+            assertCancelled(group.futureOf(FIRST).termination(), DEADLINE_EXCEEDED);
+            var sibling = group.futureOf(SECOND);
+            assertFalse(sibling.isDone());
+
+            group.close();
+
+            assertTrue(sibling.isCancelled());
+            assertCancelled(sibling.termination(), DEADLINE_EXCEEDED);
+            assertTrue(group.convergenceFuture().isDone());
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAIL_FAST, false", "FAIL_FAST, true", "AWAIT_ALL, false", "AWAIT_ALL, true"})
+    void batchCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm(JoinPolicy policy, boolean zeroGrace) throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var options = BatchOptions.timeout("batch", LIMIT).joinPolicy(policy);
+            if (zeroGrace) {
+                options = options.closeGrace(Duration.ZERO);
+            }
+            var batch = fixture.queued.submitBatch(
+                    List.of(0, 1), i -> i == 0 ? acknowledgeExpiry(fixture) : "queued", options);
+            fixture.commands.get(0).run();
+            assertCancelled(batch.results().get(0).termination(), DEADLINE_EXCEEDED);
+            var sibling = batch.results().get(1);
+            assertFalse(sibling.isDone());
+
+            batch.close();
+
+            assertTrue(sibling.isCancelled());
+            assertCancelled(sibling.termination(), DEADLINE_EXCEEDED);
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
+    @Test
+    void closingANestedBatchDeliversOnlyItsBranchOfAConfirmedTimeout() throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var nested = new CompletableFuture<TaskBatch<String>>();
+            var token = new AtomicReference<CancellationToken>();
+            var outer = fixture.runtime
+                    .groupDraft("outer", LIMIT)
+                    .par(FIRST, fixture.queued, () -> {
+                        nested.complete(fixture.queued.submitBatch(
+                                List.of(0, 1),
+                                i -> {
+                                    token.set(currentToken());
+                                    return acknowledgeExpiry(fixture);
+                                },
+                                BatchOptions.inheritTimeout("nested")));
+                        return "done";
+                    })
+                    .par(SECOND, fixture.queued, () -> "outer sibling")
+                    .submitAll();
+            fixture.commands.get(0).run();
+            var batch = nested.get(5, SECONDS);
+            fixture.commands.get(2).run();
+            CancellationToken child = verifyNotNull(token.get());
+            assertEquals(PROPAGATED_CANCELLED, child.state());
+            assertCancelled(batch.results().get(0).termination(), DEADLINE_EXCEEDED);
+            var sibling = batch.results().get(1);
+            assertFalse(sibling.isDone());
+
+            var notifications = new ArrayList<CancellationToken.State>();
+            child.addStateListener(state -> {
+                notifications.add(state);
+                batch.close();
+            });
+
+            batch.close();
+
+            assertTrue(sibling.isCancelled());
+            assertCancelled(sibling.termination(), DEADLINE_EXCEEDED);
+            assertFalse(outer.futureOf(SECOND).isDone());
+            fixture.clock.advance(Duration.ZERO);
+            assertTrue(outer.futureOf(SECOND).isCancelled());
+            assertThat(notifications).containsExactly(PROPAGATED_CANCELLED);
+            assertEquals(0, fixture.clock.pendingHandles());
+            outer.close();
+        }
+    }
+
+    private static String acknowledgeExpiry(GroupScheduleFixture fixture) {
+        fixture.clock.advanceWithoutFiring(LIMIT);
+        Checkpoints.checkpoint();
+        throw new AssertionError("the checkpoint missed the deadline");
+    }
+
+    @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void successfulMemberRetiresItsShorterTimerBeforeAnInlineCombine(JoinPolicy policy) throws Exception {
         try (GroupScheduleFixture fixture = new GroupScheduleFixture()) {

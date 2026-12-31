@@ -520,6 +520,16 @@ existing aborts, walk sibling branches or submit a broadcast. The timer remains
 responsible for expiry delivery even when a checkpoint observed expiry first.
 Other cancellation sources retain their own delivery responsibility.
 
+**Structured close.** A checkpoint can leave a local timeout or a propagated
+cancellation pending while the alarm is delayed. The internal group or batch
+closing that scope MUST attempt delivery on its own branch before applying
+the execution-exit budget, even when the budget is zero. This preserves the
+committed reason and lets the remaining branches receive the alarm later.
+The [group close rules](task-group-cancellation.md#close-and-execution-exit)
+also apply to the group's cancel-only entry. A losing member callback still
+leaves delivery to the winner. Letting every losing cancellation attempt
+take over could interrupt siblings from inside a settling callback.
+
 **Admission failure.** Rollback can remove the final timer after a checkpoint
 has committed a timeout. Before retiring the registration or cancelling prepared
 futures individually, rollback MUST claim any still-pending delivery for that
