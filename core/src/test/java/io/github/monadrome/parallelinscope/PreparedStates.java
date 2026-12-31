@@ -48,6 +48,16 @@ final class PreparedStates {
         return (ParRuntimeDeadlines) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
     }
 
+    /** Refuse any thread that tries to inherit a value from the first request. */
+    static InheritableThreadLocal<String> nonInheritableRequest() {
+        return new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                throw new IllegalStateException("request state cannot be inherited");
+            }
+        };
+    }
+
     /** The real clock worker, before dispatch to the separate timeout action pool. */
     static ScheduledThreadPoolExecutor deadlineTimer(ParRuntime runtime) throws ReflectiveOperationException {
         Field field = ParRuntimeDeadlines.class.getDeclaredField("timerService");
