@@ -111,14 +111,16 @@ public final class ParRuntime implements AutoCloseable {
                 .build();
         ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, factory);
         timer.setRemoveOnCancelPolicy(true);
+        // An accepted alarm can still need a worker after the clock owner shuts down.
+        timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
         this.timerService = timer;
         this.timeoutActionPool = Executors.newCachedThreadPool(factory);
-        this.timeoutScheduler = builder.timeoutScheduler != null
-                ? builder.timeoutScheduler
-                : new DispatchingScheduledExecutorService(timerService, timeoutActionPool, factory);
         this.defaultId = builder.defaultId;
         this.announcements =
                 builder.announcements != null ? new Announcements(builder.announcements) : Announcements.isolated();
+        this.timeoutScheduler = builder.timeoutScheduler != null
+                ? builder.timeoutScheduler
+                : new DispatchingScheduledExecutorService(timerService, timeoutActionPool, factory, announcements);
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -777,17 +779,23 @@ public final class ParRuntime implements AutoCloseable {
         private final ScheduledExecutorService scheduler;
         private final ExecutorService actions;
         private final ThreadFactory workers;
+        private final Announcements announcements;
 
         private DispatchingScheduledExecutorService(
-                ScheduledExecutorService scheduler, ExecutorService actions, ThreadFactory workers) {
+                ScheduledExecutorService scheduler,
+                ExecutorService actions,
+                ThreadFactory workers,
+                Announcements announcements) {
             this.scheduler = scheduler;
             this.actions = actions;
             this.workers = workers;
+            this.announcements = announcements;
         }
 
         @Override
         public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-            return scheduler.schedule(() -> dispatch(command), delay, unit);
+            checkNotNull(command, "deadline action cannot be null");
+            return DeadlineDispatch.schedule(scheduler, () -> dispatch(command), announcements, delay, unit);
         }
 
         private void dispatch(Runnable alarm) {

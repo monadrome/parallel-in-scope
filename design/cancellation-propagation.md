@@ -350,8 +350,27 @@ clock sample. Checking only before the sample can restore a positive budget
 when the clock wraps during the read. Transferring the parent's timer to one child would miss
 other branches and children created after release.
 
-The runtime MUST dispatch timeout actions off the timer thread. A blocked
-callback or [diagnostic handler](task-group-api-and-options.md#logging) MUST NOT
+**Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
+timer thread. If submission or worker startup fails before handoff, the timer
+MUST retry while the alarm is still needed. This includes a failure to copy
+inherited context or create a native thread. The checkpoint confirms its
+path only. A losing fail-fast join cannot safely interrupt siblings before
+the abort pass, so neither can replace the missing handoff.
+
+The runtime keeps one timer entry with a fixed delay of 100 ms between failed
+attempts. Retry does not reset the deadline. Acceptance or cancellation of the
+handle MUST stop retries. Acceptance ends the dispatcher's responsibility,
+even when the worker blocks or the callback throws. The dispatcher MUST NOT
+replay the callback. It offers one best-effort warning on the first failure.
+Persistent inability to start a worker can delay delivery indefinitely.
+
+The timer serializes attempts and keeps accepted entries eligible after
+shutdown. Scheduling a fresh entry on failure could lose the retry after
+the owner closed. Sleeping on the timer thread would delay unrelated alarms.
+The handle reports one handoff and cancels the underlying entry even when a
+zero-delay handoff finishes before the scheduling call returns.
+
+A blocked callback or [diagnostic handler](task-group-api-and-options.md#logging) MUST NOT
 exhaust the workers available to cancel unrelated scopes. A fixed pool shared
 by these actions could stall every later timeout. The runtime accepts the cost
 of additional workers when actions block. Only deadline actions and releases
@@ -379,7 +398,8 @@ have their own nonblocking limit and never run on its workers.
 - Shutdown MUST preserve a timer already accepted for a scope on a different
   runtime. The clock owner's timer drains accepted entries, even after the
   owner's action pool stops accepting work. If that pool rejects an accepted
-  alarm, dispatch it on a single daemon worker from the same thread factory.
+  alarm, dispatch it on a daemon worker from the same thread factory.
+  A failed start on this path MUST retain the same retry obligation.
   Running it inline could block the remaining alarms. Keeping the owner's
   action pool open for a foreign deadline would couple shutdown to that deadline.
   This exception applies only to delivery. New schedules on the closed runtime
