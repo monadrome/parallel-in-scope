@@ -422,6 +422,42 @@ class TokenBindingDeliveryTest {
         }
     }
 
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void raceRefusalsStayIndependentAfterAChildFails() throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var child = new CancellationToken(token, 7);
+        var request = new SettlementPromise();
+        token.cancelOn(request);
+        var childError = new AssertionError("child");
+        var first = new AssertionError("first candidate");
+        var second = new AssertionError("second candidate");
+        var existing = new AssertionError("already suppressed by the candidate");
+        first.addSuppressed(existing);
+        var submission = new SettlementPromise();
+        try (var outer = new PreparedStates.RefusingWorkers(first, second);
+                var inner = new PreparedStates.RefusingWorkers(childError)) {
+            var candidates = new ArrayList<Task<Void>>();
+            for (var task : outer.tasks) {
+                candidates.add(Task.of("worker-" + candidates.size(), token, task));
+            }
+            var race = new QuorumRace(token, 1, candidates);
+            race.bindRace(submission, clock.scheduler());
+            ScopeJoin.bind(child, inner.tasks, new SettlementPromise(), clock.scheduler(), JoinPolicy.AWAIT_ALL);
+            outer.start();
+            inner.start();
+
+            var thrown = assertThrows(AssertionError.class, () -> request.set(null));
+
+            assertThat(thrown).isSameAs(childError);
+            assertThat(thrown.getSuppressed()).containsExactly(first, second);
+            assertThat(first.getSuppressed()).containsExactly(existing);
+            assertThat(race.isCancelled()).isTrue();
+            assertThat(submission.wasInterrupted()).isTrue();
+        }
+    }
+
     enum Binding {
         DIRECT,
         RACE,

@@ -78,7 +78,21 @@ final class ScopeJoin {
     /** The submission can outlive the last task. Both ordinary joins and races wait for it. */
     static ListenableFuture<?> allWork(
             CancellationToken token, List<? extends ListenableFuture<?>> futures, ListenableFuture<?> submitCanceller) {
-        return new Work(token, outcomeSignals(futures, submitCanceller));
+        return new Work(token, outcomeSignals(futures, submitCanceller), null);
+    }
+
+    static ListenableFuture<?> raceWork(QuorumRace race, ListenableFuture<?> submitCanceller) {
+        return new Work(race.token, outcomeSignals(race.inputs, submitCanceller), race);
+    }
+
+    /** Report each candidate to the broadcaster before Guava can fold them into one failure. */
+    static void cancelRace(@Nullable ListenableFuture<?> work, DeliveryErrors errors) {
+        if (work instanceof Work) {
+            QuorumRace race = ((Work) work).race;
+            if (race != null) {
+                race.cancel(true, errors);
+            }
+        }
     }
 
     /** Only token delivery isolates runtime refusals. Direct work cancellation reports them. */
@@ -143,8 +157,11 @@ final class ScopeJoin {
 
     /** Observe settlement through Guava and cancel every signal even when an earlier one throws. */
     private static final class Work extends Aggregate<Void> {
-        Work(CancellationToken token, List<ListenableFuture<?>> signals) {
+        final @Nullable QuorumRace race;
+
+        Work(CancellationToken token, List<ListenableFuture<?>> signals, @Nullable QuorumRace race) {
             super(token, signals);
+            this.race = race;
             Futures.successfulAsList(signals).addListener(() -> set(null), directExecutor());
         }
 

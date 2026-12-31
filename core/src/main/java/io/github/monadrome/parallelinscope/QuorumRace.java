@@ -71,7 +71,7 @@ final class QuorumRace extends ScopeJoin.Aggregate<Object> {
      * thread so nested scopes see the committed reason before a candidate is interrupted.
      */
     ListenableFuture<?> bindRace(ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
-        ListenableFuture<?> allFutures = ScopeJoin.allWork(token, inputs, submitCanceller);
+        ListenableFuture<?> allFutures = ScopeJoin.raceWork(this, submitCanceller);
         ListenableFuture<?> completion = token.bindOutcome(allFutures, timer, commit -> {
             decisionCommit = won -> token.decide(commit, won ? QUORUM_REACHED : FAIL_FAST, () -> set(null), allFutures);
             return this;
@@ -147,11 +147,16 @@ final class QuorumRace extends ScopeJoin.Aggregate<Object> {
     @CanIgnoreReturnValue
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
-        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());
         CancellationToken.DeliveryErrors errors = new CancellationToken.DeliveryErrors();
-        boolean cancelled = cancelInputs(mayInterruptIfRunning, failure -> errors.fromListener(token, failure));
+        boolean cancelled = cancel(mayInterruptIfRunning, errors);
         errors.rethrow();
         return cancelled;
+    }
+
+    @CanIgnoreReturnValue
+    boolean cancel(boolean mayInterruptIfRunning, CancellationToken.DeliveryErrors errors) {
+        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());
+        return cancelInputs(mayInterruptIfRunning, failure -> errors.fromListener(token, failure));
     }
 
     /** One accepted winner position, linked to the one accepted before it. */

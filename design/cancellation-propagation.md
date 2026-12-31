@@ -206,6 +206,14 @@ for admission recovery and log them. Keep primary checked exceptions and
 errors for the [delivering caller](#token-commit). A runtime refusal from
 one worker MUST NOT hide an error from another worker.
 
+A bound race reports into the same list of failures as the children
+already visited by the broadcast. Cancelling through the Guava bridge alone
+would group the candidate failures under the first candidate. Instead, the
+broadcaster cancels the race with its own collector before cancelling the
+bridge and remaining work. Each later candidate failure is suppressed
+directly on the first escaping failure. Existing suppressed lists stay
+with the task that produced them.
+
 Within one task, a settlement listener can throw after its worker refuses
 interruption. The [task notification rule](interruption-contract.md#cancel-interrupt-delivery)
 keeps that later failure suppressed on the refusal. The scope handles the

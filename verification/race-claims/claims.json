@@ -1932,6 +1932,22 @@
       "tests": "SharedDeadlineTest#failedCloseStillRevokesBindingsOfSurvivingWorkers",
       "expect": "failure",
       "note": "Skip revocation only on failed cancellation. A worker held until after close can still read the live value."
+    },
+    {
+      "id": "race-shares-delivery-errors",
+      "protocol": "CancellationToken.cancelBinding",
+      "claim": "A failed child and each refusing race candidate report into the same broadcast in delivery order.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));",
+          "replace": "        // Let the Guava bridge cancel the race with a separate collector."
+        }
+      ],
+      "tests": "TokenBindingDeliveryTest#raceRefusalsStayIndependentAfterAChildFails",
+      "expect": "failure",
+      "note": "The first candidate absorbs the second one, so the child failure has only one suppressed exception."
     }
   ]
 }
