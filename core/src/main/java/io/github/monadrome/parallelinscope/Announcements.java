@@ -122,7 +122,8 @@ final class Announcements implements AutoCloseable {
         retire.run();
     }
 
-    private static void preservingInterrupt(Runnable action) {
+    /** Preserve the caller's interrupt across thread creation and inherited context copying. */
+    static void preservingInterrupt(Runnable action) {
         Thread caller = Thread.currentThread();
         boolean interrupted = caller.isInterrupted();
         try {

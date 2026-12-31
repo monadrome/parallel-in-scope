@@ -351,6 +351,15 @@ clock sample. Checking only before the sample can restore a positive budget
 when the clock wraps during the read. Transferring the parent's timer to one child would miss
 other branches and children created after release.
 
+**Timer startup.** A runtime MUST start its own deadline timer before
+returning from construction, with TTL inheritance disabled. If startup
+fails, fail construction and retire the owned services. Borrowed executors
+remain with their owners. This costs one daemon even for an idle runtime.
+A lazy start could copy the first request into later timeout workers or
+fail after the queue accepts an entry but before the caller gets a handle.
+Ordinary inheritable values can still come from the construction thread.
+Build outside requests. This has no effect on per-task TTL capture.
+
 **Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
 timer thread. If submission or worker startup fails before handoff, the timer
 MUST retry while the alarm is still needed. This includes a failure to copy

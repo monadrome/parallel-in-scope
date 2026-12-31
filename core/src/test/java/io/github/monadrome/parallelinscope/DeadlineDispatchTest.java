@@ -11,7 +11,9 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.List;
@@ -89,6 +91,92 @@ class DeadlineDispatchTest {
             assertThat(pool.awaitTermination(5, SECONDS)).isTrue();
             assertThat(task).isCancelled();
             assertThat(log.messages()).containsExactly("Deadline action failed with java.io.IOException");
+        }
+    }
+
+    @Test
+    void refusedTimerStartupFailsConstructionAndLeavesBorrowedServicesAlone() {
+        var refused = new IllegalStateException("timer refused");
+        var hostile = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                throw refused;
+            }
+        };
+        var borrowed = MoreExecutors.newDirectExecutorService();
+        var builder =
+                ParRuntime.builder().register(ParId.of("borrowed"), borrowed).announcements(Runnable::run);
+        var clock = new ManualClock();
+        hostile.set("startup");
+        try {
+            assertThatThrownBy(() -> builder.build().close()).isSameAs(refused);
+            try (var injected = builder.timeoutScheduler(clock.scheduler()).build()) {
+                assertThat(injected.timeoutScheduler()).isSameAs(clock.scheduler());
+            }
+            assertThat(clock.scheduler().isShutdown()).isFalse();
+            assertThat(borrowed.isShutdown()).isFalse();
+        } finally {
+            hostile.remove();
+            borrowed.shutdownNow();
+        }
+    }
+
+    @Test
+    void deadlineWorkersDoNotInheritTheFirstRequestOrStartupTtl() throws Exception {
+        var request = new InheritableThreadLocal<String>();
+        var ttl = new TransmittableThreadLocal<String>();
+        ttl.set("startup");
+        try (var runtime = ParRuntime.builder().build()) {
+            assertThat(ttl.get()).isEqualTo("startup");
+            request.set("first");
+            ttl.set("first");
+            runtime.group("first", Duration.ofHours(1))
+                    .adopt(TaskKey.<String>named("ready"), Futures.immediateFuture("ready"))
+                    .runAll()
+                    .orThrow();
+            request.set("second");
+            ttl.set("second");
+            var observed = new CompletableFuture<String>();
+            runtime.timeoutScheduler()
+                    .schedule(
+                            () -> {
+                                observed.complete(request.get() + "/" + ttl.get());
+                            },
+                            0,
+                            NANOSECONDS)
+                    .get(5, SECONDS);
+            assertThat(observed.get(5, SECONDS)).isEqualTo("null/null");
+            assertThat(request.get()).isEqualTo("second");
+            assertThat(ttl.get()).isEqualTo("second");
+        } finally {
+            request.remove();
+            ttl.remove();
+        }
+    }
+
+    @Test
+    void firstDeadlineNeverCopiesRequestStateAfterEnqueueing() throws Exception {
+        var hostile = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                throw new IllegalStateException("request state cannot be inherited");
+            }
+        };
+        try (var runtime = ParRuntime.builder().build()) {
+            var timer = PreparedStates.deadlineTimer(runtime);
+            hostile.set("request");
+            try {
+                runtime.group("first", Duration.ofHours(1))
+                        .adopt(TaskKey.<String>named("ready"), Futures.immediateFuture("ready"))
+                        .runAll()
+                        .orThrow();
+                assertThat(timer.getQueue()).isEmpty();
+                runtime.close();
+                assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
+            } finally {
+                hostile.remove();
+                timer.shutdownNow();
+            }
         }
     }
 
