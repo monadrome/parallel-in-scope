@@ -387,7 +387,9 @@ The timer runs a private `FutureTask` once before entering its queue loop.
 There is no queued startup probe. Submitting one from the builder allowed
 a TTL agent to invoke the builder's hooks on both workers. Clearing TTL
 around submission still let an application restore hook delay the start
-of the timed wait until after a late handoff.
+of the timed wait until after a late handoff. Return any failure as the
+probe result. Exceptional completion formats the cause on the waiting
+thread, where an application message hook could prevent rollback.
 
 On timeout cancel the probe without interrupting the timer. Interrupting a thread blocked in a
 channel read can run the application's blocking close on the builder.

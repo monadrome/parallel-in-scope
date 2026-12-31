@@ -158,7 +158,14 @@ class DeadlineDispatchTest {
 
     @Test
     void aPermanentRefusalToCreateActionWorkersFailsStartup() {
-        var refused = new IllegalStateException("cannot inherit twice");
+        var renderings = new AtomicInteger();
+        var refused = new IllegalStateException("cannot inherit twice") {
+            @Override
+            public String getLocalizedMessage() {
+                renderings.incrementAndGet();
+                return "unexpected rendering";
+            }
+        };
         var hostile = new InheritableThreadLocal<String>() {
             @Override
             protected String childValue(String parent) {
@@ -171,6 +178,7 @@ class DeadlineDispatchTest {
         hostile.set("startup");
         try {
             assertThatThrownBy(() -> ParRuntime.builder().build().close()).isSameAs(refused);
+            assertThat(renderings).hasValue(0);
         } finally {
             hostile.remove();
         }
