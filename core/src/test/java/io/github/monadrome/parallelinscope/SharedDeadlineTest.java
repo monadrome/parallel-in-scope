@@ -95,6 +95,64 @@ class SharedDeadlineTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"FAIL_FAST, false", "FAIL_FAST, true", "AWAIT_ALL, false", "AWAIT_ALL, true"})
+    void closingAConvergedGroupDeliversItsConfirmedTimeoutToNestedWork(JoinPolicy policy, boolean zeroGrace)
+            throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var nested = new CompletableFuture<TaskBatch<String>>();
+            var draft = fixture.runtime.groupDraft("outer", LIMIT).joinPolicy(policy);
+            if (zeroGrace) {
+                draft = draft.closeGrace(Duration.ZERO);
+            }
+            var group = draft.par(FIRST, fixture.queued, () -> {
+                        nested.complete(fixture.queued.submitBatch(
+                                List.of(0), i -> "queued", BatchOptions.inheritTimeout("nested")));
+                        return acknowledgeExpiry(fixture);
+                    })
+                    .submitAll();
+            fixture.commands.get(0).run();
+            assertTrue(group.convergenceFuture().isDone());
+            assertCancelled(group.futureOf(FIRST).termination(), DEADLINE_EXCEEDED);
+            var child = nested.get(5, SECONDS).results().get(0);
+            assertFalse(child.isDone());
+
+            group.close();
+
+            assertTrue(child.isCancelled());
+            assertCancelled(child.termination(), DEADLINE_EXCEEDED);
+            group.close();
+            fixture.clock.advance(Duration.ZERO);
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
+    @Test
+    void closingASuccessfulGroupLeavesNestedWorkRunning() throws Exception {
+        try (var fixture = new GroupScheduleFixture()) {
+            var nested = new CompletableFuture<TaskBatch<String>>();
+            var group = fixture.runtime
+                    .groupDraft("outer", LIMIT)
+                    .par(FIRST, fixture.queued, () -> {
+                        nested.complete(fixture.queued.submitBatch(
+                                List.of(0), i -> "ran", BatchOptions.inheritTimeout("nested")));
+                        return "done";
+                    })
+                    .submitAll();
+            fixture.commands.get(0).run();
+            assertTrue(group.convergenceFuture().isDone());
+            var child = nested.get(5, SECONDS).results().get(0);
+
+            group.close();
+            group.close();
+
+            assertFalse(child.isDone());
+            fixture.commands.get(1).run();
+            assertEquals("ran", child.get(5, SECONDS));
+            assertEquals(0, fixture.clock.pendingHandles());
+        }
+    }
+
     @Test
     void closingANestedBatchDeliversOnlyItsBranchOfAConfirmedTimeout() throws Exception {
         try (var fixture = new GroupScheduleFixture()) {
