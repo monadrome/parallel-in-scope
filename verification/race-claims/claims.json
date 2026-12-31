@@ -1553,8 +1553,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        errors.attempt(this, () -> futureToken.cancel(true));",
-          "replace": "        runListener(() -> futureToken.cancel(true));"
+          "find": "            errors.attempt(this, () -> futureToken.cancel(true));",
+          "replace": "            runListener(() -> futureToken.cancel(true));"
         }
       ],
       "tests": "TokenBindingDeliveryTest#anEscapingInterruptErrorCannotStrandListenersSubmissionOrTheSharedAlarm+cancellationReportsBothHandleErrorsBeforeTheTimerError",
@@ -1573,9 +1573,41 @@
           "replace": "                ParRuntime.suppressCleanupFailure(first, failure);"
         }
       ],
-      "tests": "CancellationDeliveryProgressTest#childErrorsCannotHoldUpTheParentsDrain+completedChildHandoffCannotDelayParentCancellation",
+      "tests": "CancellationDeliveryProgressTest#childErrorsCannotHoldUpTheParentsDrain+completedChildHandoffCannotDelayParentCancellation+reentrantFailFastDrainCannotDelayParentCancellation",
       "expect": "failure",
       "note": "Restore eager suppression. Holding the first failure's monitor then blocks cancellation before the parent drains."
+    },
+    {
+      "id": "inline-join-shares-broadcast-failures",
+      "protocol": "CancellationToken.decide",
+      "claim": "A fail-fast callback invoked by the cancelling bridge on its own thread must leave suppression to that broadcast.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        DeliveryErrors active = bindingErrors;",
+          "replace": "        DeliveryErrors active = null;"
+        }
+      ],
+      "tests": "CancellationDeliveryProgressTest#reentrantFailFastDrainCannotDelayParentCancellation",
+      "expect": "failure",
+      "note": "Allocate a new collector inside the synchronous callback. Its rethrow then waits on the submission error before the parent drains."
+    },
+    {
+      "id": "concurrent-join-keeps-its-failures",
+      "protocol": "CancellationToken.decide",
+      "claim": "An independent decision must report its drain failures on its own thread while another thread cancels the same bridge.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "active != null && active.owner == Thread.currentThread() ? active : new DeliveryErrors();",
+          "replace": "active != null ? active : new DeliveryErrors();"
+        }
+      ],
+      "tests": "CancellationDeliveryProgressTest#aConcurrentDecisionReportsItsOwnErrorsWhileTheBridgeIsPaused",
+      "expect": "failure",
+      "note": "Drop the thread check. A concurrent losing decision now leaves its submission error to the paused canceller."
     },
     {
       "id": "expiry-during-clock-sample",
@@ -1957,8 +1989,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "        errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));",
-          "replace": "        // Let the Guava bridge cancel the race with a separate collector."
+          "find": "            errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));",
+          "replace": "            // Let the Guava bridge cancel the race with a separate collector."
         }
       ],
       "tests": "TokenBindingDeliveryTest#raceRefusalsStayIndependentAfterAChildFails",
