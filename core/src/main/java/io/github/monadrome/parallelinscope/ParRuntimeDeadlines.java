@@ -1,14 +1,18 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.base.Verify.verify;
+import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.base.Verify.verifyNotNull;
+import static com.google.common.util.concurrent.Uninterruptibles.getUninterruptibly;
 
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,6 +22,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 
 /** Owns the timer and timeout workers. The runtime decides when admissions permit shutdown. */
@@ -27,7 +32,7 @@ final class ParRuntimeDeadlines {
     final ScheduledExecutorService scheduler;
 
     /**
-     * Starts the owned timer before returning. On failure, attempt both shutdowns and propagate
+     * Starts the timer and checks the first handoff. On failure, attempt both shutdowns and propagate
      * the startup failure. An injected clock stays borrowed and needs no runtime timer thread.
      */
     ParRuntimeDeadlines(@Nullable ScheduledExecutorService injected, Announcements announcements) {
@@ -50,13 +55,32 @@ final class ParRuntimeDeadlines {
         }
         try {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
-            // A lazy first start can copy the first request or fail after enqueue, before
-            // schedule returns the handle required to remove the periodic retry.
-            Announcements.preservingInterrupt(() -> verify(timer.prestartCoreThread(), "deadline timer did not start"));
+            // A failed Thread constructor can strand a reservation in a disposable group.
+            checkState(
+                    !Thread.currentThread().getThreadGroup().isDaemon(),
+                    "build the runtime outside a daemon thread group");
+            Announcements.preservingInterrupt(this::start);
         } catch (Throwable failure) {
-            ParRuntime.cleanupAfterFailure(timerService::shutdown);
+            ParRuntime.cleanupAfterFailure(timerService::shutdownNow);
             ParRuntime.cleanupAfterFailure(timeoutActionPool::shutdown);
             throw failure;
+        }
+    }
+
+    /**
+     * Start before accepting a request. Lazy creation can fail after the first alarm is queued
+     * but before its cancellation handle is returned. A second inheritance, from the timer to
+     * an action worker, can independently fail. Exercise that handoff without the retry loop.
+     */
+    private void start() {
+        try {
+            getUninterruptibly(timerService.submit(() -> timeoutActionPool.execute(() -> {})), 10, TimeUnit.SECONDS);
+        } catch (ExecutionException failure) {
+            Throwable cause = verifyNotNull(failure.getCause());
+            Throwables.throwIfUnchecked(cause);
+            throw new IllegalStateException("deadline worker startup failed", cause);
+        } catch (TimeoutException timeout) {
+            throw new IllegalStateException("deadline worker startup did not finish within 10 seconds", timeout);
         }
     }
 

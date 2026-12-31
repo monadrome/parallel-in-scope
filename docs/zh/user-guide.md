@@ -71,9 +71,12 @@ try {
 
 启动时创建一个 [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java)，按下游服务注入 `Par`。同一线程池即使注册两个名字，仍然共用工作线程。先[选择线程池和拒绝策略](reference/diagnostics.md#executor-registration)，再设置单次请求的并发上限。
 
-在请求上下文之外构建运行时。每个运行时即使空闲也会占用一个定时守护线程。
-若定时线程无法启动，`build()` 会失败。该线程禁用 TTL 继承，但仍可能继承构建线程的普通
-`InheritableThreadLocal` 值。任务仍各自捕获 TTL 上下文。
+在请求之外、非守护线程组中构建运行时。每个运行时会启动一个定时线程，
+并检查它能否向可复用的工作线程派发任务。空闲时定时线程常驻，工作线程可以退出。
+若启动失败或首次派发提交后十秒内没有完成，`build()` 会失败。已注册的线程池仍由应用负责关闭。
+
+定时线程禁用 TTL 继承。普通 `InheritableThreadLocal` 值会从构建线程复制到定时线程，
+再复制到工作线程。无法保证两次复制都安全时，请在构建前移除这些值。任务仍各自捕获 TTL 上下文。
 
 ```java
 ParRuntime global = ParRuntime.builder()

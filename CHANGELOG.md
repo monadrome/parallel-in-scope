@@ -115,18 +115,19 @@
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
   Each runtime tries to start one logging daemon at construction.
-  Runtimes built in daemon thread groups skip asynchronous announcements
-  to preserve automatic group cleanup on older JDKs.
   A blocked handler cannot exhaust the deadline pool. Requests hand
   off messages without capturing their thread locals. Build the runtime at application
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 
-- `ParRuntime.Builder.build()` now starts one deadline timer daemon per runtime.
-  Build at application startup outside requests. This keeps the first
-  request's context out of later timeouts and prevents a failed first
-  thread creation from stranding an alarm. If the timer cannot start,
-  construction fails. Registered executors remain application-owned.
+- `ParRuntime.Builder.build()` now starts the deadline timer and checks
+  its first handoff to a cached worker. This prevents the first request
+  from supplying context to later timeouts or stranding a queued alarm.
+  Build at application startup in a non-daemon thread group without
+  request state. Ordinary inheritable values must tolerate copying to
+  both the timer and its workers. A daemon thread group, startup failure
+  or a handoff still pending ten seconds after submission fails construction.
+  Registered executors remain application-owned.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.

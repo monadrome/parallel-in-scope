@@ -103,9 +103,10 @@ tie up deadline workers. Shutdown does not wait for the handler.
 
 At construction, each runtime tries to start a daemon for these records.
 A request hands over a message without copying its thread locals.
-The runtime drops announcements if the worker cannot start or if you
-build the runtime in a daemon thread group. Skipping that group lets
-older JDKs reclaim it even if a thread would fail during construction.
+If the diagnostic worker cannot start, the runtime drops announcements.
+Build in a non-daemon thread group. A daemon thread group cannot host
+the required deadline service, so construction there fails before starting
+either worker.
 A record already accepted at shutdown may finish later.
 
 TTL inheritance is disabled. Ordinary `InheritableThreadLocal` values

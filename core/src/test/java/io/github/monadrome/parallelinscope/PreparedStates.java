@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,6 +57,22 @@ final class PreparedStates {
                 throw new IllegalStateException("request state cannot be inherited");
             }
         };
+    }
+
+    /** Force the next handoff to use the installed factory, even after the startup handoff. */
+    static ThreadPoolExecutor idleActionPool(ParRuntime runtime) {
+        var pool = (ThreadPoolExecutor) runtime.releases();
+        long keepAlive = pool.getKeepAliveTime(TimeUnit.NANOSECONDS);
+        pool.setKeepAliveTime(1, TimeUnit.NANOSECONDS);
+        try {
+            org.awaitility.Awaitility.await()
+                    .pollInSameThread()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> pool.getPoolSize() == 0);
+        } finally {
+            pool.setKeepAliveTime(keepAlive, TimeUnit.NANOSECONDS);
+        }
+        return pool;
     }
 
     /** The real clock worker, before dispatch to the separate timeout action pool. */

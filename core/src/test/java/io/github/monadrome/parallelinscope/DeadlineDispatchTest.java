@@ -8,8 +8,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.Futures;
@@ -20,9 +23,13 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
@@ -92,6 +99,83 @@ class DeadlineDispatchTest {
             assertThat(task).isCancelled();
             assertThat(log.messages()).containsExactly("Deadline action failed with java.io.IOException");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedStartupHandoffShutsDownBothPools(boolean timeout) throws Exception {
+        Future<?> pending = mock(Future.class);
+        Exception cause = timeout ? new TimeoutException("startup") : new Exception("checked factory failure");
+        doThrow(timeout ? cause : new ExecutionException(cause)).when(pending).get(SECONDS.toNanos(10), NANOSECONDS);
+        try (var timers = mockConstruction(
+                        ScheduledThreadPoolExecutor.class,
+                        (timer, context) -> doReturn(pending).when(timer).submit(any(Runnable.class)));
+                var actions = mockConstruction(ThreadPoolExecutor.class)) {
+            assertThatThrownBy(() -> ParRuntime.builder()
+                            .announcements(Runnable::run)
+                            .build()
+                            .close())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasCause(cause);
+            verify(timers.constructed().get(0)).shutdownNow();
+            verify(actions.constructed().get(0)).shutdown();
+        }
+    }
+
+    @Test
+    void aPermanentRefusalToCreateActionWorkersFailsStartup() {
+        var refused = new IllegalStateException("cannot inherit twice");
+        var hostile = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                if (parent.equals("timer")) {
+                    throw refused;
+                }
+                return "timer";
+            }
+        };
+        hostile.set("startup");
+        try {
+            assertThatThrownBy(() -> ParRuntime.builder().build().close()).isSameAs(refused);
+        } finally {
+            hostile.remove();
+        }
+    }
+
+    @Test
+    void aDisposableGroupIsRejectedBeforeAnyThreadReservation() throws Exception {
+        var group = new ThreadGroup("disposable");
+        group.setDaemon(true);
+        var copies = new AtomicInteger();
+        var failure = new CompletableFuture<Throwable>();
+        var owner = new Thread(
+                group,
+                () -> {
+                    var hostile = new InheritableThreadLocal<String>() {
+                        @Override
+                        protected String childValue(String parent) {
+                            copies.incrementAndGet();
+                            throw new IllegalStateException("reserved a thread");
+                        }
+                    };
+                    hostile.set("startup");
+                    try {
+                        ParRuntime.builder().build().close();
+                        failure.complete(null);
+                    } catch (Throwable thrown) {
+                        failure.complete(thrown);
+                    } finally {
+                        hostile.remove();
+                    }
+                },
+                "owner");
+        owner.start();
+        owner.join(5000);
+        assertThat(owner.isAlive()).isFalse();
+        assertThat(copies).hasValue(0);
+        assertThat(failure.get(1, SECONDS))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("thread group");
     }
 
     @Test
@@ -215,7 +299,7 @@ class DeadlineDispatchTest {
         try (var runtime = ParRuntime.builder().build()) {
             var timer = PreparedStates.deadlineTimer(runtime);
             var detector = timer.submit(Thread::currentThread).get(5, SECONDS);
-            var actions = (ThreadPoolExecutor) runtime.releases();
+            var actions = PreparedStates.idleActionPool(runtime);
             var factory = actions.getThreadFactory();
             var attempts = new AtomicInteger();
             actions.setThreadFactory(worker -> {
@@ -337,7 +421,7 @@ class DeadlineDispatchTest {
             var timer = PreparedStates.deadlineTimer(runtime);
             var failed = new CountDownLatch(1);
             var calls = new AtomicInteger();
-            ((ThreadPoolExecutor) runtime.releases()).setThreadFactory(worker -> {
+            PreparedStates.idleActionPool(runtime).setThreadFactory(worker -> {
                 failed.countDown();
                 throw new IllegalStateException("worker unavailable");
             });
