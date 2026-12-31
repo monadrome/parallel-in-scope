@@ -17,8 +17,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @Tag("C-0010")
 class C0010EnclosingCancellationWakesNestedAdapterContractTest {
@@ -46,9 +47,15 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
         }
     }
 
-    @Test
+    private enum ParentExit {
+        CHECKPOINT,
+        RETURN_AFTER_INTERRUPT
+    }
+
+    @ParameterizedTest
+    @EnumSource(ParentExit.class)
     @Timeout(60)
-    void enclosingCancellationWakesNestedAdapter() throws Exception {
+    void enclosingCancellationWakesNestedAdapter(ParentExit parentExit) throws Exception {
         CountDownLatch adapterEntered = new CountDownLatch(1);
         AtomicReference<Thread> adapterThread = new AtomicReference<>();
         SignallingLatch blocker = new SignallingLatch(adapterEntered, adapterThread);
@@ -56,6 +63,8 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
         AtomicBoolean cancellationTriggered = new AtomicBoolean();
         AtomicReference<TaskBatchResult<Object>> nestedResult = new AtomicReference<>();
         AtomicReference<Throwable> nestedThrown = new AtomicReference<>();
+        CountDownLatch releaseParent = new CountDownLatch(1);
+        AtomicReference<Throwable> parentAcknowledgement = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
         Future<TaskBatchResult<Object>> call =
                 caller.submit(() -> par.batch(options("outer-failure", Duration.ofSeconds(30)))
@@ -74,7 +83,21 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
                                         })
                                         .runAll();
                                 nestedResult.set(nested);
-                                return null;
+                                if (parentExit == ParentExit.RETURN_AFTER_INTERRUPT) {
+                                    // Only future cancellation can wake this plain wait. Return
+                                    // normally to catch a missing drain even after token commit.
+                                    parentAcknowledgement.set(awaitOrReportInterruption(releaseParent));
+                                    return null;
+                                }
+                                // The nested wait can wake before cancellation reaches this future.
+                                // A normal return could win that race and legitimately succeed.
+                                try {
+                                    Checkpoints.checkpoint();
+                                    return null;
+                                } catch (RuntimeException acknowledgement) {
+                                    parentAcknowledgement.set(acknowledgement);
+                                    throw acknowledgement;
+                                }
                             }
                             await(adapterEntered);
                             awaitWaiting(adapterThread);
@@ -88,6 +111,7 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
             await(adapterEntered);
             outer = call.get(2, SECONDS);
         } finally {
+            releaseParent.countDown();
             blocker.countDown();
             caller.shutdownNow();
             assertThat(caller.awaitTermination(10, SECONDS))
@@ -101,6 +125,11 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
                 .as("completion after enclosing cancellation")
                 .isLessThan(SECONDS.toNanos(2));
         assertThat(nestedThrown.get()).isInstanceOf(LeanCancellationException.class);
+        if (parentExit == ParentExit.RETURN_AFTER_INTERRUPT) {
+            assertThat(parentAcknowledgement.get()).isInstanceOf(InterruptedException.class);
+        } else {
+            assertThat(parentAcknowledgement.get()).isInstanceOf(LeanCancellationException.class);
+        }
         assertCancelled(nestedResult.get().results().get(0), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         assertCancelled(outer.results().get(0), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
     }
@@ -110,11 +139,19 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
     }
 
     private static void await(CountDownLatch latch) {
+        InterruptedException interruption = awaitOrReportInterruption(latch);
+        if (interruption != null) {
+            throw new AssertionError(interruption);
+        }
+    }
+
+    private static InterruptedException awaitOrReportInterruption(CountDownLatch latch) {
         try {
             assertThat(latch.await(10, SECONDS)).as("coordination latch").isTrue();
+            return null;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new AssertionError(exception);
+            return exception;
         }
     }
 
