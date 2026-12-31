@@ -370,8 +370,9 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 Nested calls inherit cancellation and the earliest applicable deadline.
 If a group has 100 ms left, a nested batch asking for 200 ms still has at most
 100 ms. Even a batch started by code still running after its outer result
-settled keeps the original cutoff. A nested group's `deadlineNanos()` reports
-the effective cutoff, including when the enclosing budget has already expired.
+settled keeps the original cutoff. For a nested group, call `deadlineNanos()`
+on its `TaskGroupResult` to read the effective cutoff, even if the enclosing
+budget has already expired.
 A blocking adapter that exhausts this budget cannot restart the wait.
 If a timed wait gets no result and a request has already cancelled the scope,
 the adapter throws cancellation even if its own timeout has also elapsed.
