@@ -1578,6 +1578,22 @@
       "note": "Restore eager suppression. Holding the first failure's monitor then blocks cancellation before the parent drains."
     },
     {
+      "id": "expiry-drains-completed-participants-before-suppression",
+      "protocol": "CancellationToken.deliver",
+      "claim": "A shared alarm must reach every completed participant's pending submission before attaching failures from an earlier one.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            token.cancelPendingSubmission(errors);",
+          "replace": "            errors.attempt(token, token::cancelPendingSubmission);"
+        }
+      ],
+      "tests": "CancellationDeliveryProgressTest#sharedExpiryReachesTheNextCompletedSubmissionBeforeSuppression",
+      "expect": "failure",
+      "note": "Give each expired handoff an independent collector. Attaching the first aggregate error then blocks the next pending submission on the first submission error's monitor."
+    },
+    {
       "id": "inline-join-shares-broadcast-failures",
       "protocol": "CancellationToken.decide",
       "claim": "A fail-fast callback invoked by the cancelling bridge on its own thread must leave suppression to that broadcast.",

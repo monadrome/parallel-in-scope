@@ -123,6 +123,39 @@ class CancellationDeliveryProgressTest {
     }
 
     @Test
+    void sharedExpiryReachesTheNextCompletedSubmissionBeforeSuppression() throws Exception {
+        var clock = new ManualClock();
+        var scope = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var next = new CancellationToken(scope);
+        var pending = SettableFuture.create();
+        var submission = new SettlementPromise();
+        var work = ScopeJoin.bind(scope, List.of(Futures.immediateVoidFuture()), pending, clock.scheduler());
+        var nextWork = ScopeJoin.bind(next, List.of(Futures.immediateVoidFuture()), submission, clock.scheduler());
+        var first = new AssertionError("submission");
+        var second = new AssertionError("aggregate");
+        pending.addListener(
+                () -> {
+                    throw first;
+                },
+                Runnable::run);
+        work.addListener(
+                () -> {
+                    throw second;
+                },
+                Runnable::run);
+        assertThat(scope.state()).isEqualTo(CancellationToken.State.COMPLETED);
+        assertThat(next.state()).isEqualTo(CancellationToken.State.COMPLETED);
+        assertThat(clock.pendingHandles()).isOne();
+
+        // Supply the alarm snapshot explicitly so the throwing participant always goes first.
+        assertDrainedBeforeSuppression(
+                () -> CancellationToken.deliverExpiry(List.of(scope, next)), nextWork, first, second);
+
+        assertThat(submission.wasInterrupted()).isTrue();
+        assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
     void aConcurrentDecisionReportsItsOwnErrorsWhileTheBridgeIsPaused() throws Exception {
         var token = CancellationToken.create();
         var decision = new SettlementPromise();
