@@ -1,0 +1,237 @@
+package io.github.monadrome.parallelinscope;
+
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.SettableFuture;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class DeadlineDispatchTest {
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void retryDeliversTheTimeoutAfterACheckpointBeatsTheAlarm(JoinPolicy policy) throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 1L, clock.ticker(), clock.scheduler());
+        var first = SettableFuture.<String>create();
+        var sibling = SettableFuture.<String>create();
+        var joined = ScopeJoin.bind(
+                token, List.of(first, sibling), Futures.immediateVoidFuture(), clock.scheduler(), policy);
+        var aborts = new AtomicInteger();
+        var hooks = new CancellationHooks(token, "sibling");
+        hooks.addAbort(aborts::incrementAndGet);
+        clock.advanceWithoutFiring(Duration.ofNanos(1));
+        token.confirmDeadline();
+        first.setException(new CancellationException("checkpoint"));
+        assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        assertThat(sibling.isDone()).isFalse();
+        assertThat(aborts).hasValue(0);
+
+        try (var runtime = ParRuntime.builder().build()) {
+            var timer = PreparedStates.deadlineTimer(runtime);
+            var detector = timer.submit(Thread::currentThread).get(5, SECONDS);
+            var actions = (ThreadPoolExecutor) runtime.releases();
+            var factory = actions.getThreadFactory();
+            var attempts = new AtomicInteger();
+            actions.setThreadFactory(worker -> {
+                int attempt = attempts.incrementAndGet();
+                if (attempt == 1) {
+                    throw new OutOfMemoryError("unable to create native thread");
+                }
+                if (attempt == 2) {
+                    throw new IllegalStateException("context copy failed");
+                }
+                return factory.newThread(worker);
+            });
+            var delivery = new CompletableFuture<Thread>();
+            var calls = new AtomicInteger();
+            // Release the already due alarm through the production dispatcher.
+            var dispatch = runtime.timeoutScheduler()
+                    .schedule(
+                            () -> {
+                                calls.incrementAndGet();
+                                clock.advance(Duration.ZERO);
+                                delivery.complete(Thread.currentThread());
+                            },
+                            0,
+                            NANOSECONDS);
+            dispatch.get(5, SECONDS);
+            assertThat(delivery.get(5, SECONDS)).isNotSameAs(detector);
+            assertThatThrownBy(() -> sibling.get(5, SECONDS)).isInstanceOf(CancellationException.class);
+            assertThat(joined.isDone()).isTrue();
+            assertThat(aborts).hasValue(1);
+            assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
+            runtime.close();
+            assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
+            assertThat(actions.awaitTermination(5, SECONDS)).isTrue();
+            assertThat(calls).hasValue(1);
+            assertThat(attempts).hasValue(3);
+        } finally {
+            hooks.close();
+        }
+    }
+
+    @Test
+    void aHandoffBeforeHandlePublicationStopsTheRetryAndWarnsOnlyOnce() throws Exception {
+        var timer = mock(ScheduledExecutorService.class);
+        var entry = mock(ScheduledFuture.class);
+        var attempts = new AtomicInteger();
+        var warnings = new AtomicInteger();
+        doAnswer(invocation -> {
+                    Runnable attempt = invocation.getArgument(0);
+                    attempt.run();
+                    attempt.run();
+                    attempt.run();
+                    return entry;
+                })
+                .when(timer)
+                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
+        try (var announcements = new Announcements(message -> warnings.incrementAndGet())) {
+            var handle = DeadlineDispatch.schedule(
+                    timer,
+                    () -> {
+                        if (attempts.incrementAndGet() < 3) {
+                            throw new IllegalStateException("worker unavailable");
+                        }
+                    },
+                    announcements,
+                    0,
+                    NANOSECONDS);
+            handle.get(5, SECONDS);
+            assertThat(warnings).hasValue(1);
+            assertThat(attempts).hasValue(3);
+            org.mockito.Mockito.verify(entry).cancel(false);
+        }
+    }
+
+    @Test
+    void aFailedInstallationCannotLeaveAnOrphanDispatching() {
+        var timer = mock(ScheduledExecutorService.class);
+        var queued = new AtomicReference<Runnable>();
+        var failure = new IllegalStateException("timer worker creation failed after enqueue");
+        doAnswer(invocation -> {
+                    queued.set(invocation.getArgument(0));
+                    throw failure;
+                })
+                .when(timer)
+                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
+        var calls = new AtomicInteger();
+        try (var announcements = new Announcements(Runnable::run)) {
+            assertThatThrownBy(() ->
+                            DeadlineDispatch.schedule(timer, calls::incrementAndGet, announcements, 0, NANOSECONDS))
+                    .isSameAs(failure);
+            assertThatThrownBy(com.google.common.base.Verify.verifyNotNull(queued.get())::run)
+                    .isInstanceOf(CancellationException.class);
+            assertThat(calls).hasValue(0);
+        }
+    }
+
+    @Test
+    void theHandleRetainsTheScheduledDelayAndOrdering() throws Exception {
+        try (var runtime = ParRuntime.builder().build()) {
+            var scheduler = runtime.timeoutScheduler();
+            var first = scheduler.schedule(() -> {}, 1, java.util.concurrent.TimeUnit.HOURS);
+            var second = scheduler.schedule(() -> {}, 2, java.util.concurrent.TimeUnit.HOURS);
+            try {
+                assertThat(first.getDelay(SECONDS)).isBetween(3000L, 3600L);
+                assertThat(first.compareTo(second)).isNegative();
+                assertThat(second.compareTo(first)).isPositive();
+            } finally {
+                first.cancel(false);
+                second.cancel(false);
+            }
+        }
+    }
+
+    @Test
+    void cancellingDuringRetryReleasesTheTimer() throws Exception {
+        try (var runtime = ParRuntime.builder().build()) {
+            var timer = PreparedStates.deadlineTimer(runtime);
+            var failed = new CountDownLatch(1);
+            var calls = new AtomicInteger();
+            ((ThreadPoolExecutor) runtime.releases()).setThreadFactory(worker -> {
+                failed.countDown();
+                throw new IllegalStateException("worker unavailable");
+            });
+            var pending = runtime.timeoutScheduler()
+                    .schedule(
+                            () -> {
+                                calls.incrementAndGet();
+                            },
+                            0,
+                            NANOSECONDS);
+            assertThat(failed.await(5, SECONDS)).isTrue();
+            // A subsequent timer command must still run while this worker is unavailable.
+            assertThat(timer.submit(() -> true).get(5, SECONDS)).isTrue();
+            assertThat(pending.cancel(false)).isTrue();
+            assertThat(pending.isCancelled()).isTrue();
+            runtime.close();
+            assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
+            assertThat(calls).hasValue(0);
+        }
+    }
+
+    @Test
+    void anAcceptedAlarmCanRetryWorkerCreationAfterOwnerShutdown() throws Exception {
+        var release = new CountDownLatch(1);
+        var workerCreations = new AtomicInteger();
+        InheritableThreadLocal<String> marker = new InheritableThreadLocal<>() {
+            @Override
+            protected String childValue(String parent) {
+                if (workerCreations.getAndIncrement() == 0) {
+                    throw new IllegalStateException("first fallback worker refused");
+                }
+                return parent;
+            }
+        };
+        try (var owner = ParRuntime.builder().build()) {
+            var timer = PreparedStates.deadlineTimer(owner);
+            var ready = new CompletableFuture<Thread>();
+            var occupied = timer.submit(() -> {
+                // Only this timer thread passes the marker to the fallback worker.
+                marker.set("timer");
+                ready.complete(Thread.currentThread());
+                return release.await(10, SECONDS);
+            });
+            var detector = ready.get(5, SECONDS);
+            var ran = new CompletableFuture<Thread>();
+            var accepted = owner.timeoutScheduler()
+                    .schedule(
+                            () -> {
+                                ran.complete(Thread.currentThread());
+                            },
+                            0,
+                            NANOSECONDS);
+            owner.close();
+            release.countDown();
+            assertThat(occupied.get(5, SECONDS)).isTrue();
+            accepted.get(5, SECONDS);
+            assertThat(ran.get(5, SECONDS)).isNotSameAs(detector);
+            assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
+            assertThat(workerCreations).hasValue(2);
+        } finally {
+            release.countDown();
+        }
+    }
+}

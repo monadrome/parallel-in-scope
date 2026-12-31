@@ -67,6 +67,10 @@
 
 ### Fixed
 
+- A temporary failure to start a timeout worker could leave siblings
+  running and the caller waiting after a checkpoint confirmed expiry.
+  Timeout delivery now retries, including for alarms accepted before
+  their clock owner closed.
 - A nested task with a shorter deadline can no longer regain time across
   clock wrap after its enclosing deadline has expired.
 - A timed wait could return an ordinary timeout while a resource callback
