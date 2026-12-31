@@ -153,13 +153,16 @@ class DeadlineDispatchTest {
             var scheduler = runtime.timeoutScheduler();
             var first = scheduler.schedule(() -> {}, 1, java.util.concurrent.TimeUnit.HOURS);
             var second = scheduler.schedule(() -> {}, 2, java.util.concurrent.TimeUnit.HOURS);
+            var raw = PreparedStates.deadlineTimer(runtime).schedule(() -> {}, 3, java.util.concurrent.TimeUnit.HOURS);
             try {
                 assertThat(first.getDelay(SECONDS)).isBetween(3000L, 3600L);
                 assertThat(first.compareTo(second)).isNegative();
+                assertThat(second.compareTo(raw)).isNegative();
                 assertThat(second.compareTo(first)).isPositive();
             } finally {
                 first.cancel(false);
                 second.cancel(false);
+                raw.cancel(false);
             }
         }
     }
