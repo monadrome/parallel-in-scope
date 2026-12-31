@@ -29,6 +29,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -787,6 +788,31 @@ class TokenBindingDeliveryTest {
         assertThat(bound).isCancelled();
         assertThat(work.wasInterrupted()).isTrue();
         assertThat(token).hasFieldOrPropertyWithValue("boundWork", null);
+    }
+
+    @Test
+    void cancellingAParentDrainsTheSubmissionWithoutAbortingItsCompletedChild() {
+        var parent = new CancellationToken();
+        var child = new CancellationToken(parent);
+        var submission = new SettlementPromise();
+        var hooks = new CancellationHooks(child, "settled");
+        var aborts = new AtomicInteger();
+        hooks.addAbort(aborts::incrementAndGet);
+        try {
+            var work = ScopeJoin.bind(
+                    child, List.of(Futures.immediateVoidFuture()), submission, new ManualClock().scheduler());
+            assertThat(child.state()).isEqualTo(State.COMPLETED);
+            assertThat(work).isNotDone();
+            assertThat(parent.linkedChildCount()).isOne();
+
+            parent.cancel();
+
+            assertThat(submission.isCancelled()).isTrue();
+            assertThat(child.state()).isEqualTo(State.COMPLETED);
+            assertThat(aborts).hasValue(0);
+        } finally {
+            hooks.close();
+        }
     }
 
     @Test

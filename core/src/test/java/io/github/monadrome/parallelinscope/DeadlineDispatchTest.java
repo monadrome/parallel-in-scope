@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -167,6 +168,68 @@ class DeadlineDispatchTest {
             }
             verify(timers.constructed().get(0)).shutdown();
             verify(timers.constructed().get(0), never()).shutdownNow();
+            verify(actions.constructed().get(0)).shutdown();
+        }
+    }
+
+    @Test
+    void aLateWorkerCannotPassWhenTheBuilderObservesAnAlreadyFinishedProbe() {
+        var clock = new ManualClock();
+        var budget = Stopwatch.createUnstarted(clock.ticker());
+        try (var watches = mockStatic(Stopwatch.class);
+                var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                    var factory = (ThreadFactory) context.arguments().get(1);
+                    doAnswer(invocation -> {
+                                var worker = factory.newThread(() -> {});
+                                clock.advanceWithoutFiring(Duration.ofSeconds(11));
+                                worker.start();
+                                worker.join(5000);
+                                assertThat(worker.isAlive()).isFalse();
+                                return true;
+                            })
+                            .when(timer)
+                            .prestartCoreThread();
+                })) {
+            watches.when(() -> {
+                        var unused = Stopwatch.createUnstarted();
+                    })
+                    .thenReturn(budget);
+            assertThatThrownBy(() -> ParRuntime.builder()
+                            .announcements(Runnable::run)
+                            .build()
+                            .close())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasCauseInstanceOf(TimeoutException.class);
+            assertThat(budget.isRunning()).isTrue();
+            verify(timers.constructed().get(0)).shutdown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void refusingToStartEitherThreadPreventsAdmission(boolean timerStarts) {
+        try (var timers = mockConstruction(
+                        ScheduledThreadPoolExecutor.class,
+                        (timer, context) -> doAnswer(invocation -> {
+                                    if (timerStarts) {
+                                        var factory = (ThreadFactory)
+                                                context.arguments().get(1);
+                                        factory.newThread(() -> {}).start();
+                                    }
+                                    return timerStarts;
+                                })
+                                .when(timer)
+                                .prestartCoreThread());
+                var actions = mockConstruction(
+                        ThreadPoolExecutor.class,
+                        (pool, context) -> doReturn(false).when(pool).prestartCoreThread())) {
+            assertThatThrownBy(() -> ParRuntime.builder()
+                            .announcements(Runnable::run)
+                            .build()
+                            .close())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(timerStarts ? "worker did not start" : "timer did not start");
+            verify(timers.constructed().get(0)).shutdown();
             verify(actions.constructed().get(0)).shutdown();
         }
     }
