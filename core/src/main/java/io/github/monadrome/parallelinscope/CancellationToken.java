@@ -736,6 +736,7 @@ final class CancellationToken extends CancellationTarget {
 
     /** A settled business bridge no longer forwards cancellation to a pending refill. */
     private void cancelBinding(DeliveryErrors errors) {
+        errors.attempt(this, () -> ScopeJoin.cancelRace(boundWork, errors));
         errors.attempt(this, () -> futureToken.cancel(true));
         ListenableFuture<?> work = boundWork;
         if (work != null) {
