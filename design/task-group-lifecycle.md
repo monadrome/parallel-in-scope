@@ -52,8 +52,10 @@ group's run state; the members registry, convergence counting, and completion pu
 holds are specified normatively in §6. Its internal `CancellationToken` and its internal
 completion future are kernel-internal and are not public control entries.
 
-Preparation uses a mutable registry for rollback, then builds one immutable index
-in declaration order. Positions, names and original keys address the same member.
+The draft has already checked name uniqueness. Preparation appends each ready
+member to a list in declaration order. That prefix is enough for rollback
+and tracking attached sources. Only the frozen index needs lookup by name.
+Positions, names and original keys address the same member.
 The terminal combine stays outside that index. The combine input and aggregate
 values share detached names and keys. A view backed by the live registry could
 retain member futures after return. The frozen result reads positions from its

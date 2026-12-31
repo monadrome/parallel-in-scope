@@ -6,7 +6,6 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Iterables;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import io.github.monadrome.parallelinscope.TaskGroup.MemberIndex;
@@ -14,9 +13,7 @@ import io.github.monadrome.parallelinscope.TaskGroup.MemberState;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 
@@ -134,6 +131,7 @@ final class TaskGroupPreparation {
         long deadlineNow = domain.read();
         long requested = MultiTaskContext.resolveDeadlineNanos(
                 groupTimeout, MultiTaskContext.deadlineCeilingFor(structuralParent), deadlineNow);
+        List<MemberState> states = new ArrayList<>(definition.members().size());
         CancellationToken groupToken;
         if (parent == null) {
             groupToken = new CancellationToken(null, requested, domain, env.timeoutScheduler());
@@ -146,9 +144,7 @@ final class TaskGroupPreparation {
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
         BindingLifetime bindingLifetime = definition.openBindings();
-        Map<String, MemberState> states = new LinkedHashMap<>();
         MemberState terminal = null;
-        int memberIndex = 0;
         TaskGroup<Object> group;
         try {
             TaskGroupPreparation preparation = new TaskGroupPreparation(
@@ -162,9 +158,9 @@ final class TaskGroupPreparation {
                     start,
                     executionExit);
             for (TaskGroupDefinition.Slot slot : definition.members()) {
-                states.put(slot.name, preparation.prepareMember(slot, memberIndex++));
+                states.add(preparation.prepareMember(slot, states.size()));
             }
-            MemberIndex members = new MemberIndex(ImmutableList.copyOf(states.values()));
+            MemberIndex members = new MemberIndex(ImmutableList.copyOf(states));
             TaskGroupDefinition.Slot combineSlot = definition.combineSlot();
             if (combineSlot != null) {
                 terminal = preparation.prepareTerminalCombine(combineSlot, members);
@@ -193,9 +189,9 @@ final class TaskGroupPreparation {
     }
 
     /** Only attached sources can outlive preparation. The full tracker may have unregistered slots. */
-    private static void trackAbandonedSources(ParRuntime runtime, Map<String, MemberState> states) {
+    private static void trackAbandonedSources(ParRuntime runtime, Iterable<MemberState> states) {
         List<ListenableFuture<?>> exits = new ArrayList<>();
-        for (MemberState member : states.values()) {
+        for (MemberState member : states) {
             ListenableFuture<?> exit = member.adoptedExecutionExit();
             if (exit != null) {
                 exits.add(exit);
@@ -208,10 +204,12 @@ final class TaskGroupPreparation {
 
     /** Cancels every future created before a preparation failure, including a prepared terminal. */
     private static void cancelPrepared(
-            Map<String, MemberState> states, @Nullable MemberState terminal, ParRuntime.Admission admission) {
-        admission.cancelPrepared(Iterables.transform(states.values(), member -> member.future));
+            Iterable<MemberState> states, @Nullable MemberState terminal, ParRuntime.Admission admission) {
+        for (MemberState member : states) {
+            admission.cancelPrepared(member.future);
+        }
         if (terminal != null) {
-            admission.recover(() -> terminal.future.cancel(true));
+            admission.cancelPrepared(terminal.future);
         }
     }
 
