@@ -2,10 +2,8 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.base.Verify.verify;
 
 import com.alibaba.ttl.TtlUnwrap;
-import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableMap;
@@ -15,7 +13,6 @@ import com.google.common.collect.Sets;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.Monitor;
 import com.google.common.util.concurrent.MoreExecutors;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.MustBeClosed;
 import io.github.monadrome.parallelinscope.CancellationTarget.Recovery;
@@ -28,17 +25,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.AbstractExecutorService;
-import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -67,7 +57,8 @@ import org.slf4j.LoggerFactory;
  * finish.
  */
 public final class ParRuntime implements AutoCloseable {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ParRuntime.class);
+    // The deadline services share the runtime diagnostic category.
+    static final Logger LOGGER = LoggerFactory.getLogger(ParRuntime.class);
     private final ImmutableMap<ParId, Par> pars;
     private final @Nullable ParId defaultId;
     private final ExecutorDependencyGraph executorDependencies;
@@ -93,10 +84,7 @@ public final class ParRuntime implements AutoCloseable {
     private final Ticker ticker;
 
     private final Announcements announcements;
-    private final ScheduledExecutorService timerService;
-    private final ExecutorService timeoutActionPool;
-
-    private final ScheduledExecutorService timeoutScheduler;
+    private final ParRuntimeDeadlines deadlines;
 
     private ParRuntime(Builder builder) {
         boolean timed = builder.timings || builder.lifecycle;
@@ -107,25 +95,9 @@ public final class ParRuntime implements AutoCloseable {
                         timed);
         lifecycle = builder.lifecycle ? new ScopeLifecycleMetrics(stats()) : null;
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
-        ThreadFactory factory = new ThreadFactoryBuilder()
-                .setNameFormat("ParRuntime-services-%d")
-                .setUncaughtExceptionHandler((worker, failure) ->
-                        CancellationTarget.warnFailure(LOGGER, "Runtime service worker failed with", failure))
-                .setDaemon(true)
-                .build();
-        ScheduledThreadPoolExecutor timer =
-                new ScheduledThreadPoolExecutor(1, TtlExecutors.getDisableInheritableThreadFactory(factory));
-        timer.setRemoveOnCancelPolicy(true);
-        // An accepted alarm can still need a worker after the clock owner shuts down.
-        timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
-        this.timerService = timer;
-        this.timeoutActionPool = Executors.newCachedThreadPool(factory);
         this.defaultId = builder.defaultId;
         this.announcements =
                 builder.announcements != null ? new Announcements(builder.announcements) : Announcements.isolated();
-        this.timeoutScheduler = builder.timeoutScheduler != null
-                ? builder.timeoutScheduler
-                : new DispatchingScheduledExecutorService(timerService, timeoutActionPool, factory, announcements);
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -139,15 +111,8 @@ public final class ParRuntime implements AutoCloseable {
             }
             this.pars = builtPars.build();
             this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
-            if (builder.timeoutScheduler == null) {
-                // A lazy first start can copy the first request or fail after enqueue, before
-                // schedule returns the handle required to remove the periodic retry.
-                Announcements.preservingInterrupt(
-                        () -> verify(timer.prestartCoreThread(), "deadline timer did not start"));
-            }
+            this.deadlines = new ParRuntimeDeadlines(builder.timeoutScheduler, announcements);
         } catch (Throwable failure) {
-            cleanupAfterFailure(timerService::shutdown);
-            cleanupAfterFailure(timeoutActionPool::shutdown);
             cleanupAfterFailure(announcements::close);
             throw failure;
         }
@@ -451,15 +416,10 @@ public final class ParRuntime implements AutoCloseable {
                 closed.get(), activeAdmissions.get(), activeBatches.get(), liveExecutionSignals.size());
     }
 
-    /**
-     * The runtime-owned executor that runs adopted members' closers, so a closer never runs on a
-     * {@code runAll()} caller or on the thread that delivers deadlines. It is the deadline action
-     * pool: it grows on demand, so a blocking closer occupies one of its threads and delays nothing
-     * else. It rejects work after the runtime's services shut down, and a refused release then runs on
-     * the thread that hands it over.
-     */
+    /** The action executor used by dispatch and shutdown tests. */
+    @VisibleForTesting
     Executor releases() {
-        return timeoutActionPool;
+        return deadlines.actions();
     }
 
     /** Runs one synchronous batch setup while this topology remains open. */
@@ -652,9 +612,9 @@ public final class ParRuntime implements AutoCloseable {
             boolean timerStopped = false;
             boolean deadlinesStopped = false;
             try {
-                timerService.shutdown();
+                deadlines.shutdownTimer();
                 timerStopped = true;
-                timeoutActionPool.shutdown();
+                deadlines.shutdownActions();
                 deadlinesStopped = true;
                 announcements.close();
                 quiescenceMonitor.enter();
@@ -670,7 +630,7 @@ public final class ParRuntime implements AutoCloseable {
                     return;
                 }
                 if (!timerStopped) {
-                    cleanupAfterFailure(timeoutActionPool::shutdown, attempt);
+                    cleanupAfterFailure(deadlines::shutdownActions, attempt);
                 }
                 if (attempt != null && undelivered == null) {
                     attempt.recoveryFailed = true;
@@ -691,7 +651,7 @@ public final class ParRuntime implements AutoCloseable {
     /** A completion listener can hand off only the type of a second failure. */
     private @Nullable String shutdownActionsAfterTimerFailure() {
         try {
-            timeoutActionPool.shutdown();
+            deadlines.shutdownActions();
             return null;
         } catch (Throwable secondary) {
             return secondary.getClass().getName();
@@ -777,7 +737,7 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Scheduler adapter that keeps deadline detection separate from timeout actions. */
     ScheduledExecutorService timeoutScheduler() {
-        return timeoutScheduler;
+        return deadlines.scheduler;
     }
 
     /** Starts a caller-local measurement only for runtimes that requested durations. */
@@ -789,100 +749,6 @@ public final class ParRuntime implements AutoCloseable {
     /** Returns the clock for root tokens. Child tokens inherit their parent's clock. */
     Ticker ticker() {
         return ticker;
-    }
-
-    private static final class DispatchingScheduledExecutorService extends AbstractExecutorService
-            implements ScheduledExecutorService {
-        private final ScheduledExecutorService scheduler;
-        private final ExecutorService actions;
-        private final ThreadFactory workers;
-        private final Announcements announcements;
-
-        private DispatchingScheduledExecutorService(
-                ScheduledExecutorService scheduler,
-                ExecutorService actions,
-                ThreadFactory workers,
-                Announcements announcements) {
-            this.scheduler = scheduler;
-            this.actions = actions;
-            this.workers = workers;
-            this.announcements = announcements;
-        }
-
-        @Override
-        public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-            checkNotNull(command, "deadline action cannot be null");
-            return DeadlineDispatch.schedule(scheduler, () -> dispatch(command), announcements, delay, unit);
-        }
-
-        private void dispatch(Runnable alarm) {
-            try {
-                actions.execute(() -> runAlarm(alarm));
-            } catch (RejectedExecutionException retired) {
-                // Shutdown preserves accepted timers. A nested scope on another runtime can
-                // outlive this pool, and a blocking abort must never occupy the timer thread.
-                workers.newThread(alarm).start();
-            }
-        }
-
-        private static void runAlarm(Runnable alarm) {
-            try {
-                alarm.run();
-            } catch (RuntimeException | Error failure) {
-                // Preserve abrupt worker exit and the runtime's uncaught exception handler.
-                throw failure;
-            } catch (Throwable checked) {
-                // Java 8 pool workers wrap a checked failure in Error(cause), rendering the cause.
-                CancellationTarget.warnFailure(LOGGER, "Deadline action failed with", checked);
-            }
-        }
-
-        @Override
-        public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit) {
-            throw new UnsupportedOperationException("timeout scheduler only supports Runnable deadlines");
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
-            throw new UnsupportedOperationException("timeout scheduler does not support periodic tasks");
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleWithFixedDelay(
-                Runnable command, long initialDelay, long delay, TimeUnit unit) {
-            throw new UnsupportedOperationException("timeout scheduler does not support periodic tasks");
-        }
-
-        @Override
-        public void execute(Runnable command) {
-            if (scheduler.isShutdown()) throw new RejectedExecutionException("timer scheduler is shut down");
-            actions.execute(command);
-        }
-
-        @Override
-        public void shutdown() {
-            throw new UnsupportedOperationException("timeout scheduler lifecycle is owned by ParRuntime");
-        }
-
-        @Override
-        public List<Runnable> shutdownNow() {
-            throw new UnsupportedOperationException("timeout scheduler lifecycle is owned by ParRuntime");
-        }
-
-        @Override
-        public boolean isShutdown() {
-            return scheduler.isShutdown();
-        }
-
-        @Override
-        public boolean isTerminated() {
-            return scheduler.isTerminated();
-        }
-
-        @Override
-        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            return scheduler.awaitTermination(timeout, unit);
-        }
     }
 
     /**
