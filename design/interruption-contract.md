@@ -298,10 +298,16 @@ path confirmation, and registration returns normally. Check the path before
 publishing the hook so a delayed broadcaster cannot claim an immediate abort.
 For a live path, publish the hook and check again to cover a concurrent decision.
 When registration races delivery, only one thread may claim that hook. Resource
-aborts have no relative order. Before a wait window can interrupt a worker, the
-broadcaster MUST attempt the live resource aborts on the affected branches,
-including tasks running inline on that worker. A callback already claimed by
-another thread may still be running.
+aborts have no relative order. Before notifying wait windows the broadcaster
+MUST attempt every still-armed abort on the affected branches whose registration
+returned before the abort pass began. This includes tasks running inline on
+the same worker. A callback claimed by another thread may still be running.
+
+Registration can publish a hook after the broadcaster scanned that execution.
+An enclosing wait can then interrupt the worker before the registration
+recheck fires the hook. The recheck MUST attempt an unclaimed hook if it
+observes cancellation. It cannot guarantee that this attempt precedes the
+interrupt. Waiting for a registering thread could stall the entire broadcast.
 Log abort failures at `DEBUG` without changing results or skipping other hooks.
 
 Record **abort start** for this execution before invoking the action. A socket

@@ -35,6 +35,43 @@ class CheckpointsTest {
     }
 
     @Test
+    void cancellationDuringRegistrationReachesTheNewAbortOnRecheck() throws Exception {
+        var duringRead = new AtomicReference<Runnable>();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                Runnable action = duringRead.getAndSet(null);
+                if (action != null) {
+                    action.run();
+                }
+                return 0;
+            }
+        };
+        var scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofSeconds(30)).spec(), 1)
+                .ticker(ticker));
+        var events = new java.util.ArrayList<String>();
+        runInTask(scope, () -> {
+            var task = verifyNotNull(TaskExecutionContext.current());
+            try (var window = task.cancellationHooks().openWindow();
+                    var earlier = Checkpoints.onCancellation(() -> events.add(
+                            Thread.currentThread().isInterrupted() ? "early abort too late" : "early abort"))) {
+                // Cancel between the first state check and publication of the second hook.
+                duringRead.set(() -> {
+                    scope.cancellationToken().cancel();
+                    if (Thread.currentThread().isInterrupted()) {
+                        events.add("interrupt");
+                    }
+                });
+                try (var later = Checkpoints.onCancellation(() -> events.add("late abort"))) {
+                    events.add("registration returned");
+                }
+            }
+        });
+        assertThat(events).containsExactly("early abort", "interrupt", "late abort", "registration returned");
+    }
+
+    @Test
     void checkpointOnACommittedTokenThrowsTheLibraryAcknowledgement() throws Exception {
         MultiTaskContext cancelled = context("task");
         assertThatThrownBy(() -> runInTask(cancelled, () -> {

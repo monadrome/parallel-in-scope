@@ -548,8 +548,9 @@ publisher that resumes later cannot claim the same delivery again.
 
 A broadcaster can already own delivery and pause inside one abort. Before
 retiring timers or independently interrupting workers, rollback MUST visit the
-cancelled branches and attempt all still-armed aborts. Otherwise a second
-worker can exit and disarm its resource before the broadcaster reaches it.
+cancelled branches and attempt still-armed aborts whose registration completed
+before that pass. Otherwise a second worker can exit and disarm its resource
+before the broadcaster reaches it.
 Reuse the per-registration claim. Rollback MUST NOT repeat a claimed abort,
 replay ordinary state listeners or send a wait-window interrupt on this pass.
 The broadcaster keeps ownership of those notifications. Waiting for it to
@@ -557,9 +558,12 @@ return would hold startup cleanup behind an arbitrary callback and delay
 retirement of a tighter member timer.
 
 **Delivery.** Each propagating thread MUST first publish all decisions for
-the branches it covers, then attempt all armed resource aborts before notifying
-wait windows and other listeners. A wait window can interrupt a worker shared
-with a nested inline task. Only after notification may the broadcaster request
+the branches it covers. Before notifying wait windows and other listeners it
+MUST attempt the still-armed resource aborts whose registration completed
+before its abort pass began. A [concurrent registration](interruption-contract.md#checkpoint-waits)
+can observe the interrupt first and claim its hook on the registering thread.
+A wait window can interrupt a worker shared with a nested inline task.
+Only after notification may the broadcaster request
 cancellation of the affected futures with interruption.
 Include queued work that may never reach a checkpoint. A blocking abort can
 delay another abort and future cancellation on that thread. It cannot delay
