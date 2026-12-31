@@ -25,10 +25,11 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -43,21 +44,24 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineDispatchTest {
     @Test
-    void instrumentedStartupSubmissionCannotCaptureBuilderTtl() throws Exception {
+    void startupDoesNotSubmitBuilderContextToAnInstrumentedTimer() throws Exception {
         var ttl = new TransmittableThreadLocal<String>();
-        var submitted = new CompletableFuture<String>();
+        var observed = new CompletableFuture<String>();
         ttl.set("builder");
         try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
-                    doReturn(true).when(timer).prestartCoreThread();
+                    var factory = (ThreadFactory) context.arguments().get(1);
                     doAnswer(invocation -> {
-                                submitted.complete(ttl.get());
-                                return Futures.immediateVoidFuture();
+                                factory.newThread(() -> observed.complete(ttl.get()))
+                                        .start();
+                                return true;
                             })
                             .when(timer)
-                            .submit(any(Runnable.class));
+                            .prestartCoreThread();
+                    doReturn(Futures.immediateVoidFuture()).when(timer).submit(any(Runnable.class));
                 });
                 var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
-            assertThat(submitted.get(1, SECONDS)).isNull();
+            verify(timers.constructed().get(0), never()).submit(any(Runnable.class));
+            assertThat(observed.get(5, SECONDS)).isNull();
             assertThat(ttl.get()).isEqualTo("builder");
         } finally {
             ttl.remove();
@@ -127,14 +131,16 @@ class DeadlineDispatchTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void failedStartupHandoffShutsDownBothPools(boolean timeout) throws Exception {
-        Future<?> pending = mock(Future.class);
         Exception cause = timeout ? new TimeoutException("startup") : new Exception("checked factory failure");
-        doThrow(timeout ? cause : new ExecutionException(cause)).when(pending).get(SECONDS.toNanos(10), NANOSECONDS);
-        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
-                    doReturn(true).when(timer).prestartCoreThread();
-                    doReturn(pending).when(timer).submit(any(Runnable.class));
-                });
-                var actions = mockConstruction(ThreadPoolExecutor.class)) {
+        try (var timers = mockConstruction(
+                        ScheduledThreadPoolExecutor.class,
+                        (timer, context) -> doReturn(true).when(timer).prestartCoreThread());
+                var actions = mockConstruction(ThreadPoolExecutor.class);
+                var probes = mockConstruction(
+                        FutureTask.class,
+                        (probe, context) -> doThrow(timeout ? cause : new ExecutionException(cause))
+                                .when(probe)
+                                .get(SECONDS.toNanos(10), NANOSECONDS))) {
             assertThatThrownBy(() -> ParRuntime.builder()
                             .announcements(Runnable::run)
                             .build()
@@ -142,7 +148,7 @@ class DeadlineDispatchTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasCause(cause);
             if (timeout) {
-                verify(pending).cancel(false);
+                verify(probes.constructed().get(0)).cancel(false);
             }
             verify(timers.constructed().get(0)).shutdown();
             verify(timers.constructed().get(0), never()).shutdownNow();

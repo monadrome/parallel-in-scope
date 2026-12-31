@@ -5,7 +5,6 @@ import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.Uninterruptibles.getUninterruptibly;
 
-import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
@@ -17,7 +16,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -49,13 +48,20 @@ final class ParRuntimeDeadlines {
                         ParRuntime.LOGGER, "Runtime service worker failed with", failure))
                 .setDaemon(true)
                 .build();
+        this.timeoutActionPool = Executors.newCachedThreadPool(factory);
+        FutureTask<Void> handoff = new FutureTask<>(() -> timeoutActionPool.execute(() -> {}), null);
+        // Run once on the timer before it enters its queue loop. A replacement thread
+        // sees a completed FutureTask. No instrumented submission captures builder TTL.
+        ThreadFactory timers = command -> factory.newThread(() -> {
+            handoff.run();
+            command.run();
+        });
         ScheduledThreadPoolExecutor timer =
-                new ScheduledThreadPoolExecutor(1, TtlExecutors.getDisableInheritableThreadFactory(factory));
+                new ScheduledThreadPoolExecutor(1, TtlExecutors.getDisableInheritableThreadFactory(timers));
         timer.setRemoveOnCancelPolicy(true);
         // An accepted alarm can still need a worker after the clock owner shuts down.
         timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
         this.timerService = timer;
-        this.timeoutActionPool = Executors.newCachedThreadPool(factory);
         if (injected != null) {
             scheduler = injected;
             return;
@@ -64,7 +70,7 @@ final class ParRuntimeDeadlines {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
             // A failed Thread constructor can strand a reservation in a disposable group.
             checkState(!group.isDaemon(), "build the runtime outside a daemon thread group");
-            Announcements.preservingInterrupt(() -> start(timer));
+            Announcements.preservingInterrupt(() -> start(timer, handoff));
         } catch (Throwable failure) {
             // Interrupting a copy in progress can run a blocking channel close on the builder.
             ParRuntime.cleanupAfterFailure(timerService::shutdown);
@@ -78,12 +84,13 @@ final class ParRuntimeDeadlines {
      * but before its cancellation handle is returned. A second inheritance, from the timer to
      * an action worker, can independently fail. Exercise that handoff without the retry loop.
      */
-    private void start(ScheduledThreadPoolExecutor timer) {
-        // Fail before enqueueing anything so orderly shutdown works even without a worker.
+    private static void start(ScheduledThreadPoolExecutor timer, FutureTask<Void> handoff) {
+        // Older JDKs check this permission on shutdown, even in the caller's own group.
+        SecurityManager manager = System.getSecurityManager();
+        if (manager != null) {
+            manager.checkPermission(new RuntimePermission("modifyThread"));
+        }
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
-        // The TTL agent can capture at submission independently of thread inheritance.
-        Future<?> handoff =
-                Transmitter.runSupplierWithClear(() -> timer.submit(() -> timeoutActionPool.execute(() -> {})));
         try {
             getUninterruptibly(handoff, 10, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {

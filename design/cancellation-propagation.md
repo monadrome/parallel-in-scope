@@ -368,7 +368,7 @@ Moving the thread to an ancestor would escape application ownership.
 
 The timer stays alive while idle. The initial action worker can service
 later alarms and ages out with the cached pool. Wait at most ten seconds
-after submitting the startup handoff, preserving caller interruption.
+after starting the timer, preserving caller interruption.
 That bound keeps an inheritance hook waiting on the builder from holding
 the caller forever. It does not cover synchronous thread construction on
 the caller. On startup failure, request shutdown of all owned services
@@ -377,13 +377,19 @@ A successful handoff cannot guarantee future thread creation. Per-task
 TTL capture and the retry policy for accepted alarms stay independent.
 
 Bind the factory to the checked thread group. On older JDKs a security
-manager can select a different group for the default factory. Clear TTL
-during submission too. With a TTL agent, disabling inheritance alone
-still allowed the builder's hooks to run on both workers.
+manager can select a different group for the default factory. Check
+`modifyThread` before starting the timer. Denial at rollback can
+otherwise leave the idle timer running with no runtime to close it.
+Applications must keep shutdown permissions available throughout the
+runtime's lifetime. A preflight cannot guarantee future permission.
 
-Start the timer before queueing the probe. A failed start then leaves an
-empty queue for orderly shutdown. If the handoff times out, cancel the
-probe without interrupting the timer. Interrupting a thread blocked in a
+The timer runs a private `FutureTask` once before entering its queue loop.
+There is no queued startup probe. Submitting one from the builder allowed
+a TTL agent to invoke the builder's hooks on both workers. Clearing TTL
+around submission still let an application restore hook delay the start
+of the timed wait until after a late handoff.
+
+On timeout cancel the probe without interrupting the timer. Interrupting a thread blocked in a
 channel read can run the application's blocking close on the builder.
 An inheritance hook already running on the timer can outlive the failed
 build until the application releases it.
