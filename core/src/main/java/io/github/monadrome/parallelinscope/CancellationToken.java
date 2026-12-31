@@ -558,22 +558,9 @@ final class CancellationToken extends CancellationTarget {
         List<CancellationToken> roots = new ArrayList<>();
         for (CancellationToken token : participants) {
             token.confirmDeadline();
-            CancellationToken source = token.origin();
-            if (source.state() == TIMEOUT) {
-                CancellationToken group = source.parent;
-                if (source.escalateMemberTimeout
-                        && group != null
-                        && group.state().shouldInterruptCurrentThread()) {
-                    // The group also owns this member's future. Only one traversal may
-                    // notify its hooks and then interrupt it, even if another cause won.
-                    if (group.state() != TIMEOUT) {
-                        continue;
-                    }
-                    source = group;
-                }
-                if (source.claimBranch(affected)) {
-                    roots.add(source);
-                }
+            CancellationToken root = token.expiryNotificationRoot();
+            if (root != null && root.claimBranch(affected)) {
+                roots.add(root);
             }
         }
         // Publish the entire snapshot before any registered action can run.
@@ -583,6 +570,21 @@ final class CancellationToken extends CancellationTarget {
         DeliveryErrors errors = new DeliveryErrors();
         deliver(affected, participants, errors);
         errors.rethrow();
+    }
+
+    /** Select the owner of timeout delivery, or leave it to a competing cancellation. */
+    private @Nullable CancellationToken expiryNotificationRoot() {
+        CancellationToken source = origin();
+        if (source.state() != TIMEOUT) {
+            return null;
+        }
+        CancellationToken group = source.parent;
+        if (source.escalateMemberTimeout && group != null && group.state().shouldInterruptCurrentThread()) {
+            // The group also owns this member's future. Only one traversal may
+            // notify its hooks and then interrupt it, even if another cause won.
+            return group.state() == TIMEOUT ? group : null;
+        }
+        return source;
     }
 
     /** Rollback can remove the last alarm before it delivers a checkpoint's decision. */
@@ -714,6 +716,7 @@ final class CancellationToken extends CancellationTarget {
         FIND_ABORTS,
         CLAIM_NOTIFICATIONS;
 
+        /** The notification pass claims each included child. The abort pass leaves ownership intact. */
         boolean include(CancellationToken child, State decision) {
             if (this == FIND_ABORTS) {
                 // Even a deciding join can share a worker with an enclosing wait window.

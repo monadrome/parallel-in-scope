@@ -156,12 +156,7 @@ class DeadlineDispatchTest {
 
     @Test
     void firstDeadlineNeverCopiesRequestStateAfterEnqueueing() throws Exception {
-        var hostile = new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String parent) {
-                throw new IllegalStateException("request state cannot be inherited");
-            }
-        };
+        var hostile = PreparedStates.nonInheritableRequest();
         try (var runtime = ParRuntime.builder().build()) {
             var timer = PreparedStates.deadlineTimer(runtime);
             hostile.set("request");

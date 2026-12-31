@@ -26,7 +26,10 @@ final class ParRuntimeDeadlines {
     private final ExecutorService timeoutActionPool;
     final ScheduledExecutorService scheduler;
 
-    /** The injected test clock stays borrowed and needs no runtime timer thread. */
+    /**
+     * Starts the owned timer before returning. On failure, attempt both shutdowns and propagate
+     * the startup failure. An injected clock stays borrowed and needs no runtime timer thread.
+     */
     ParRuntimeDeadlines(@Nullable ScheduledExecutorService injected, Announcements announcements) {
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
@@ -75,17 +78,17 @@ final class ParRuntimeDeadlines {
     /** A scheduled handle acknowledges worker handoff. Termination describes only the timer. */
     private static final class DispatchingScheduledExecutorService extends AbstractExecutorService
             implements ScheduledExecutorService {
-        private final ScheduledExecutorService scheduler;
+        private final ScheduledExecutorService timer;
         private final ExecutorService actions;
         private final ThreadFactory workers;
         private final Announcements announcements;
 
         private DispatchingScheduledExecutorService(
-                ScheduledExecutorService scheduler,
+                ScheduledExecutorService timer,
                 ExecutorService actions,
                 ThreadFactory workers,
                 Announcements announcements) {
-            this.scheduler = scheduler;
+            this.timer = timer;
             this.actions = actions;
             this.workers = workers;
             this.announcements = announcements;
@@ -94,7 +97,7 @@ final class ParRuntimeDeadlines {
         @Override
         public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
             checkNotNull(command, "deadline action cannot be null");
-            return DeadlineDispatch.schedule(scheduler, () -> dispatch(command), announcements, delay, unit);
+            return DeadlineDispatch.schedule(timer, () -> dispatch(command), announcements, delay, unit);
         }
 
         private void dispatch(Runnable alarm) {
@@ -137,7 +140,7 @@ final class ParRuntimeDeadlines {
 
         @Override
         public void execute(Runnable command) {
-            if (scheduler.isShutdown()) throw new RejectedExecutionException("timer scheduler is shut down");
+            if (timer.isShutdown()) throw new RejectedExecutionException("timer scheduler is shut down");
             actions.execute(command);
         }
 
@@ -153,17 +156,17 @@ final class ParRuntimeDeadlines {
 
         @Override
         public boolean isShutdown() {
-            return scheduler.isShutdown();
+            return timer.isShutdown();
         }
 
         @Override
         public boolean isTerminated() {
-            return scheduler.isTerminated();
+            return timer.isTerminated();
         }
 
         @Override
         public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            return scheduler.awaitTermination(timeout, unit);
+            return timer.awaitTermination(timeout, unit);
         }
     }
 }
