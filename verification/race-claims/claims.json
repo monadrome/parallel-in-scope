@@ -1361,13 +1361,29 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
       "mutations": [
         {
-          "find": "            if (callerLimitReached) {\n                // An abort can hold up the window interrupt beyond the caller's limit.\n                // Only a deadline is reported as an ordinary timeout.\n                if (current != null && current.confirmCancellation() && !deadlineIsTheCancellation(current)) {\n                    throw cancellation(current, \"cancel during running\", null);\n                }\n                return true;\n            }",
-          "replace": "            if (callerLimitReached) {\n                return true;\n            }"
+          "find": "if (current != null && (deadlineExpired || current.confirmCancellation())) {",
+          "replace": "if (callerLimitReached) {\n                return true;\n            }\n            if (current != null && (deadlineExpired || current.confirmCancellation())) {"
         }
       ],
       "tests": "TokenPathConfirmationTest#anUnsuccessfulCallerWaitCannotHideCancellationWhileAnAbortIsRunning",
       "expect": "failure",
       "note": "Hold the broadcaster inside a registered abort until the caller wait ends. Keep the parent request as the origin with and without later scope expiry."
+    },
+    {
+      "id": "caller-limit-keeps-member-timeout",
+      "protocol": "Shared deadline and cancellation delivery",
+      "claim": "A shorter member can cancel an adapter before its own deadline, even when the caller wait ends without an interrupt.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "mutations": [
+        {
+          "find": "if (current != null && (deadlineExpired || current.confirmCancellation())) {",
+          "replace": "if (callerLimitReached && current != null && current.confirmCancellation() && deadlineIsTheCancellation(current)) {\n                return true;\n            }\n            if (current != null && (deadlineExpired || current.confirmCancellation())) {"
+        }
+      ],
+      "tests": "TokenPathConfirmationTest#aCallerLimitCannotHideAShorterMembersTimeout",
+      "expect": "failure",
+      "note": "Confirm the tighter timeout after entry and before the zero-duration wait ends. Both sleep and an unsuccessful timed latch wait must acknowledge group cancellation."
     },
     {
       "id": "completed-child-retains-submission-inputs",

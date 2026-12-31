@@ -252,7 +252,12 @@ Blocking adapters inside a scoped task with a finite deadline follow these rules
   adapter MUST throw that cancellation even if the deadline has also passed since.
   On an unsuccessful wait, check for a committed cancellation even when the
   caller's shorter limit ran out. A resource abort can delay the window
-  interrupt until after the JDK wait has returned.
+  interrupt until after the JDK wait has returned. A shorter member's timeout
+  can cancel the group while the waiting member still has time left. In that
+  case an unsuccessful adapter, including `checkSleep`, MUST throw the
+  cancellation acknowledgement. A timed adapter can report the scope's
+  deadline as an ordinary timeout only once its own effective deadline has
+  elapsed.
 - The backstop MUST preserve earlier decisions along the path. A child that
   already committed its own `TIMEOUT` keeps it and passes it to its descendants,
   even if a farther ancestor committed something else earlier.

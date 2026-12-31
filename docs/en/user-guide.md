@@ -370,6 +370,9 @@ the effective cutoff, including when the enclosing budget has already expired.
 A blocking adapter that exhausts this budget cannot restart the wait.
 If a timed wait gets no result and a request has already cancelled the scope,
 the adapter throws cancellation even if its own timeout has also elapsed.
+If a sibling's shorter deadline cancels the group while your task still has
+time left, an unsuccessful wait or `Checkpoints.checkSleep` throws cancellation
+even when the timer callback is late.
 Keep blocking parents off pools their children need.
 
 Where you set a **shorter** timeout matters under both join policies.

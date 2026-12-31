@@ -72,6 +72,9 @@
 - A timed wait could return an ordinary timeout while a resource callback
   delayed the interrupt for an already cancelled request. A wait that acquired
   nothing now reports that cancellation.
+- When a member's shorter deadline cancels a group, a sibling with time left
+  now reports cancellation on an unsuccessful wait or sleep even if the
+  timer callback has yet to run.
 - A failed handoff during cancellation could interrupt a worker before its
   resource received the registered abort. Batch and group cleanup now reach
   the remaining aborts even when another callback is still running.

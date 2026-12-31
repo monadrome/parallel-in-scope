@@ -794,26 +794,19 @@ public final class Checkpoints {
             boolean callerLimitReached = callerRemainingNanos() == 0;
             CancellationToken current = token;
             boolean deadlineExpired = current != null && commitExpiredDeadline(current);
-            if (callerLimitReached) {
-                // An abort can hold up the window interrupt beyond the caller's limit.
-                // Only a deadline is reported as an ordinary timeout.
-                if (current != null && current.confirmCancellation() && !deadlineIsTheCancellation(current)) {
-                    throw cancellation(current, "cancel during running", null);
-                }
-                return true;
-            }
-            if (current != null && deadlineExpired) {
-                if (timed && deadlineIsTheCancellation(current)) {
+            // A delayed interrupt can outlast the caller's limit. A shorter member's
+            // timeout cancels this wait even while its own deadline is still in the future.
+            if (current != null && (deadlineExpired || current.confirmCancellation())) {
+                if (timed && deadlineIsTheCancellation(current) && (deadlineExpired || current.deadlineExpired())) {
                     return true;
                 }
-                throw cancellation(current, "cancel during running: deadline expired", null);
+                throw cancellation(
+                        current,
+                        deadlineExpired ? "cancel during running: deadline expired" : "cancel during running",
+                        null);
             }
-            if (current != null && current.confirmCancellation()) {
-                throw cancellation(current, "cancel during running", null);
-            }
-            /* The real-time wait ended before the scope's clock reached the deadline (a scope on
-             * another clock): wait again for the time still left. */
-            return false;
+            // A real-time wait can end before the scope's clock reaches its deadline.
+            return callerLimitReached;
         }
 
         /**
