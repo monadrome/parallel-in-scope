@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The freeze of a {@link MappedBatch#raceK} batch waits for the race decision.
@@ -41,13 +43,18 @@ class BatchRaceFreezeOrderTest {
         timer.shutdownNow();
     }
 
-    @Test
-    void expiryBeforeBindingClosesTheRaceWithoutAcceptingAnyCandidate() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void expiryBeforeBindingClosesTheRaceWithoutAcceptingAnyCandidate(boolean deliveredBeforeBind) {
         ManualClock clock = new ManualClock();
         CancellationToken token = new CancellationToken(null, 1L, clock.ticker(), clock.scheduler());
         SettableFuture<String> candidate = SettableFuture.create();
         TaskBatch<String> batch = PreparedStates.batchOver(token, Collections.singletonList(candidate));
         clock.advanceWithoutFiring(java.time.Duration.ofNanos(1));
+        if (deliveredBeforeBind) {
+            // No bound race existed when the broadcast finished. Binding must still close it.
+            token.timeoutCancel();
+        }
 
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler());
 
