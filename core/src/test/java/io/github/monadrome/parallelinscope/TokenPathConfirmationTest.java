@@ -455,6 +455,7 @@ class TokenPathConfirmationTest {
         long requested = MultiTaskContext.resolveDeadlineNanos(Duration.ofNanos(7), cutoff, clock.read());
         assertTrue(requested < cutoff);
         var late = new CancellationToken(parent, requested);
+        assertEquals(cutoff, late.deadlineNanos());
         assertEquals(Duration.ZERO, late.remaining());
         var task = PreparedStates.bindSingleton(late, Futures.immediateVoidFuture(), clock.scheduler());
         assertTrue(task.isCancelled());
