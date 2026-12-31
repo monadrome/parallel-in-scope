@@ -76,15 +76,22 @@ Build outside requests in a non-daemon thread group. Each runtime starts
 one deadline timer and its first reusable worker. The timer stays alive
 when idle. The worker can retire. If either thread fails to start or
 the first worker misses its ten-second budget, `build()` fails. The
-budget starts after constructing the timer thread, before starting it. On older JDKs a security manager must allow
-`modifyThread` so the runtime can stop its pools. Registered executors
-remain yours to close.
+budget starts after constructing the timer thread, before starting it.
+On older JDKs a security manager must allow `modifyThread` so the
+runtime can stop its pools. Registered executors remain yours to close.
 
-The timer disables TTL inheritance. Keep ordinary `InheritableThreadLocal`
-values off the startup thread unless they can be copied safely to the timer
-and again to workers. Tasks still capture their own TTL context. A TTL
-agent can also transmit context when an alarm is scheduled, including
-to a callback that runs after the runtime has closed.
+The timer uses TTL's factory to disable inheritance. Keep ordinary
+`InheritableThreadLocal` values off the startup thread unless they can
+be copied safely to the timer and again to workers. Tasks still capture
+their own TTL context.
+
+Keep hooks on thread locals registered with TTL nonblocking and confined
+to their own value. A custom `remove()` that writes another TTL during
+thread creation can put that value back on the timer and its workers.
+A TTL agent can transmit context when an alarm is scheduled, even to
+callbacks after runtime closure. Its replay can call `initialValue()` on
+the single timer thread. Waiting there delays every alarm on the runtime.
+Leave blocking initialization in application code outside those hooks.
 
 ```java
 ParRuntime global = ParRuntime.builder()

@@ -124,6 +124,9 @@
   cached worker. The timer no longer inherits the first request's thread
   locals through lazy thread creation. A failed first copy cannot strand
   a queued alarm. TTL agents can still transmit context when scheduling.
+  Registered thread-local hooks must return promptly and touch only
+  their own slot. Blocking initialization can stall all alarms and a
+  custom removal hook can restore context during thread creation.
   Build at application startup in a non-daemon thread group without
   request state. Ordinary inheritable values must tolerate copying to
   both the timer and its workers. A daemon thread group, startup failure
