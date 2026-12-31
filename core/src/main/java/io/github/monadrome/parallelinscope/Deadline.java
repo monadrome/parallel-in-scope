@@ -101,12 +101,14 @@ final class Deadline {
             if (token.state() != CancellationToken.State.RUNNING || due == Long.MAX_VALUE) {
                 return true;
             }
-            participants.add(token);
             if (current != null) {
+                participants.add(token);
                 return true;
             }
-            changing = true;
+            // Allocate before publishing membership or making later binders wait.
             alarm = new Alarm();
+            participants.add(token);
+            changing = true;
             current = alarm;
         } finally {
             membership.leave();

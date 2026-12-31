@@ -364,6 +364,11 @@ even when the worker blocks or the callback throws. The dispatcher MUST NOT
 replay the callback. It offers one best-effort warning on the first failure.
 Persistent inability to start a worker can delay delivery indefinitely.
 
+Failed installation must leave the next binder free to install an alarm.
+Allocate the alarm before publishing the change in progress. If the timer
+has already returned a handle when setup fails, cancel that entry immediately.
+Otherwise a failed admission can keep the timer alive until a distant cutoff.
+
 The timer serializes attempts and keeps accepted entries eligible after
 shutdown. Scheduling a fresh entry on failure could lose the retry after
 the owner closed. Sleeping on the timer thread would delay unrelated alarms.
