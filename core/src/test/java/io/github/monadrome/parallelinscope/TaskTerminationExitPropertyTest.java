@@ -200,13 +200,15 @@ class TaskTerminationExitPropertyTest {
                     for (long grace : List.of(0L, 100L)) {
                         if (grace != 0 && !interrupted && !done && !self) continue;
                         AtomicInteger requests = new AtomicInteger();
+                        var bindings = new BindingLifetime();
                         Runnable close = () -> ExecutionExitTracker.cancelAndAwaitExecutionExit(
-                                requests::incrementAndGet, tracker, grace);
+                                requests::incrementAndGet, tracker, grace, bindings);
                         String input = "depth=" + depth + " interrupted=" + interrupted + " grace=" + grace;
                         if (interrupted) Thread.currentThread().interrupt();
                         if (self) assertThrows(IllegalStateException.class, close::run, input);
                         else close.run();
                         assertEquals(self ? 0 : 1, requests.get(), input);
+                        assertEquals(!self, bindings.closed(), input);
                         assertEquals(interrupted, Thread.interrupted(), input);
                         assertEquals(done, tracker.isDone(), input);
                     }

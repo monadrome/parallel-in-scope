@@ -210,6 +210,12 @@ calculation in `finish()`.
   completion MUST NOT discard the execution state or its wait signal;
 - does not close the `ParRuntime` or any registered executor.
 
+For both internal group and batch handles, rejecting a self-wait leaves the
+bindings in force. Once that guard passes, a cancellation failure still
+allows the bounded wait. Close MUST revoke the bindings selected for
+revocation even if cancellation or the wait throws. When both fail,
+the cancellation failure escapes with the wait failure suppressed.
+
 The [public synchronous return](synchronous-scope-exit.md#decision-and-boundaries) has its
 own wait and cleanup rules. For internal waits, [execution records](task-termination-and-scope.md#execution-claim)
 feed the [exit barrier](task-termination-and-scope.md#exit-wait) and

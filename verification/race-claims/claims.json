@@ -1916,6 +1916,22 @@
       "tests": "SharedDeadlineTest#closingANestedBatchDeliversOnlyItsBranchOfAConfirmedTimeout",
       "expect": "failure",
       "note": "Restrict delivery to local timeouts. This leaves the nested sibling pending until the outer alarm fires."
+    },
+    {
+      "id": "failed-close-revokes-bindings",
+      "protocol": "ExecutionExitTracker.finishClose",
+      "claim": "Once self-close has been ruled out, revoked bindings stay closed even when cancellation throws.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionExitTracker.java",
+      "mutations": [
+        {
+          "find": "            ParRuntime.cleanupAfterFailure(failure, () -> tracker.finishClose(graceNanos, bindings));",
+          "replace": "            ParRuntime.cleanupAfterFailure(failure, () -> tracker.awaitAfterCancellation(graceNanos));"
+        }
+      ],
+      "tests": "SharedDeadlineTest#failedCloseStillRevokesBindingsOfSurvivingWorkers",
+      "expect": "failure",
+      "note": "Skip revocation only on failed cancellation. A worker held until after close can still read the live value."
     }
   ]
 }

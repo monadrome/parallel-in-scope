@@ -176,18 +176,37 @@ final class ExecutionExitTracker {
      *
      * @param cancel the scope's idempotent cancellation entry
      * @param graceNanos the close grace in nanoseconds; non-positive means cancel without waiting
+     * @param bindings grants to revoke after cleanup, even if cancellation throws
      */
-    static void cancelAndAwaitExecutionExit(Runnable cancel, ExecutionExitTracker tracker, long graceNanos) {
+    static void cancelAndAwaitExecutionExit(
+            Runnable cancel, ExecutionExitTracker tracker, long graceNanos, BindingLifetime bindings) {
         tracker.checkNotSelfAwait();
-        cancel.run();
-        if (graceNanos <= 0 || tracker.isDone()) {
+        try {
+            cancel.run();
+        } catch (Throwable failure) {
+            ParRuntime.cleanupAfterFailure(failure, () -> tracker.finishClose(graceNanos, bindings));
+            throw failure;
+        }
+        tracker.finishClose(graceNanos, bindings);
+    }
+
+    private void finishClose(long graceNanos, BindingLifetime bindings) {
+        try {
+            awaitAfterCancellation(graceNanos);
+        } finally {
+            bindings.close();
+        }
+    }
+
+    private void awaitAfterCancellation(long graceNanos) {
+        if (graceNanos <= 0 || isDone()) {
             return;
         }
         if (Thread.currentThread().isInterrupted()) {
             return;
         }
         try {
-            tracker.awaitBounded(graceNanos);
+            awaitBounded(graceNanos);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return;
