@@ -78,8 +78,9 @@
 - A failed handoff during cancellation could interrupt a worker before its
   resource received the registered abort. Batch and group cleanup now reach
   the remaining aborts even when another callback is still running.
-  An enclosing wait also reaches a nested inline task's registered abort
-  before interrupting their shared worker.
+  An enclosing wait also reaches a nested inline task's active abort
+  before interrupting their shared worker if registration completed before
+  the abort pass. During registration the interrupt can arrive first.
 - A worker throwing from `interrupt()` could leave a batch waiting for a
   cancelled task's result even after the worker exited. The cancellation
   now reaches the task's completion listeners, other workers and pending

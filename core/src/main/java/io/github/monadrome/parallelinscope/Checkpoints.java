@@ -120,8 +120,10 @@ public final class Checkpoints {
      *   <li>If the scope is already cancelled, or its deadline has already passed, {@code abort} is
      *       closed at once on the calling thread, and this method still returns normally. The
      *       guarded call then fails on the closed resource.
-     *   <li>Otherwise {@code abort} is closed on the thread that cancels the scope: a timer, a
-     *       sibling task, the code completing a {@code cancelOn} source, or a race winner. It must be
+     *   <li>If cancellation races registration, the registering thread can also run the abort.
+     *       An interrupt may arrive first while this method is still registering the hook.
+     *   <li>After registration, a deadline worker, a sibling task, the code completing a
+     *       {@code cancelOn} source, or a race winner can close the resource. The abort must be
      *       fast and must not block; it delays the cancellation of every other task in the scope.
      *       It must also be safe to call while the task's own thread is using the resource.
      *   <li>{@code abort} must leave the resource unusable, as {@code close()} does. A one-shot

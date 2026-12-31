@@ -407,8 +407,10 @@ thrown by a direct listener as that same task settles is recorded as a
 suppressed exception on the refusal. The scope handles failures from other
 workers separately.
 
-If nested work runs inline, cancellation attempts its registered resource
-aborts before interrupting the shared worker through an enclosing wait.
+If nested work runs inline, cancellation attempts its active resource aborts
+before interrupting the shared worker through an enclosing wait. This order
+covers registrations completed before the abort pass began. If you are still
+registering a callback, the interrupt can arrive first.
 If startup fails during cancellation, the submitting thread can run any remaining
 `Checkpoints.onCancellation` callbacks before interrupting workers. Each registration
 runs at most once. Keep callbacks short and independent of the submitting thread.
