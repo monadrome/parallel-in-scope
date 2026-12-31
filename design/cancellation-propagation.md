@@ -352,7 +352,7 @@ when the clock wraps during the read. Transferring the parent's timer to one chi
 other branches and children created after release.
 
 **Timer startup.** A runtime MUST start its own deadline timer before
-returning from construction, with TTL inheritance disabled. The timer MUST
+returning from construction, using TTL's inheritance-disabled factory. The timer MUST
 start one worker in the real action pool before admitting requests.
 A lazy start could copy the first request into later timeout workers or
 fail after the queue accepts an alarm but before the caller gets a handle.
@@ -400,6 +400,22 @@ queue, unbounded growth and sixty-second idle retirement still apply
 to every worker, including the first. Keep the TTL isolation marker on
 the outer timer factory. A second agent wrapper can otherwise restore
 the builder's thread locals after timing starts.
+
+The factory controls thread creation. Registered thread-local hooks
+and [extra capture by an agent](extension-and-wrapping.md) remain
+application responsibilities. Hooks must return promptly and change
+only their own slot. In particular, a registered local's `remove()`
+can repopulate a different TTL after the library cleared it. Even
+without an agent that value can reach the timer and action workers.
+
+An agent can wrap scheduled attempts and worker submissions. Replaying
+a registered local on the timer can call its `initialValue()` before
+the attempt starts. Blocking there stalls all alarms. A marker alone
+cannot exclude a runnable from TTL 2.14.5 instrumentation. Its idempotent
+wrapper expects a marked runnable to be a concrete `TtlRunnable`, whose
+replay can itself invoke those hooks. Keep application initialization
+out of thread-local hooks. The runtime does not alter the application's
+agent configuration or global registrations.
 
 Return any failure as the probe result. Exceptional completion formats the cause on the waiting
 thread, where an application message hook could prevent rollback.
