@@ -167,11 +167,18 @@ group token again at convergence.
 ### 8.5 close and execution exit <a id="close-and-execution-exit" data-invariant></a>
 
 The contract requires package-private `close()` to guarantee member future completion.
-There is a potential implementation gap when a concurrent canceller wins the token
-transition and pauses before cascading to members. A repeated cancellation request
-does not itself prove the cascade has finished. Close grace bounds the wait
-for execution exit. It gives no guarantee of observation publication. The synchronous
-`runAll()` path reuses the grace calculation in `finish()`.
+A checkpoint can confirm expiry without notifying siblings. In that case the
+[closing scope](cancellation-propagation.md#token-commit) claims pending delivery
+before waiting for execution exit. Waiting for the alarm instead could leave
+queued futures pending after the grace expires. A concurrent broadcaster
+that has already claimed delivery keeps it. Close MUST NOT repeat listeners
+or wait on the broadcaster's user callbacks. There is still a potential gap
+if that broadcaster pauses before cascading to members. A repeated request
+alone cannot prove the cascade has finished.
+
+Close grace bounds the wait for execution exit. It gives no guarantee of
+observation publication. The synchronous `runAll()` path reuses the grace
+calculation in `finish()`.
 
 - self-wait conditions are validated first: when the current thread is executing task code of a
   member of this group (including the terminal combine) — including nested inline calls on the

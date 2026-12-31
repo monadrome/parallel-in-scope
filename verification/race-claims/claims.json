@@ -1836,6 +1836,54 @@
       "tests": "TokenBindingDeliveryTest#mixedInterruptRefusalsRespectTheCallingBoundary",
       "expect": "failure",
       "note": "Direct cancellation of the remaining work hides errors after a runtime refusal or nests later errors under a different primary. Both ordinary policies must expose the same ordered failures."
+    },
+    {
+      "id": "group-close-delivers-confirmed-timeout",
+      "protocol": "TaskGroup.close",
+      "claim": "A group closing after a checkpoint confirms timeout settles queued work before the delayed alarm fires.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "groupToken.deliverPendingOnClose();",
+          "replace": "// Leave the confirmed timeout to the delayed alarm."
+        }
+      ],
+      "tests": "SharedDeadlineTest#groupCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm",
+      "expect": "failure",
+      "note": "Hold the alarm after the first task acknowledges expiry. Its queued sibling must be cancelled on close under both join policies, with zero or exhausted default grace."
+    },
+    {
+      "id": "batch-close-delivers-confirmed-timeout",
+      "protocol": "TaskBatch.close",
+      "claim": "A batch closing after a checkpoint confirms timeout settles queued work before the delayed alarm fires.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "mutations": [
+        {
+          "find": "batchToken.deliverPendingOnClose();",
+          "replace": "// Leave the confirmed timeout to the delayed alarm."
+        }
+      ],
+      "tests": "SharedDeadlineTest#batchCloseDeliversAnAcknowledgedTimeoutBeforeTheAlarm",
+      "expect": "failure",
+      "note": "Hold the alarm after the first task acknowledges expiry. Its queued sibling must be cancelled on close under both join policies, with zero or exhausted default grace."
+    },
+    {
+      "id": "nested-close-delivers-propagated-timeout",
+      "protocol": "CancellationToken.deliverPendingOnClose",
+      "claim": "A closing nested scope can claim its own propagated timeout while the enclosing alarm is pending.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "if (committed == TIMEOUT || committed == PROPAGATED_CANCELLED) {",
+          "replace": "if (committed == TIMEOUT) {"
+        }
+      ],
+      "tests": "SharedDeadlineTest#closingANestedBatchDeliversOnlyItsBranchOfAConfirmedTimeout",
+      "expect": "failure",
+      "note": "Restrict delivery to local timeouts. This leaves the nested sibling pending until the outer alarm fires."
     }
   ]
 }

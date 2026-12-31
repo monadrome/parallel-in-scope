@@ -376,7 +376,15 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** The decision is immutable. Only the submission signal can still be outstanding. */
+    /** Deliver a cancellation confirmed at a checkpoint if the alarm has yet to claim this scope. */
+    void deliverPendingOnClose() {
+        State committed = state();
+        if (committed == TIMEOUT || committed == PROPAGATED_CANCELLED) {
+            deliverCancellation();
+        }
+    }
+
+    /** A completed scope can still owe its final submission signal. */
     private void cancelPendingSubmission() {
         ListenableFuture<?> work = boundWork;
         if (work != null && state() == COMPLETED) {
@@ -513,7 +521,7 @@ final class CancellationToken extends CancellationTarget {
         return true;
     }
 
-    /** A helper can publish the shared decision. Only a deadline action claims delivery. */
+    /** Confirm the shared decision without running callbacks or claiming delivery. */
     @SuppressWarnings("ReferenceEquality")
     void confirmDeadline() {
         deadline.confirm();
