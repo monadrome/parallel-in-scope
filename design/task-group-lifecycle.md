@@ -366,6 +366,12 @@ after close, with no admission in progress, no retained incomplete futures, ever
 services shut down. Track exit independently by submission even after synchronous return.
 Neither `inFlight()` nor independent snapshot counters prove this conjunction.
 
+`ParRuntime` decides when admissions and retained results permit shutdown.
+`ParRuntimeDeadlines` owns timer startup, handoff and shutdown of both deadline
+services. It borrows the diagnostic channel. Keeping that channel under runtime
+control lets admission recovery report a deadline service failure before the
+channel closes.
+
 Only one thread can claim service shutdown. The claim MUST NOT satisfy a
 quiescence wait. Request shutdown of the timer, the action pool and the
 [diagnostic channel](task-group-api-and-options.md#logging) outside the

@@ -42,11 +42,17 @@ final class PreparedStates {
 
     private PreparedStates() {}
 
+    private static ParRuntimeDeadlines deadlines(ParRuntime runtime) throws ReflectiveOperationException {
+        Field field = ParRuntime.class.getDeclaredField("deadlines");
+        field.setAccessible(true);
+        return (ParRuntimeDeadlines) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
+    }
+
     /** The real clock worker, before dispatch to the separate timeout action pool. */
     static ScheduledThreadPoolExecutor deadlineTimer(ParRuntime runtime) throws ReflectiveOperationException {
-        java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timerService");
+        Field field = ParRuntimeDeadlines.class.getDeclaredField("timerService");
         field.setAccessible(true);
-        return (ScheduledThreadPoolExecutor) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
+        return (ScheduledThreadPoolExecutor) com.google.common.base.Verify.verifyNotNull(field.get(deadlines(runtime)));
     }
 
     /** One ordinary task at each public terminal, with optional assembly on the same entry. */
@@ -119,10 +125,11 @@ final class PreparedStates {
     /** Replace one shutdown target for fault injection. Always release the real service separately. */
     static AutoCloseable replaceRuntimeService(ParRuntime runtime, String name, ExecutorService replacement)
             throws ReflectiveOperationException {
-        Field field = ParRuntime.class.getDeclaredField(name);
+        ParRuntimeDeadlines services = deadlines(runtime);
+        Field field = ParRuntimeDeadlines.class.getDeclaredField(name);
         field.setAccessible(true);
-        ExecutorService real = (ExecutorService) field.get(runtime);
-        field.set(runtime, replacement);
+        ExecutorService real = (ExecutorService) field.get(services);
+        field.set(services, replacement);
         return real::shutdownNow;
     }
 
