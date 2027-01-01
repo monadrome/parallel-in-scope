@@ -457,7 +457,8 @@ have their own nonblocking limit and never run on its workers.
 - Shutdown MUST preserve a timer already accepted for a scope on a different
   runtime. The clock owner's timer drains accepted entries, even after the
   owner's action pool stops accepting work. If that pool rejects an accepted
-  alarm, dispatch it on a daemon worker from the same thread factory.
+  alarm, dispatch it on a worker from the same service thread factory.
+  The default creates a daemon thread. A custom factory controls daemon status.
   A failed start on this path MUST retain the same retry obligation.
   Running it inline could block the remaining alarms. Keeping the owner's
   action pool open for a foreign deadline would couple shutdown to that deadline.
@@ -476,7 +477,9 @@ have their own nonblocking limit and never run on its workers.
   Cancellation can race scheduling as the runtime closes. When both schedulers
   reject, absorb rejection if cancellation already covers the work. Otherwise
   bind MUST propagate the rejection for a running token. Silently dropping a
-  deadline would strand waiters.
+  deadline would strand waiters. The same rejection rules apply when a
+  service thread factory throws `RejectedExecutionException` during timer
+  startup. A null return fails startup with `IllegalStateException`.
 - MUST: a cleanup budget derived from a deadline (the closeGrace default) derives its relative
   budget inside the token's own clock domain, then spends that budget as a real bounded wait.
   Use the token's remaining time. Repeating the subtraction from the raw cutoff

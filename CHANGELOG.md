@@ -130,8 +130,10 @@
   announcements. Use the returned result to decide whether cleanup remains.
 
 - A failed first timer start no longer leaves an alarm queued without a worker.
-  Its caller sees the failure and the next request can retry. Older JDKs
-  with a security manager must allow `modifyThread` for shutdown.
+  The next request can retry. A factory that throws `RejectedExecutionException`
+  follows the existing scheduler rejection rules, including fallback and
+  cancellation. Older JDKs with a security manager must allow `modifyThread`
+  for shutdown.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.
@@ -172,8 +174,9 @@
   failure can stay at `DEBUG` even when Java attaches a `close()` failure.
   Record each close failure at the resource boundary if you need that detail.
   Route synchronous task listener exceptions through the `FailurePreservingFuture`
-  logger. For uncaught failures on runtime-owned service threads, use the
-  `ParRuntime` logger in place of the JVM default uncaught exception handler.
+  logger. The default service thread factory reports uncaught failures on
+  timer, action and fallback threads to the `ParRuntime` logger. With a
+  custom factory, check the handler on the thread it creates.
 - If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
   and method references, then recompile. Names make missing inputs identifiable.
   `find()` lets a caller read an optional value once, avoiding a separate presence
