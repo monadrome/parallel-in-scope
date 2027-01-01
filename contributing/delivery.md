@@ -234,9 +234,10 @@ A confirmed issue may remain open at delivery only if **all** conditions hold.
 3. Record a durable follow-up before delivery in the retained delivery report
    or review ledger. Identify the revision, affected tool, trigger, impact,
    evidence, recovery and next action. Include it in the delivery report and
-   any authorized PR description. Follow [issue tracking](operations.md#issue-tracking).
-   Keep restricted details isolated. This rule grants no authority to open an
-   issue or post a comment.
+   any authorized PR description. Give the maintainer the complete public
+   record or a stable reference they can use after checkout cleanup. Follow
+   [issue tracking](operations.md#issue-tracking). Keep restricted details
+   isolated. This rule grants no authority to open an issue or post a comment.
 
 Mark these items **deferred** and keep their history. Reassess them on the final
 revision and when new evidence arrives. Update the durable record with the
@@ -442,6 +443,9 @@ to the remote PR tip recorded at the start of [preparation](#pr-rebase).
 Push only that branch with
 `git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
 Verify the published SHA, then follow the description refresh row above.
+If a required tooling disclosure is missing or stale, report the incomplete
+handoff and withhold readiness and merge recommendations until the published
+description is verified. Respect existing limits on edits and state changes.
 
 ### Unattended issue runner
 
