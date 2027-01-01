@@ -267,9 +267,10 @@ presentation errors without relying on severity labels alone.
 Lead the PR and final report with the outcome, user impact and remaining risk.
 Keep decisions, required checks, exceptions and unresolved items traceable.
 For a long PR, put the commit map, detailed contracts and batch evidence in
-labelled disclosure sections. Leave actionable blockers visible. Summarize
-passing checks once in the final report. Link to the full record for routine
-detail. Always disclose non-passes, fallbacks and decisions made for the maintainer.
+labelled disclosure sections. Keep actionable blockers visible.
+Always disclose non-passes, fallbacks and decisions made for the maintainer
+outside collapsed sections. Summarize passing checks once in the final report
+and link to the full record for routine detail.
 
 Retry external failures once and report any remaining blocker
 with its cause. Include decisions made for maintainers in the delivery report.
