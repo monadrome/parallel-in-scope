@@ -249,7 +249,8 @@ class CancellationDeliveryProgressTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("Repeated failures are reported in order without changing existing exceptions")
+    @org.junit.jupiter.api.DisplayName(
+            "Each broadcast preserves existing exceptions and reports repeated failures in order")
     void rethrowPreservesExistingFailuresAndAddsDistinctFailuresInOrder() {
         var first = new AssertionError("first");
         var prior = new IllegalStateException("existing");

@@ -48,7 +48,7 @@ final class FailureLog extends Handler implements AutoCloseable {
         return List.copyOf(captured);
     }
 
-    /** Check outside the logging callback, where the framework cannot catch the assertion. */
+    /** Check captured records on the test thread so assertion failures reach JUnit. */
     List<String> messages() {
         List<String> messages = new ArrayList<>();
         for (LogRecord record : records()) {

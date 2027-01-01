@@ -413,10 +413,11 @@ If an `Error` escapes a direct listener as the same task settles, look for
 a separate record for the listener. The scope handles failures from other
 workers independently.
 
-The scope attempts the remaining cancellations before rethrowing the first
-`Error` or checked exception that escapes delivery. It leaves that exception
-unchanged. A signal implementation can catch an exception thrown by its
-listener, so the caller completing the signal may never see it.
+After attempting the remaining cancellations, the scope rethrows the first
+`Error` or checked exception that escapes delivery. It preserves the original
+exception object. Look for later failures in separate log records. The signal
+implementation decides which listener exceptions reach the caller completing
+the signal.
 
 If nested work runs inline, cancellation attempts its active resource aborts
 before interrupting the shared worker through an enclosing wait. This order

@@ -295,13 +295,15 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <code>terminalValueOrThrow()</code>): an unchecked failure is rethrown as-is, a checked one is wrapped in
       <code>CompletionException</code>, and pure cancellation throws <code>CancellationException</code>. An empty
       <code>failedTaskResult()</code> after a pure timeout does not mean that every element succeeded.</li>
-      <li><strong>Exit.</strong> A cancellation settles the result while the execution may still be unwinding. Once every
-      result settles, cleanup waits within <code>closeGrace</code>, or the remaining deadline when it is unset. After a
-      deadline nothing remains, so the wait is zero unless <code>closeGrace</code> is set. Zero grace does not wait.
-      <code>executionExitConfirmed()</code> is a frozen fact at return: gate the release of shared resources on it, and
-      keep task-local resources inside the execution (try-with-resources). A
+      <li><strong>Exit.</strong> Cancellation can settle the result while task code is still unwinding.
+      Once every result settles, cleanup waits within <code>closeGrace</code>. By default it uses
+      the remaining deadline budget, which reaches zero at expiry. Set a positive <code>closeGrace</code>
+      to wait after expiry. Zero grace allows immediate return.
+      <code>executionExitConfirmed()</code> captures the exit status at return. Release shared resources
+      once you have confirmed exit.
+      Manage task-local resources with try-with-resources. The settled result stays fixed when a
       <a href="reference/cooperative-cancellation/#logging-after-cancellation">late exception</a>
-      cannot change the result. The log identifies the task and exception class.</li>
+      occurs. The log identifies the task and exception class.</li>
     </ul>
   </details>
   <p class="docs">Docs: <a href="user-guide/#batch">Execute a batch</a> · <a href="user-guide/#join-policy">Let every element finish</a> ·

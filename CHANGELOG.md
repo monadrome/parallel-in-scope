@@ -67,10 +67,9 @@
 
 ### Fixed
 
-- When several cancellation or cleanup actions failed, reading or updating
-  the first exception could block on a lock held by the application.
-  The library now preserves the original failure without acquiring its
-  monitor, including when reporting subsequent failures.
+- Cancellation and cleanup now report failures even while an application
+  holds the first exception's monitor. The library keeps the original
+  exception by reference and reports each later failure by class name.
 - A temporary failure to start a timeout worker could leave siblings
   running and the caller waiting after a checkpoint confirmed expiry.
   Timeout delivery now retries, including for alarms accepted before
@@ -89,13 +88,12 @@
   An enclosing wait also reaches a nested inline task's active abort
   before interrupting their shared worker if registration completed before
   the abort pass. During registration the interrupt can arrive first.
-- A worker throwing from `interrupt()` could leave a batch waiting for a
-  cancelled task's result even after the worker exited. The cancellation
-  now reaches the task's completion listeners, other workers and pending
-  submissions even if several workers refuse interruption. A runtime
-  refusal from one worker no longer hides a checked exception or error
-  from another worker. If a settlement listener then throws on the same
-  task, the original refusal still determines what reaches the caller.
+- When a worker throws from `interrupt()`, cancellation reaches the task's
+  completion listeners, other workers and pending submissions. The scope
+  handles each worker's refusal independently. It preserves the first
+  checked exception or `Error` even if an earlier worker threw a runtime
+  exception. If a settlement listener throws after its own worker refused
+  interruption, the refusal still determines what reaches the caller.
 - Nested batches and groups now share one timer for an inherited deadline.
   A checkpoint that detects expiry first lets the enclosing scopes recognize
   the timeout before the task responds. A late notification for a finished
@@ -155,14 +153,13 @@
 
 ### Breaking changes
 
-- Cancellation and cleanup keep the first failure that would escape each
-  operation. Later failures have separate diagnostics. Stop looking for
-  these failures in `getSuppressed()`. For failures during task handoff,
-  cancellation, result publication, cleanup and shutdown, update log
-  filters to use the operation and exception class. These records omit
-  exception messages and stack traces. A late failure can now stay at
-  `DEBUG` even when Java attaches a failing `close()` to it. Capture
-  details at the resource boundary if every close failure matters.
+- Cancellation and cleanup preserve the first failure that the operation
+  would rethrow. Use the separate diagnostic records for later failures
+  when migrating code that checks `getSuppressed()`. For task handoff, cancellation, result
+  publication, cleanup and shutdown, filter logs by operation and exception
+  class. Capture messages and stack traces in application code. A late
+  failure can stay at `DEBUG` even when Java attaches a `close()` failure.
+  Record each close failure at the resource boundary if you need that detail.
 - If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
   and method references, then recompile. Names make missing inputs identifiable.
   `find()` lets a caller read an optional value once, avoiding a separate presence

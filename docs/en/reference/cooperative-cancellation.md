@@ -157,9 +157,9 @@ no outcome. Once cancellation settles the task, later results cannot replace it.
 
 ## Logging after cancellation
 
-An exception thrown after cancellation has settled a task cannot change the
-result. The `ExecutionPhaseHintFuture` logger reports the task name and
-exception class. The first matching row determines the level.
+Once cancellation settles a task, that result stays fixed. For a later
+exception, the `ExecutionPhaseHintFuture` logger reports the task name
+and exception class. The first matching row determines the level.
 
 | Late exception | Level |
 |---|---|
@@ -168,10 +168,12 @@ exception class. The first matching row determines the level.
 | The engine delivered a cancellation interrupt to this run, the task threw `InterruptedException` and the interrupt flag is clear | `DEBUG` |
 | Anything else, including your own `CancellationException` or a wrapped one | `WARN` |
 
-If try-with-resources attaches a failing `close()` to the exception, the
-level stays the same. The engine leaves those details untouched. To track
-every close failure, record it where you close the resource. For cancellation
-counts use `terminationKindCounts()` or `TaskTermination`.
+When try-with-resources attaches a `close()` failure, the level still
+follows the primary exception and the conditions of this run. Your code
+controls the suppressed list.
+Record each close failure where you close the resource if you need those
+details. For cancellation counts use `terminationKindCounts()` or
+`TaskTermination`.
 
 A `Checkpoints` blocking adapter interrupted while the scope is not cancelled throws the same
 `LeanCancellationException` type with the `InterruptedException` as cause, and the task's

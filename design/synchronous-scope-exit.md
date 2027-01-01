@@ -53,17 +53,18 @@ If service shutdown fails after settlement but before the caller receives a run
 handle, the admission path owns cleanup. Both exceptional paths preserve the
 first failure, [diagnose cleanup failures separately](task-group-api-and-options.md#logging)
 and warn on budget exhaustion.
-No result is available to communicate unfinished executions in these paths.
-For an undelivered run, include the outstanding execution counts alongside
-both wait outcomes in the warning. Counts are sampled after cleanup and
-can be empty even when the execution wait timed out. Report what each check
-observed. A signal can become ready after the shared budget expires and
-before the next check. Neither outcome establishes a publication time.
+For an undelivered run, the warning carries the outstanding execution counts
+alongside both wait outcomes. Sample the counts after cleanup. They can reach
+zero even when the execution wait timed out. Report what each check observed.
+A signal can become ready after the shared budget expires and before the next
+check. Each observation establishes readiness only at the instant of the check.
+
 For both normal and exceptional return, send the budget warning through
 the [announcements executor](task-group-api-and-options.md#logging) only
-after revocation. Handoff MUST NOT copy the submitting thread's inheritable
-thread locals. Never wait for a handler or retry via the caller if
-delivery fails.
+after revocation. The handoff MUST keep the submitting thread's
+inheritable thread locals on that thread.
+Offer the record once and continue immediately. The worker alone invokes
+the handler.
 
 Each terminal creates one caller-confined `AbstractScope` before admission.
 Its final `run` method owns the sequence. Only `start` runs under
@@ -71,19 +72,17 @@ Its final `run` method owns the sequence. Only `start` runs under
 `ScopeExit` carries the resources acquired during startup and three
 strategy-specific operations. The caller waits for a decision, calls
 `awaitExitAndObservations` with the supplied observation checks, then freezes
-a typed result from the decision. The caller keeps both wait outcomes until revocation
-and the budget warning. Passing a timeout flag through every result constructor
-would give the freezer a second responsibility and still lose which wait expired.
-Revocation precedes this warning and result statistics. The ordered calls
-need no second state machine. Concurrent decisions still use the
+a typed result from the decision. Keeping both wait outcomes on the caller
+preserves which wait expired and lets the freezer focus on the result.
+Revocation precedes the budget warning and result statistics. The ordered
+calls define the sequence. Concurrent decisions still use the
 [token transition](cancellation-propagation.md#bind-protocol).
 
-A failed startup retires its prepared prefix. If a started run cannot
-deliver a decision, `abort` uses the same bounded waits and binding revocation,
-skipping result construction. The caller receives the original failure.
-A task throwing in user code supplies an ordinary
-decision and still goes through freezing. Internal cancellation on
-`close()` and interruptible exit queries have separate wait semantics.
+A failed startup retires its prepared prefix. If decision delivery fails
+after startup, `abort` performs the same bounded waits and binding revocation.
+The caller receives the original failure. Result freezing applies to ordinary
+decisions, including user code failures. Internal cancellation on `close()`
+and interruptible exit queries have separate wait semantics.
 
 Sharing the sequence preserves independent result types. Group keys,
 batch positions and a race's accepted prefix require different evidence.
@@ -362,37 +361,40 @@ Direct and CallerRuns executions on the caller's thread remain subject to borrow
 isolation. External interrupts arriving inside an inline execution can still be lost.
 Keep [binding before handoff](cancellation-propagation.md#bind-protocol) even on that path.
 
-Task code owns local resources. Java try-with-resources still attaches a
-`close()` failure to a primary exception. The library does not discover
-captured or returned resources. If the execution throws after cancellation
-has settled its future, [diagnose the failure by type](task-group-api-and-options.md#logging).
-The runner MUST choose the level from local evidence after interrupt delivery
-finishes. It MUST NOT read the token again or inspect suppressed exceptions.
-A token read could race the cascade. Reading even the size of the suppressed
-list can block on a monitor held by an application waiting for this worker.
+Application code owns task-local resources, including those captured or
+returned by a task. Java try-with-resources still attaches a `close()` failure
+to a primary exception. If the execution throws after cancellation has
+settled its future, [diagnose the failure by type](task-group-api-and-options.md#logging).
+Once interrupt delivery finishes, the runner MUST choose the level using
+only the exception type, this run's delivery and abort markers, and the
+runner's interrupt flag. These local facts keep classification independent
+of concurrent token transitions and of any application-held exception lock.
+The application alone reads and writes the suppressed list.
 
 Use `DEBUG` if at least one condition holds.
 
 - The exception marks a [checkpoint that observed committed cancellation](interruption-contract.md#task-code-rules).
 - This execution's [resource abort](interruption-contract.md#checkpoint-waits)
   ran. Closing a resource can make the blocked call throw. The runner reads
-  the abort marker after execution exit. That marker supplies no cancellation reason.
+  the abort marker after execution exit. The marker identifies only the
+  abort. The cancellation reason comes from the settled outcome.
 - The failure is an `InterruptedException`, this future's cancellation interrupt
   was [delivered to this run](interruption-contract.md#cancel-interrupt-delivery),
   and the thread's interrupt flag is clear. A JDK blocking call clears the flag
   when it throws in response to interruption.
 
-Use `WARN` otherwise, including for an unmarked or wrapped cancellation
-exception. Filtering by exception type alone would hide independent failures.
-A separately thrown `InterruptedException` after delivery with a clear flag
-can still meet the `DEBUG` rule. A failing `close()` attached by Java also
-leaves the level unchanged. Applications that need to see every close failure
-must record it at the resource boundary. A new task outcome for this
-diagnostic would conflict with the already settled cancellation. `proposal:P0034`
+Use `WARN` for all other failures, including user-created and wrapped
+cancellation exceptions. Delivery evidence helps distinguish independent
+failures of the same type. A separately thrown `InterruptedException` after
+delivery with a clear flag can still meet the `DEBUG` rule. When Java
+attaches a `close()` failure, the level still follows the primary failure.
+Applications that need every close failure must record it where the resource
+closes. Late failures belong only in diagnostics. The task keeps its settled
+cancellation as its single outcome. `proposal:P0034`
 
-Late failures cannot rewrite results. A [request source](cancellation-propagation.md#explicit-request-cancellation-inputs)
-adds a cancellation input without changing the cleanup budget, synchronous return or
-exit confirmation.
+A [request source](cancellation-propagation.md#explicit-request-cancellation-inputs)
+adds a cancellation input under the same rules for cleanup budget, synchronous
+return and exit confirmation.
 Historical source: `proposal:P0001`.
 
 ## 5. First principles

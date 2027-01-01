@@ -202,13 +202,14 @@ A direct call to cancel the work handle receives the first refusal, including
 a runtime exception. During a token broadcast, ordinary joins and races MUST
 apply the listener policy separately to the primary failure from each input.
 Record runtime exceptions for admission recovery and diagnose them by type.
-Keep the first checked exception or `Error` for the [delivering caller](#token-commit).
-A runtime refusal from one worker MUST NOT hide an error from another worker.
+The scope MUST preserve the first checked exception or `Error` for the
+[delivering caller](#token-commit), including when an earlier worker
+refused interruption with a runtime exception.
 
 After visiting the children, the broadcaster cancels a bound race before
-cancelling the bridge and remaining work. It applies the policy to each
-candidate's refusal. Forwarding only the first refusal through the bridge
-could hide another candidate's error before the scope applies its policy.
+cancelling the bridge and remaining work. This gives the scope each
+candidate's refusal for individual handling. The bridge alone would
+report only the first refusal.
 
 The [task notification rule](interruption-contract.md#cancel-interrupt-delivery)
 selects one primary failure per task. A listener that throws after its own
@@ -597,26 +598,26 @@ When another thread owns notification, help only the individually claimed
 aborts. Never repeat an ordinary listener or wait for a claimed callback to
 return. Waiting could block cancellation behind an arbitrary callback.
 
-An escaping `Error` or checked exception from one cancellation handle MUST NOT
-skip the other handle, a completed child's pending submission, another branch
-or the final check for releasing a settled registration. A deciding join MUST
-still drain its own work after a descendant refuses interruption. A deciding
-race MUST publish before that drain, even on the error path.
+When one cancellation handle throws an `Error` or checked exception, the
+delivering thread MUST still attempt the other handle, a completed child's
+pending submission, every remaining branch and the final check for releasing
+a settled registration. A deciding join MUST drain its own work even after
+a descendant refuses interruption. A deciding race MUST publish before
+that drain, including on the error path.
 
 The delivering thread MUST preserve the first escaping failure by identity
 and rethrow it after these attempts, including pending submissions on expiry.
 This rule spans a completed child's handoff and any deciding callback invoked
 inline by cancellation of the business bridge. A competing decision on a
-different thread MUST report its own failures. A later failure can occur in
-an independent branch. Encounter order determines which failure escapes
-without establishing a causal relationship between the failures.
+different thread MUST report its own failures. Independent branches can fail
+for different reasons. Encounter order determines which failure escapes.
 
-Use [separate diagnostics](task-group-api-and-options.md#logging) for later
-failures. The broadcast MUST NOT read or change suppressed exceptions, even
-after the last action. Application code can hold the first failure's monitor
-while waiting for cancellation to return. Attaching failures at the end would
-still allow that deadlock. Reusing one exception in two scopes would also
-expose the first scope's failures to the second.
+The broadcast MUST handle exceptions only by reference and type through
+its final return or throw. Request [separate diagnostics](task-group-api-and-options.md#logging)
+for later failures. The application retains exclusive control over reads
+and writes of the suppressed list. This lets an application hold an
+exception's monitor while waiting for cancellation to finish and keeps
+each scope's failures independent when several scopes reuse one exception.
 
 A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has
