@@ -127,11 +127,13 @@ class RuntimeAnnouncementsTest {
         Thread caller = Thread.currentThread();
         AtomicBoolean loggedOnCaller = new AtomicBoolean();
         CompletableFuture<LogRecord> seen = new CompletableFuture<>();
+        var announcer = new CompletableFuture<Thread>();
         Handler handler = mock(Handler.class);
         doAnswer(call -> {
                     LogRecord record = call.getArgument(0);
                     if (record.getMessage().contains("Runtime service shutdown failed")) {
                         loggedOnCaller.set(Thread.currentThread() == caller);
+                        announcer.complete(Thread.currentThread());
                         seen.complete(record);
                     }
                     return null;
@@ -141,7 +143,8 @@ class RuntimeAnnouncementsTest {
         LOG.addHandler(handler);
         try (ParRuntime runtime = owner;
                 AutoCloseable ignored = PreparedStates.replaceRuntimeService(
-                        runtime, timerFails ? "timerService" : "timeoutActionPool", service)) {
+                        runtime, timerFails ? "timerService" : "timeoutActionPool", service);
+                var log = new FailureLog(ParRuntime.class)) {
             runtime.whileOpen(() -> {
                 runtime.trackAdmission(last, ExecutionExitTracker.empty());
                 return null;
@@ -151,6 +154,10 @@ class RuntimeAnnouncementsTest {
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
             LogRecord report = seen.get(3, TimeUnit.SECONDS);
             assertThat(loggedOnCaller).isFalse();
+            Thread worker = announcer.get(3, TimeUnit.SECONDS);
+            worker.join(3000);
+            assertThat(worker.isAlive()).isFalse();
+            assertThat(log.messages()).containsExactly(report.getMessage());
             assertThat(report.getLevel()).isEqualTo(Level.WARNING);
             assertThat(report.getThrown()).isNull();
             assertThat(report.getMessage())

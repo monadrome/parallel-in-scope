@@ -5,7 +5,6 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.SettableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -16,7 +15,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Per-task observation sink backing {@link TaskFuture#completionFuture()}.
  *
- * <p>The sink is a {@link SettableFuture} that is set exactly once with the task's final immutable
+ * <p>The sink is set exactly once with the task's final immutable
  * {@link TaskExitObservation} snapshot. Publication waits out the window in which the task future is
  * already terminal but the user task code's {@code finally} has not run yet: an instrumented task
  * publishes only after its future has settled <em>and</em> its {@link ExecutionRecord} slot reached
@@ -35,7 +34,15 @@ final class TaskObservation<T> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TaskObservation.class);
 
-    private final SettableFuture<TaskExitObservation<T>> sink = SettableFuture.create();
+    /** Keep snapshot failures intact through both publication and the batch's throwing reads. */
+    static final class Publication<V> extends FailurePreservingFuture<V> {
+        @Override
+        protected String pendingToString() {
+            return "waiting for observation publication";
+        }
+    }
+
+    private final Publication<TaskExitObservation<T>> sink = new Publication<>();
     private final ListenableFuture<TaskExitObservation<T>> view;
     private final Supplier<TaskExitObservation<T>> settledSnapshot;
     private final AtomicInteger pendingSignals;
@@ -203,7 +210,11 @@ final class TaskObservation<T> {
 
         @Override
         public void addListener(Runnable action, Executor executor) {
-            FailurePreservingFuture.registerListener(sink, action, executor, null);
+            if (sink instanceof FailurePreservingFuture) {
+                sink.addListener(action, executor);
+            } else {
+                FailurePreservingFuture.registerListener(sink, action, executor, null);
+            }
         }
 
         @Override

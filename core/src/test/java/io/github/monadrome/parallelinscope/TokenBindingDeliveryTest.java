@@ -236,12 +236,34 @@ class TokenBindingDeliveryTest {
         assertThat(outerTask).isCancelled();
     }
 
+    @Test
+    void failFastReportsCheckedAlarmReleaseByTypeAfterDrainingWork() {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker());
+        var first = new SettlementPromise();
+        var pending = new SettlementPromise();
+        var timer = failingTimer(new IOException("private release"));
+        try (var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class, CancellationToken.class)) {
+            var work = ScopeJoin.bind(
+                    token, List.of(first, pending), Futures.immediateVoidFuture(), timer, JoinPolicy.FAIL_FAST);
+
+            assertThat(first.setException(new IllegalArgumentException())).isTrue();
+
+            assertThat(token.state()).isEqualTo(State.FAIL_FAST);
+            assertThat(pending).isCancelled();
+            assertThat(work).isDone();
+            assertThat(log.messages()).containsExactly("Future listener dispatch failed with java.io.IOException");
+        }
+    }
+
     private static ScheduledExecutorService failingTimer(Throwable failure) {
         ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> handle = mock(ScheduledFuture.class);
         when(timer.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(call -> handle);
-        when(handle.cancel(false)).thenThrow(failure);
+        when(handle.cancel(false)).thenAnswer(call -> {
+            throw failure;
+        });
         return timer;
     }
 

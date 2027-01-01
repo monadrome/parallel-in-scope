@@ -170,7 +170,9 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
 
     @Override
     public final void addListener(Runnable action, Executor executor) {
-        registerListener(completion, action, executor, this);
+        // A listener registered after settlement runs for the registering caller, even
+        // when that caller is cancelling other tasks under the same token.
+        registerListener(completion, action, executor, completion.isDone() ? null : this);
     }
 
     /** Task listeners can report a recovery failure. Read-only views have no cancellation target. */

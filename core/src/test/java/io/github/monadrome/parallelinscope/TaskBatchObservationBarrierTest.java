@@ -1,7 +1,10 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Verify.verifyNotNull;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.whileLocked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -21,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -362,6 +366,52 @@ class TaskBatchObservationBarrierTest {
             }
         } finally {
             publication.set(null);
+        }
+    }
+
+    /** Exercise both a preinstalled aggregate listener and a list requested after publication. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void snapshotErrorsStayOutOfAggregateDiagnostics(boolean requestedEarly) throws Exception {
+        AtomicInteger renders = new AtomicInteger();
+        Error failure = new AssertionError("private snapshot detail") {
+            @Override
+            public String toString() {
+                renders.incrementAndGet();
+                return super.toString();
+            }
+        };
+        SettableFuture<Void> publication = SettableFuture.create();
+        TaskObservation<Integer> observation = TaskObservation.of(
+                () -> {
+                    throw failure;
+                },
+                publication);
+        TaskBatch<Integer> batch = batch(observation, Duration.ZERO);
+        if (requestedEarly) {
+            assertThat(batch.observationsFuture().isDone()).isFalse();
+        }
+
+        try (var log = new FailureLog(
+                TaskObservation.class, Class.forName("com.google.common.util.concurrent.AggregateFuture"))) {
+            whileLocked(failure, () -> {
+                publication.set(null);
+                var aggregate = batch.observationsFuture();
+                assertThat(aggregate.isDone()).isTrue();
+                assertThat(assertThrows(ExecutionException.class, () -> aggregate.get(1, TimeUnit.SECONDS))
+                                .getCause())
+                        .isSameAs(failure);
+                assertThat(assertThrows(ExecutionException.class, () -> Futures.getDone(observation.view()))
+                                .getCause())
+                        .isSameAs(failure);
+                var frozen = assertThrows(AssertionError.class, batch::finish);
+                assertThat(verifyNotNull(frozen.getCause()).getCause()).isSameAs(failure);
+                return null;
+            });
+            assertThat(renders).hasValue(0);
+            assertThat(log.messages())
+                    .containsExactly("a task observation snapshot could not be built with "
+                            + failure.getClass().getName());
         }
     }
 
