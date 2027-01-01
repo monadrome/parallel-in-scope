@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.util.concurrent.Uninterruptibles;
@@ -441,6 +442,38 @@ class RuntimeAnnouncementsTest {
                 return interrupted.isDone();
             });
             assertThat(interrupted.get(3, TimeUnit.SECONDS)).isFalse();
+        }
+    }
+
+    /** Applications that require isolation can select it explicitly at the factory boundary. */
+    @Test
+    void diagnosticThreadDoesNotInheritStartupTtlOrRequestData() throws Exception {
+        InheritableThreadLocal<String> request = new InheritableThreadLocal<>();
+        TransmittableThreadLocal<String> startup = new TransmittableThreadLocal<>();
+        CompletableFuture<String> seen = new CompletableFuture<>();
+        ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
+        ThreadFactory isolated = TtlExecutors.getDisableInheritableThreadFactory(daemons);
+        Handler handler = mock(Handler.class);
+        doAnswer(call -> {
+                    LogRecord record = call.getArgument(0);
+                    if (record.getMessage().contains("isolated-diagnostic")) {
+                        seen.complete(request.get() + "/" + startup.get());
+                    }
+                    return null;
+                })
+                .when(handler)
+                .publish(any());
+        LOG.addHandler(handler);
+        startup.set("composition");
+        try (var runtime = ParRuntime.builder().serviceThreadFactory(isolated).build()) {
+            assertThat(startup.get()).isEqualTo("composition");
+            request.set("request");
+            runtime.warnCleanupTimeout("isolated-diagnostic", false, false);
+            assertThat(seen.get(5, TimeUnit.SECONDS)).isEqualTo("null/null");
+        } finally {
+            request.remove();
+            startup.remove();
+            LOG.removeHandler(handler);
         }
     }
 
