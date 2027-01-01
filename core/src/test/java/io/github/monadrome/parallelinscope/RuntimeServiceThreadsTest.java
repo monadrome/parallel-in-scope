@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -240,6 +241,64 @@ class RuntimeServiceThreadsTest {
                     .hasMessageContaining(timerStarts ? "worker" : "timer");
             verify(timers.constructed().get(0)).shutdown();
             verify(actions.constructed().get(0)).shutdown();
+        }
+    }
+
+    @Test
+    void aReentrantFirstStartCannotPoisonLaterSchedules() throws Exception {
+        var scheduler = new AtomicReference<java.util.concurrent.ScheduledExecutorService>();
+        var starts = new AtomicInteger();
+        var factory = new ServiceThreads();
+        ThreadFactory reentrant = command -> {
+            if (starts.incrementAndGet() == 1) {
+                // The JDK reserved its core worker, but the factory has not returned it yet.
+                com.google.common.base.Verify.verifyNotNull(scheduler.get())
+                        .schedule(() -> {}, 1, DAYS)
+                        .cancel(false);
+            }
+            return factory.newThread(command);
+        };
+        try (var runtime = ParRuntime.builder()
+                .announcements(Runnable::run)
+                .serviceThreadFactory(reentrant)
+                .build()) {
+            var timer = PreparedStates.deadlineTimer(runtime);
+            scheduler.set(runtime.timeoutScheduler());
+            assertThatThrownBy(() -> runtime.timeoutScheduler().schedule(() -> {}, 1, DAYS))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(timer.getQueue()).isEmpty();
+            var retry = runtime.timeoutScheduler().schedule(() -> {}, 1, DAYS);
+            assertThat(retry.cancel(false)).isTrue();
+            assertThat(starts).hasValue(2);
+            assertThat(timer.getPoolSize()).isOne();
+            assertThat(timer.getQueue()).isEmpty();
+        }
+    }
+
+    @Test
+    void refusingAReplacementPreservesTheActionFailureForTheCustomHandler() throws Exception {
+        var starts = new AtomicInteger();
+        var failure = new AssertionError("action failed");
+        var uncaught = new CompletableFuture<Throwable>();
+        var factory = new ServiceThreads();
+        ThreadFactory refusingReplacement = command -> {
+            if (starts.incrementAndGet() > 2) {
+                return null;
+            }
+            Thread worker = factory.newThread(command);
+            worker.setUncaughtExceptionHandler((thread, thrown) -> uncaught.complete(thrown));
+            return worker;
+        };
+        try (var runtime = ParRuntime.builder()
+                .announcements(Runnable::run)
+                .serviceThreadFactory(refusingReplacement)
+                .build()) {
+            Runnable alarm = () -> {
+                throw failure;
+            };
+            runtime.timeoutScheduler().schedule(alarm, 0, NANOSECONDS).get(5, SECONDS);
+            assertThat(uncaught.get(5, SECONDS)).isSameAs(failure);
+            assertThat(starts).hasValue(3);
         }
     }
 

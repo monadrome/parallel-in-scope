@@ -8,8 +8,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntimeDeadlines.java",
       "mutations": [
         {
-          "find": "startTimer();\n            // The first use",
-          "replace": "// The first use"
+          "find": "ScheduledExecutorService ready = startTimer();",
+          "replace": "ScheduledExecutorService ready = timer;"
         }
       ],
       "tests": "RuntimeServiceThreadsTest#concurrentFirstSchedulesCannotQueueBehindAFailingStart",
