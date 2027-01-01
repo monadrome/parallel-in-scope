@@ -1,10 +1,25 @@
 # Delivery Rules
 
-The [root instructions](../AGENTS.md) set permissions, task routes and the delivery path.
+The [root instructions](../AGENTS.md) set permissions and task routes. Select the [delivery path](#delivery-path) before editing.
 Before edits, read [Checkout Isolation](#checkout-isolation), [Local Verification](#local-verification),
 [Commit And Preflight](#commit-and-preflight), [Review](#review), [Delivery Records](#delivery-records)
 and the applicable [Delivery And CI](#delivery-and-ci) steps. For an existing PR, first
 check [ownership](#pr-ownership).
+
+## Delivery path <a id="delivery-path"></a>
+
+The first match governs the whole change.
+
+1. Require a PR for [protected paths](#separate-branch-or-pr),
+   issue runners (local commits only), contributors without write access, introducing or
+   changing direct low-level concurrency primitives and any other mandatory PR route.
+   Public APIs, documented contracts and new mechanisms require a PR unless confined
+   to agent instructions or delivery rules.
+2. Executable code or test logic under `core/` (including the executor dependency graph) requires
+   a PR with paired docs. Explicit user `ff` waives only this PR rule, never checks or review.
+3. Otherwise commit and push directly unless the user requests a PR, names a branch or
+   an open PR carries the work. This covers core comments/Javadoc and changes confined
+   to agent instructions or delivery rules, including governance contracts.
 
 ## Checkout Isolation <a id="checkout-isolation"></a>
 
@@ -451,7 +466,7 @@ If a required check fails or is inconclusive, stop, report why and leave the PR 
 
 ### Direct development delivery
 
-For direct changes under the [root delivery path](../AGENTS.md#current-development-line),
+For direct changes under the [delivery path](#delivery-path),
 rebase onto the freshly fetched development tip, rerun checks whose inputs incoming commits
 changed and fast-forward push. On rejection repeat from the rebase. Record instruction-only
 or delivery-rule review outcomes in the delivery report. A separate PR for these changes

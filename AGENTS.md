@@ -13,16 +13,9 @@ Start from the current upstream and preserve others' work. Follow
 [checkout and synchronization](contributing/delivery.md#checkout-isolation) and verify
 [PR ownership](contributing/delivery.md#pr-ownership) before preparing changes to an existing PR or its branch.
 
-**Delivery path** — first match governs the whole change.
-
-1. Require a PR for [protected paths](contributing/delivery.md#separate-branch-or-pr),
-   issue runners (local commits only), contributors without write access, introducing or
-   changing direct low-level concurrency primitives and all other PR requirements below.
-2. Executable code or test logic under `core/` (including the executor dependency graph) requires
-   a PR with paired docs. Explicit user `ff` waives only this PR rule, never checks or review.
-3. Otherwise commit and push directly unless the user requests a PR, names a branch or
-   an open PR carries the work. This covers core comments/Javadoc and changes confined
-   to agent instructions or delivery rules, including governance contracts.
+Use the [ordered delivery path](contributing/delivery.md#delivery-path) before edits.
+Protected paths, executable core changes and direct concurrency primitives have PR
+requirements. An explicit `ff` waives only the executable-core PR rule.
 
 ## Permissions
 
@@ -45,24 +38,24 @@ Start from the current upstream and preserve others' work. Follow
 
 ## Context Loading
 
-Read-only questions use matching subject routes only. Before edits (including `ff`), follow
-[delivery rules](contributing/delivery.md), all matching Task and Document Routes and scoped
-`AGENTS.md` files. Untracked contributor workflows and review tools must satisfy tracked gates.
+For questions load only matching subject routes. Before edits (including `ff`),
+follow [delivery rules](contributing/delivery.md), all matching routes below and scoped
+`AGENTS.md` files. Tracked gates apply to every contributor workflow.
 
-Implementers and production fixers receive only pass/fail from hidden checks. Keep the
-suite, raw reports and failure output isolated. On failure, report the step and stop pushes.
-Follow [hidden contract recovery](contributing/delivery.md#hidden-contract-recovery)
-for remediation and the limited draft exception.
-Only a scoped maintainer may separately provide the public contract summary defined there.
-Base production fixes on the public contract and independent reproduction.
+Implementers and production fixers receive only step status from hidden checks.
+Isolate suites, reports and diagnostics. On failure stop pushes and follow
+[hidden recovery](contributing/delivery.md#hidden-contract-recovery).
+Only a scoped maintainer may provide the permitted public summary.
+Reproduce against the public contract before production fixes.
 
 ## Task Routes
 
-Minimize scope. Apply the strictest applicable [local checks](contributing/delivery.md#local-verification)
-and reclassify when scope changes.
+Minimize scope and apply the strictest [applicable checks](contributing/delivery.md#local-verification).
+Reclassify scope changes. Decide [assurance](contributing/delivery.md#contract-derived-verification)
+before committing.
 
 - **Public API, documented contracts (including governance and workflows) or new mechanisms** —
-  apply Design Decisions. Require a PR unless confined to agent instructions or delivery rules.
+  apply Design Decisions.
 - **Concurrency** — include cancellation, interruption, deadlines, visibility, context propagation,
   executor binding and queue behavior, even when the public API stays unchanged.
 - **Release, snapshot, merge into `main` or issue-runner delivery** — follow Permissions or the runner's
@@ -72,13 +65,11 @@ and reclassify when scope changes.
 
 **Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
 
-Apply this [principle](design/first-principles.md) throughout. Preserve contracts. Prefer code, tests or checkers
-for enforceable rules and minimize guidance for judgment calls. Trace callers and shared mechanisms.
-Weigh correctness, API coherence, maintenance, user safety, convenience and shifted complexity.
-Prefer parameterizing existing mechanisms. Explain tradeoffs and separate unrelated improvements.
+Apply [first principles](design/first-principles.md) throughout. Preserve contracts,
+trace callers and shared mechanisms, and separate unrelated improvements.
 
-- Before new capabilities, public APIs, documented contracts or mechanisms, apply the full
-  principles and owning contract. Record decisions and rejected alternatives there.
+- Before new capabilities, public APIs, documented contracts or mechanisms, apply the
+  owning contract. Record decisions and rejected alternatives there.
   Update settled contracts. Only multi-PR redesigns need proposals. For workflow/governance
   contracts, session direction or `Needs maintainer` replaces a proposal.
 - List API, contract and mechanism decisions under `Needs maintainer` in PRs. For changes
@@ -113,7 +104,7 @@ Live contracts govern behavior. Proposals and analysis are advisory.
 |---|---|
 | Execution, cancellation, groups, context, extensions, diagnostics, boundaries or proposals | [Contracts by topic](design/AGENTS.md) |
 | Core architecture, token binding, prepared task views, interruption | `core/AGENTS.md` |
-| New capability/tradeoff or reopening a rejected direction | Start with [first principles](design/first-principles.md) and the [subject contract](design/AGENTS.md). Evaluate candidates against `docs/zh/design/philosophy.md` and `docs/zh/design/idea-graveyard.md` in [evidence order](contributing/delivery.md#exploratory-design-loading). |
+| New capability/tradeoff or reopening a rejected direction | Evaluate candidates against `docs/zh/design/philosophy.md` and `docs/zh/design/idea-graveyard.md` in [evidence order](contributing/delivery.md#exploratory-design-loading). |
 | Testing strategy, concurrency fixtures or JUnit baseline | [Test design](verification/testing.md) |
 | Refactoring-review | [Review roles](refactoring-review/AGENTS.md). Detectors follow the [reading order](refactoring-review/detector-brief.md) and use only their assigned lenses. |
 | Races, ordering claims or changes to registered tests and fixtures | [Race verification](verification/race-claims/README.md), [evidence checks](contributing/delivery.md#scope-gates) and the concurrency route |
@@ -121,18 +112,8 @@ Live contracts govern behavior. Proposals and analysis are advisory.
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
-| Demo and integrations | Follow `demo/AGENTS.md` or `integrations/AGENTS.md`. The `integrations/` module sits outside the default Maven reactor. CI runs selected integration tests in `metrics-e2e`. |
-| Runtime metrics, `micrometer/` and `e2e/` | Use [observability and timing contracts](design/AGENTS.md#executors-and-diagnostics) and follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
-| Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
-| Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
-| Site migration | [Migration deadline and comparison criteria](contributing/operations.md#site-migration) |
-| Performance or executor identity probes | [Measurement questions](verification/benchmarks/README.md#measurement-questions) |
-| Reopening a deferred design or historical probe | [Deferred questions](design/decision-log.md#deferred-questions) |
-| Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
-| Workflow metrics | `verification/delivery-ledger.md` for requested evaluations, historical reports or changes to the metrics tooling |
-| Static gates | For changes or findings read [static policy](verification/static-policy.md), including delivery classification |
-| Java convention gate | `verification/java-conventions.md` for changes or findings |
-| Verification integrity | `verification/verification-integrity.md` for test/infrastructure changes or findings |
+| Demo, integrations, runtime metrics, site, release, performance, deferred designs or issue automation | [Specialized routes](contributing/commands.md#specialized-routes) |
+| Static gates, Java conventions, verification integrity or workflow metrics | [Verification routes](contributing/commands.md#verification-routes) |
 
 For design work check `git status --short design/` and follow documentation maintenance
 before committing or retiring drafts.
@@ -143,8 +124,7 @@ Run [route-specific commands](contributing/commands.md) from the repository root
 
 ## Independent Review
 
-Every nonempty diff, including metadata, requires [independent review](contributing/delivery.md#review).
-Agent authors require a different model family unless a maintainer-authorized fallback applies.
+Review [every nonempty diff](contributing/delivery.md#review), including metadata. Agent authors require a different family unless the maintainer authorizes fallback.
 
 ## Adversarial Review <a id="adversarial-review"></a>
 

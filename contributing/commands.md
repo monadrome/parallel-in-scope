@@ -93,3 +93,25 @@ python3 scripts/report-orphans.py     # advisory inventory across Java modules
 BASE=$(git merge-base HEAD origin/dev/v0.7.0)
 python3 scripts/report-orphans.py --base "$BASE"  # new candidates only
 ```
+
+## Specialized routes <a id="specialized-routes"></a>
+
+| Subject | Read when relevant |
+|---|---|
+| Demo and integrations | Follow `demo/AGENTS.md` or `integrations/AGENTS.md`. The `integrations/` module sits outside the default Maven reactor. CI runs selected integration tests in `metrics-e2e`. |
+| Runtime metrics, `micrometer/` and `e2e/` | Use [observability and timing contracts](../design/AGENTS.md#executors-and-diagnostics) and follow [standalone setup and checks](commands.md#runtime-metrics). |
+| Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
+| Planned release | [Release checks](operations.md#release-verification-questions) |
+| Site migration | [Migration deadline and comparison criteria](operations.md#site-migration) |
+| Performance or executor identity probes | [Measurement questions](../verification/benchmarks/README.md#measurement-questions) |
+| Reopening a deferred design or historical probe | [Deferred questions](../design/decision-log.md#deferred-questions) |
+| Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
+
+## Verification routes <a id="verification-routes"></a>
+
+| Subject | Read when relevant |
+|---|---|
+| Workflow metrics | `verification/delivery-ledger.md` for requested evaluations, historical reports or changes to the metrics tooling |
+| Static gates | For changes or findings read [static policy](../verification/static-policy.md), including delivery classification |
+| Java convention gate | `verification/java-conventions.md` for changes or findings |
+| Verification integrity | `verification/verification-integrity.md` for test/infrastructure changes or findings |
