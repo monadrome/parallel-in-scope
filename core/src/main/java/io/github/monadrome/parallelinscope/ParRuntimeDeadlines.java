@@ -76,8 +76,8 @@ final class ParRuntimeDeadlines {
             start(timer, startup, budget, caller);
         } catch (Throwable failure) {
             // Interrupting a copy in progress can run a blocking channel close on the builder.
-            Throwable timerFailure = stopAfterFailedStart(timerService);
-            Throwable actionFailure = stopAfterFailedStart(timeoutActionPool);
+            Throwable timerFailure = stopAfterFailedStart(timerService, caller);
+            Throwable actionFailure = stopAfterFailedStart(timeoutActionPool, caller);
             if (timerFailure != null) {
                 ParRuntime.warnShutdownFailure(
                         announcements,
@@ -99,8 +99,9 @@ final class ParRuntimeDeadlines {
         }
     }
 
-    private static @Nullable Throwable stopAfterFailedStart(ExecutorService service) {
+    private static @Nullable Throwable stopAfterFailedStart(ExecutorService service, ParRuntimeInterrupt caller) {
         try {
+            caller.beforeShutdown();
             service.shutdown();
             return null;
         } catch (Throwable failure) {
@@ -158,6 +159,7 @@ final class ParRuntimeDeadlines {
             ParRuntimeInterrupt caller) {
         // Lazy creation can fail after the alarm is queued but before the caller gets its handle.
         // The timer-to-worker copy can fail independently. Probe it before any alarm can retry.
+        caller.beforeCopy();
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
         Throwable cause;
         try {

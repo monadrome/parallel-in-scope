@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -549,6 +550,99 @@ class RuntimeAnnouncementsTest {
                     finished.completeExceptionally(failure);
                 } finally {
                     local.remove();
+                }
+            }
+        };
+        caller.start();
+        caller.join(15000);
+        assertThat(caller.isAlive()).isFalse();
+        finished.get(1, TimeUnit.SECONDS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSignalAfterEntrySurvivesTheNextServiceCopy(boolean diagnostic) throws Exception {
+        var owner = Thread.currentThread();
+        var consumed = new AtomicBoolean();
+        var local = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String value) {
+                if (Thread.currentThread() == owner && Thread.interrupted()) {
+                    consumed.set(true);
+                }
+                return value;
+            }
+        };
+        var borrowed = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+            @Override
+            public RejectedExecutionHandler getRejectedExecutionHandler() {
+                // Inspection runs after constructing the diagnostic thread and before the timer.
+                owner.interrupt();
+                return super.getRejectedExecutionHandler();
+            }
+        };
+        local.set("startup");
+        try (AutoCloseable service = diagnostic
+                ? ParRuntimeInterrupt.preserve(caller -> {
+                    owner.interrupt();
+                    return Announcements.isolated(caller);
+                })
+                : ParRuntime.builder().register(ParId.of("borrowed"), borrowed).build()) {
+            boolean restored = Thread.interrupted();
+            assertThat(consumed).isTrue();
+            assertThat(restored).isTrue();
+        } finally {
+            Thread.interrupted();
+            local.remove();
+            borrowed.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyTheBuilderRestoresPendingInterruptsDuringStartupCleanup(boolean atEntry) throws Exception {
+        var finished = new CompletableFuture<Void>();
+        var caller = new PreparedStates.StartupCaller(true) {
+            @Override
+            public void run() {
+                var flags = new ArrayList<Boolean>();
+                var original = new IllegalStateException("timer refused");
+                try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                            doAnswer(call -> {
+                                        if (!atEntry) {
+                                            signal();
+                                        }
+                                        throw original;
+                                    })
+                                    .when(timer)
+                                    .prestartCoreThread();
+                            doAnswer(call -> {
+                                        flags.add(isInterrupted());
+                                        signal();
+                                        return null;
+                                    })
+                                    .when(timer)
+                                    .shutdown();
+                        });
+                        var actions = mockConstruction(
+                                ThreadPoolExecutor.class,
+                                (pool, context) -> doAnswer(call -> {
+                                            flags.add(isInterrupted());
+                                            return null;
+                                        })
+                                        .when(pool)
+                                        .shutdown())) {
+                    var builder = ParRuntime.builder().announcements(Runnable::run);
+                    if (atEntry) {
+                        signal();
+                    }
+                    assertThatThrownBy(() -> builder.build().close()).isSameAs(original);
+                    assertThat(flags).containsExactly(false, false);
+                    assertThat(restores).isOne();
+                    assertThat(isInterrupted()).isFalse();
+                    finished.complete(null);
+                } catch (Throwable failure) {
+                    finished.completeExceptionally(failure);
                 }
             }
         };
