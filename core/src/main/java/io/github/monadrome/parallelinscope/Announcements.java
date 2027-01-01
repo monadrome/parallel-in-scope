@@ -22,7 +22,7 @@ final class Announcements implements AutoCloseable {
     /** An injected executor keeps ownership of its own lifecycle. */
     Announcements(Executor delivery) {
         checkNotNull(delivery, "delivery cannot be null");
-        this.delivery = command -> preservingInterrupt(() -> delivery.execute(command));
+        this.delivery = command -> ParRuntimeInterrupt.preserve(ignored -> delivery.execute(command));
         this.retire = () -> {};
     }
 
@@ -52,7 +52,8 @@ final class Announcements implements AutoCloseable {
         Announcements announcements = new Announcements(channel);
         try {
             ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
-            preservingInterrupt(() -> workers.newThread(channel::run).start());
+            ParRuntimeInterrupt.preserve(
+                    ignored -> workers.newThread(channel::run).start());
         } catch (Throwable refused) {
             channel.close();
         }
@@ -120,22 +121,5 @@ final class Announcements implements AutoCloseable {
     @Override
     public void close() {
         retire.run();
-    }
-
-    /** Preserve the caller's interrupt across thread creation and inherited context copying. */
-    static void preservingInterrupt(Runnable action) {
-        Thread caller = Thread.currentThread();
-        boolean interrupted = caller.isInterrupted();
-        try {
-            action.run();
-        } catch (Throwable failure) {
-            // A thread factory implemented in another JVM language can throw a checked exception.
-            interrupted |= failure instanceof InterruptedException;
-            throw failure;
-        } finally {
-            if (interrupted && !caller.isInterrupted()) {
-                caller.interrupt();
-            }
-        }
     }
 }

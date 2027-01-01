@@ -893,6 +893,9 @@ public final class ParRuntime implements AutoCloseable {
          * Build outside requests in a non-daemon thread group. TTL inheritance is disabled on
          * the timer. Ordinary {@link InheritableThreadLocal} values must be safe to copy
          * on both the builder and timer threads. A startup failure propagates to the caller.
+         * The worker wait continues through interruption within the same budget. On exit it
+         * restores the caller's interrupt flag. If a custom thread refuses restoration, the
+         * startup result still stands and the flag may remain clear.
          *
          * @return a runtime bound to the registered application-owned executors
          * @throws IllegalStateException if built in a daemon thread group or the timer fails

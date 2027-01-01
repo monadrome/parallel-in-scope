@@ -1,0 +1,38 @@
+package io.github.monadrome.parallelinscope;
+
+import java.util.function.Consumer;
+
+/** Saves caller interruption across synchronous thread creation, context copying and startup waits. */
+final class ParRuntimeInterrupt {
+    private boolean interrupted = Thread.currentThread().isInterrupted();
+
+    private ParRuntimeInterrupt() {}
+
+    /** Run on the caller. Restore once on exit, even when a callback consumes the entry flag. */
+    static void preserve(Consumer<ParRuntimeInterrupt> action) {
+        ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
+        try {
+            action.accept(caller);
+        } catch (Throwable failure) {
+            // A thread factory in another JVM language can throw a checked exception.
+            caller.interrupted |= failure instanceof InterruptedException;
+            throw failure;
+        } finally {
+            if (caller.interrupted) {
+                try {
+                    Thread thread = Thread.currentThread();
+                    if (!thread.isInterrupted()) {
+                        thread.interrupt();
+                    }
+                } catch (Throwable refused) {
+                    // A custom thread can refuse its own interrupt. Preserve the action's result.
+                }
+            }
+        }
+    }
+
+    /** Defer restoring an interrupt consumed by a wait until all retries have finished. */
+    void record() {
+        interrupted = true;
+    }
+}

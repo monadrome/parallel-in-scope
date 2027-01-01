@@ -3,7 +3,6 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Verify.verifyNotNull;
-import static com.google.common.util.concurrent.Uninterruptibles.getUninterruptibly;
 
 import com.alibaba.ttl.threadpool.DisableInheritableThreadFactory;
 import com.alibaba.ttl.threadpool.TtlExecutors;
@@ -72,7 +71,7 @@ final class ParRuntimeDeadlines {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
             // A failed Thread constructor can strand a reservation in a disposable group.
             checkState(!group.isDaemon(), "build the runtime outside a daemon thread group");
-            Announcements.preservingInterrupt(() -> start(timer, startup, budget));
+            ParRuntimeInterrupt.preserve(caller -> start(timer, startup, budget, caller));
         } catch (Throwable failure) {
             // Interrupting a copy in progress can run a blocking channel close on the builder.
             ParRuntime.cleanupAfterFailure(timerService::shutdown);
@@ -129,7 +128,10 @@ final class ParRuntimeDeadlines {
      * an action worker, can independently fail. Exercise that copy without the retry loop.
      */
     private static void start(
-            ScheduledThreadPoolExecutor timer, FutureTask<@Nullable Throwable> startup, Stopwatch budget) {
+            ScheduledThreadPoolExecutor timer,
+            FutureTask<@Nullable Throwable> startup,
+            Stopwatch budget,
+            ParRuntimeInterrupt caller) {
         // Older JDKs check this permission on shutdown, even in the caller's own group.
         SecurityManager manager = System.getSecurityManager();
         if (manager != null) {
@@ -138,8 +140,21 @@ final class ParRuntimeDeadlines {
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
         Throwable cause;
         try {
-            long remaining = STARTUP_NANOS - budget.elapsed(TimeUnit.NANOSECONDS);
-            cause = getUninterruptibly(startup, Math.max(0L, remaining), TimeUnit.NANOSECONDS);
+            // Guava's timed wait restores the flag before returning the probe result.
+            // A throwing interrupt() would replace that result or the timeout.
+            for (; ; ) {
+                long remaining = STARTUP_NANOS - budget.elapsed(TimeUnit.NANOSECONDS);
+                try {
+                    cause = startup.get(Math.max(0L, remaining), TimeUnit.NANOSECONDS);
+                    break;
+                } catch (InterruptedException interrupted) {
+                    caller.record();
+                    // An interrupt can beat even a zero-length wait on older JDKs.
+                    if (remaining <= 0) {
+                        throw new TimeoutException("deadline worker still starting");
+                    }
+                }
+            }
         } catch (ExecutionException failure) {
             cause = verifyNotNull(failure.getCause());
         } catch (TimeoutException timeout) {

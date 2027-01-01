@@ -24,6 +24,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +43,7 @@ import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -170,6 +172,140 @@ class DeadlineDispatchTest {
             verify(timers.constructed().get(0)).shutdown();
             verify(timers.constructed().get(0), never()).shutdownNow();
             verify(actions.constructed().get(0)).shutdown();
+        }
+    }
+
+    private enum Startup {
+        INHERITANCE_FAILURE,
+        WORKER_FAILURE,
+        SUCCESS,
+        TIMEOUT
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "INHERITANCE_FAILURE, false", "INHERITANCE_FAILURE, true",
+        "WORKER_FAILURE, false", "WORKER_FAILURE, true",
+        "SUCCESS, false", "SUCCESS, true",
+        "TIMEOUT, false", "TIMEOUT, true"
+    })
+    void interruptRestorationPreservesStartup(Startup result, boolean refuse) throws Exception {
+        var finished = new CompletableFuture<Void>();
+        var caller = new Thread("runtime builder") {
+            int restores;
+
+            @Override
+            public void interrupt() {
+                restores++;
+                if (refuse) {
+                    throw new SecurityException("restore refused");
+                }
+                super.interrupt();
+            }
+
+            @Override
+            public void run() {
+                try {
+                    if (result == Startup.INHERITANCE_FAILURE) {
+                        checkInterruptedInheritance(super::interrupt);
+                    } else {
+                        checkInterruptedWait(result, super::interrupt);
+                    }
+                    assertThat(restores).isOne();
+                    assertThat(isInterrupted()).isEqualTo(!refuse);
+                    finished.complete(null);
+                } catch (Throwable failure) {
+                    finished.completeExceptionally(failure);
+                }
+            }
+        };
+        caller.start();
+        caller.join(15000);
+        assertThat(caller.isAlive()).isFalse();
+        finished.get(1, SECONDS);
+    }
+
+    private static void checkInterruptedInheritance(Runnable signal) {
+        var failure = new IllegalStateException("timer refused");
+        var local = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                assertThat(Thread.interrupted()).isTrue();
+                throw failure;
+            }
+        };
+        var builder = ParRuntime.builder().announcements(Runnable::run);
+        local.set("builder");
+        try {
+            signal.run();
+            assertThatThrownBy(() -> builder.build().close()).isSameAs(failure);
+        } finally {
+            local.remove();
+        }
+    }
+
+    private static void checkInterruptedWait(Startup result, Runnable signal) throws Exception {
+        var failure = new IllegalStateException("worker refused");
+        var clock = new ManualClock();
+        var budget = Stopwatch.createStarted(clock.ticker());
+        var waits = new ArrayList<Long>();
+        // Control when the real FutureTask completes. Each pending get consumes a real interrupt.
+        var pending = new FutureTask<Throwable>(() -> result == Startup.WORKER_FAILURE ? failure : null);
+        var borrowed = MoreExecutors.newDirectExecutorService();
+        try (var watches = mockStatic(Stopwatch.class);
+                var timers = mockConstruction(
+                        ScheduledThreadPoolExecutor.class,
+                        (timer, context) -> doReturn(true).when(timer).prestartCoreThread());
+                var actions = mockConstruction(ThreadPoolExecutor.class);
+                var probes = mockConstruction(
+                        FutureTask.class,
+                        (probe, context) -> doAnswer(invocation -> {
+                                    long remaining = invocation.getArgument(0);
+                                    waits.add(remaining);
+                                    if (waits.size() == 1) {
+                                        clock.advanceWithoutFiring(Duration.ofSeconds(3));
+                                        signal.run();
+                                    } else if (result != Startup.TIMEOUT) {
+                                        pending.run();
+                                    } else {
+                                        assertThat(waits).hasSizeLessThanOrEqualTo(3);
+                                        clock.advanceWithoutFiring(Duration.ofSeconds(7));
+                                        signal.run();
+                                    }
+                                    return pending.get(remaining, NANOSECONDS);
+                                })
+                                .when(probe)
+                                .get(anyLong(), eq(NANOSECONDS)))) {
+            watches.when(() -> {
+                        var unused = Stopwatch.createUnstarted();
+                    })
+                    .thenReturn(budget);
+            var builder = ParRuntime.builder()
+                    .register(ParId.of("borrowed"), borrowed)
+                    .announcements(Runnable::run);
+            if (result == Startup.SUCCESS) {
+                try (var runtime = builder.build()) {
+                    assertThat(runtime.timeoutScheduler().isShutdown()).isFalse();
+                }
+            } else {
+                var thrown = assertThatThrownBy(() -> builder.build().close());
+                if (result == Startup.WORKER_FAILURE) {
+                    thrown.isSameAs(failure);
+                } else {
+                    thrown.isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(TimeoutException.class);
+                    verify(probes.constructed().get(0)).cancel(false);
+                }
+                verify(timers.constructed().get(0)).shutdown();
+                verify(actions.constructed().get(0)).shutdown();
+            }
+            assertThat(borrowed.isShutdown()).isFalse();
+            if (result == Startup.TIMEOUT) {
+                assertThat(waits).containsExactly(SECONDS.toNanos(10), SECONDS.toNanos(7), 0L);
+            } else {
+                assertThat(waits).containsExactly(SECONDS.toNanos(10), SECONDS.toNanos(7));
+            }
+        } finally {
+            borrowed.shutdownNow();
         }
     }
 
