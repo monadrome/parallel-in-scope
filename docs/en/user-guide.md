@@ -462,6 +462,15 @@ For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [bloc
 
 [Bind a key](#scope-keys) · [Configure members](#group-bindings) · [Choose inheritance](#input-inheritance) · [Revoke access](#binding-lifetime) · [Save a snapshot](#capture-inputs)
 
+**Prefer explicit parameters, favor scoped bindings, and support transparent context propagation.**
+
+- Pass an account ID directly to the function that loads the account.
+- When several tasks and the services they call need the same tenant ID, bind it once
+  with [`ScopeLocal`](#scope-keys). You can [choose which keys a child inherits](#input-inheritance).
+- If an integration already reads a trace ID from `TransmittableThreadLocal` (TTL),
+  it can keep doing so. The library captures TTL separately for each task it prepares.
+  Filtering scope inputs with `inheritOnly` or `inheritNone` leaves TTL propagation unchanged.
+
 A request helper can configure a group or a batch before you declare work. Use
 `ScopeStart<?>` if the helper only needs to update settings. Return the concrete start
 stage to keep chaining. Only the batch offers `parallelism`, and only the group offers

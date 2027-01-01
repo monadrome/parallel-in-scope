@@ -59,6 +59,11 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
 
 ### Context
 
+- **Prefer explicit parameters, favor scoped bindings, and support transparent context propagation.**
+  Pass a function's inputs directly. When several tasks and their callees need the
+  same input, declare it once with a [`ScopeLocal` binding](task-group-lifecycle.md#scope-inputs).
+  Integrations that already read `TransmittableThreadLocal` (TTL) values can rely on
+  [per-task capture](extension-and-wrapping.md#scoped-task-snapshot).
 - All thread bindings (TTL and `TaskExecutionContext`) are stack-wise
   install/restore, covering normal, exceptional, cancelled, rejected, and inline paths.
 - No implicit state: no current-group ThreadLocal, no promise to propagate ordinary

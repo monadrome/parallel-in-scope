@@ -422,6 +422,14 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
 
 [绑定键](#scope-keys) · [配置组成员](#group-bindings) · [选择继承范围](#input-inheritance) · [撤销绑定](#binding-lifetime) · [保存快照](#capture-inputs)
 
+**优先显式传递，推荐作用域绑定，兼容透明传播。**
+
+- 查询单个账户时，把账户 ID 直接传给查询函数。
+- 多个任务及其调用的服务都需要同一个租户 ID 时，用 [`ScopeLocal`](#scope-keys)
+  绑定一次，还可以[选择子作用域继承哪些键](#input-inheritance)。
+- 如果现有组件已经从 `TransmittableThreadLocal`（TTL）读取链路号，可以沿用这种方式。
+  框架在准备每个任务时分别捕获 TTL。用 `inheritOnly` 或 `inheritNone` 筛选作用域输入不会改变 TTL 的传播。
+
 声明任务之前，可以用同一个函数给任务组和批次配置请求参数。只修改设置时，参数用
 `ScopeStart<?>` 即可。要继续链式调用，就像下面这样返回原来的阶段类型。批次依然可以
 调用 `parallelism`，任务组依然可以调用 `par` 和 `adopt`。
