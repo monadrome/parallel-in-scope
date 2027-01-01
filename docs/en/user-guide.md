@@ -82,7 +82,8 @@ before each service copies context and defers pending interrupts during
 startup cleanup. It restores the flag once on exit. If a custom thread refuses to set the flag,
 `build()` still returns the runtime or reports the original startup failure.
 Installing or removing a deadline and shutting down the runtime also
-defer pending interrupts until the internal locks are released. A refusal to restore can leave the
+defer pending interrupts until the internal locks are released. With
+the TTL agent, scheduling captures context once before that handoff. A refusal to restore can leave the
 flag clear. On older JDKs a security manager must allow `modifyThread` so the
 runtime can stop its pools. Registered executors remain yours to close.
 
