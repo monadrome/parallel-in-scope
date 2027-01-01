@@ -191,25 +191,14 @@ class DeadlineDispatchTest {
     })
     void interruptRestorationPreservesStartup(Startup result, boolean refuse) throws Exception {
         var finished = new CompletableFuture<Void>();
-        var caller = new Thread("runtime builder") {
-            int restores;
-
-            @Override
-            public void interrupt() {
-                restores++;
-                if (refuse) {
-                    throw new SecurityException("restore refused");
-                }
-                super.interrupt();
-            }
-
+        var caller = new PreparedStates.StartupCaller(refuse) {
             @Override
             public void run() {
                 try {
                     if (result == Startup.INHERITANCE_FAILURE) {
-                        checkInterruptedInheritance(super::interrupt);
+                        checkInterruptedInheritance(this::signal);
                     } else {
-                        checkInterruptedWait(result, super::interrupt);
+                        checkInterruptedWait(result, this::signal);
                     }
                     assertThat(restores).isOne();
                     assertThat(isInterrupted()).isEqualTo(!refuse);

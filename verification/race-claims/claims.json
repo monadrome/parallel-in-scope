@@ -17,6 +17,22 @@
       "note": "Refuse copying the request into a child thread. A lazy worker attempts inheritance after the scheduler queues the first alarm and before the caller obtains its cancellation handle."
     },
     {
+      "id": "restore-interrupt-after-startup-wait",
+      "protocol": "Deadline timer startup",
+      "claim": "The builder defers interrupt restoration until the worker wait ends so a retry can use the remaining budget and a refusal cannot replace the startup outcome.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntimeDeadlines.java",
+      "mutations": [
+        {
+          "find": "caller.record();",
+          "replace": "Thread.currentThread().interrupt();"
+        }
+      ],
+      "tests": "DeadlineDispatchTest#interruptRestorationPreservesStartup",
+      "expect": "failure",
+      "note": "Interrupt a pending get, then finish or exhaust the remaining budget. Restoring inside the catch can fail before the worker result is observed."
+    },
+    {
       "id": "skip-omits-executor-handoff",
       "protocol": "Task observation publication",
       "claim": "Cancellation before task start can settle a skipped observation during execute. Only a started task may copy the handoff reading into its snapshot.",
