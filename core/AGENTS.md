@@ -42,6 +42,15 @@ when choosing a queue policy.
   can prevent entry or request interruption of a running task. Callers receive
   [frozen results](../design/synchronous-scope-exit.md#public-results).
 
+Before changing a diagnostic or the work around it, trace its callers through
+inline listeners. Identify every cancellation, result publication and resource
+release the framework still owes, including work on sibling branches. Design
+each step to progress even if formatting or the provider stalls. Place the
+diagnostic after the last required step or use a bounded, nonblocking handoff.
+Check how that handoff handles saturation and shutdown. Follow the
+[logging contract](../design/task-group-api-and-options.md#logging) and plan the
+[progress check](../contributing/delivery.md#diagnostic-progress) before coding.
+
 Follow the [interruption rules for each role](../design/interruption-contract.md#per-role-rules).
 Propagate `InterruptedException` or restore the flag. When translating, keep
 the original cause and restore the flag. Read-only queries use `isInterrupted()`

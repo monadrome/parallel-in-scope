@@ -82,9 +82,15 @@ the ladder directly.
 - Tier: `T0` for the comment; `T1` for `volatile`.
 - mechanizable: no
 
-### C07 Foreign code under a lock or inside a direct listener
+### C07 Blocking callbacks and diagnostics
 - Smell: a lock is held, or a `directExecutor` listener runs, while calling user bodies, callbacks,
   logging handlers, or anything that may block or re-enter.
-- Move: collect under the lock and call after release; move heavy listener work to an executor.
+  Also flag a diagnostic that can hold up cancellation, result publication or
+  resource release even outside a lock or direct listener. Name the first action
+  that would wait if the diagnostic stalled, including work in the caller.
+- Move: collect under the lock and call after release. Move heavy listener work
+  to an executor. For diagnostics, check the
+  [progress evidence](../../contributing/delivery.md#diagnostic-progress)
+  including any inline fallback.
 - Tier: `T2` when it changes the thread or ordering of the call; `T1` otherwise.
 - mechanizable: no

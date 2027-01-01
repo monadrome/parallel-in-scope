@@ -129,6 +129,27 @@ Run a check once when the same result covers several routes on identical inputs.
 suite covers its included tests. Rerun affected checks when inputs change and respect each
 gate's freshness rules. Remote workflows and mandatory checks before merge stay unchanged.
 
+### Diagnostic progress <a id="diagnostic-progress"></a>
+
+For changes to a core diagnostic or its ordering, identify the last required
+cancellation, publication or release on each affected path. Include indirect
+reporting by libraries and inline callbacks. A throwing handler tests
+exception isolation. A blocked handler tests progress.
+
+When progress depends on the ordering or isolation of a diagnostic, exercise
+the failure path with a controlled stall. Confirm entry into the diagnostic
+and check each required outcome from an independent thread while the stall
+holds. For example, when a child reports an error during parent cancellation,
+verify that the remaining sibling and pending submission receive cancellation.
+The parent token can already say `CANCELLED` while both remain pending.
+For publication or release, observe the result or resource itself. Bound waits,
+fail on premature release and unblock the handler in `finally`.
+
+For an asynchronous handoff, also exercise saturation and shutdown where
+applicable. Check the caller's progress and the documented delivery policy
+separately. A fallback that runs the handler on the caller can restore the
+same dependency.
+
 ### Mockito attach failure
 
 If inline mocks fail because self-attach is unavailable, treat it as environmental and rerun
