@@ -96,7 +96,7 @@ git diff --exit-code refs/remotes/origin/main "refs/remotes/origin/$line" -- \
   .github/workflows/dependency-audit.yml .github/workflows/snapshot.yml
 ```
 
-## Issue Tracking
+## Issue Tracking <a id="issue-tracking"></a>
 
 - Maintainer work needs no issue. Record decisions in the implementing PR or, for direct
   delivery, the commit body. Use a `design/` document for extended reasoning.
