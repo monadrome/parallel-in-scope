@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -224,6 +225,40 @@ class TaskGroupStartupFailureTest {
         assertThat(source.isCancelled()).isTrue();
         runtime.close();
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void rejectedAdmissionPreservesTheCallerInterruptThroughAdoptedSourceDiagnostics() {
+        var calls = new AtomicInteger();
+        var source = new AbstractFuture<Integer>() {
+            @Override
+            public boolean cancel(boolean interrupt) {
+                calls.incrementAndGet();
+                super.cancel(interrupt);
+                throw new SecurityException("cancel");
+            }
+        };
+        var group = runtime.group("closed", TIMEOUT).adopt(TaskKey.named("source"), source);
+        runtime.close();
+        Logger logger = Logger.getLogger(AdoptedSource.class.getName());
+        var previous = logger.getFilter();
+        try (var log = new FailureLog(AdoptedSource.class)) {
+            logger.setFilter(record -> {
+                Thread.interrupted();
+                return true;
+            });
+            Thread.currentThread().interrupt();
+            assertThatThrownBy(group::runAll)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("ParRuntime is closed");
+            assertThat(Thread.interrupted()).isTrue();
+            assertThat(log.messages()).hasSize(1);
+            assertThat(source).isCancelled();
+            assertThat(calls).hasValue(1);
+        } finally {
+            Thread.interrupted();
+            logger.setFilter(previous);
+        }
     }
 
     @Test

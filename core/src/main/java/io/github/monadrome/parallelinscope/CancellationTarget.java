@@ -49,11 +49,16 @@ abstract class CancellationTarget {
 
     /** Reports the operation and exception class at warn level and isolates logging failures. */
     static void warnFailure(Logger logger, String operation, Throwable failure) {
+        logInline(() -> logger.warn("{} {}", operation, failure.getClass().getName()));
+    }
+
+    /** Protect the caller's interrupt and the remaining work across an inline diagnostic. */
+    static void logInline(Runnable diagnostic) {
         // Keep an existing interrupt in custody across the inline provider call. Thread.interrupted()
         // reads the current thread directly, even when an application overrides isInterrupted().
         boolean interrupted = Thread.interrupted();
         try {
-            logger.warn("{} {}", operation, failure.getClass().getName());
+            diagnostic.run();
         } catch (Throwable loggingFailure) {
             interrupted |= loggingFailure instanceof InterruptedException;
         } finally {

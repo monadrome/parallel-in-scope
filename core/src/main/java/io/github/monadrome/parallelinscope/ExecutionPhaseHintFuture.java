@@ -165,14 +165,11 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
     /** Logs an executor handoff {@code Error} after settlement; never throws. */
     private void logHandoffError(Throwable failure) {
         if (failure instanceof Error) {
-            try {
-                LOGGER.error(
-                        "executor handoff threw an Error; task '{}' never reached a worker and is failed"
-                                + " as a submission failure of type {}",
-                        taskLabel(),
-                        failure.getClass().getName());
-            } catch (Throwable ignored) {
-            }
+            CancellationTarget.logInline(() -> LOGGER.error(
+                    "executor handoff threw an Error; task '{}' never reached a worker and is failed"
+                            + " as a submission failure of type {}",
+                    taskLabel(),
+                    failure.getClass().getName()));
         }
     }
 

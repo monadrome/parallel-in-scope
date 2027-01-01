@@ -6,6 +6,7 @@ import com.google.common.base.Verify;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -172,16 +173,10 @@ final class TaskObservation<T> {
         }
     }
 
-    /**
-     * Logs {@code failure} at error level and never throws: a caller-supplied logging backend must
-     * not be able to break the path it is only observing.
-     */
-    @SuppressWarnings("EmptyCatch")
+    /** Report the operation and failure type while preserving publication progress. */
     private static void logQuietly(String message, Throwable failure) {
-        try {
-            LOGGER.error("{} with {}", message, failure.getClass().getName());
-        } catch (Throwable ignored) {
-        }
+        CancellationTarget.logInline(
+                () -> LOGGER.error("{} with {}", message, failure.getClass().getName()));
     }
 
     /** Wraps a sink in a fixed view that never propagates cancellation to it. */
@@ -204,6 +199,11 @@ final class TaskObservation<T> {
         @Override
         protected ListenableFuture<V> delegate() {
             return sink;
+        }
+
+        @Override
+        public void addListener(Runnable action, Executor executor) {
+            FailurePreservingFuture.registerListener(sink, action, executor, null);
         }
 
         @Override

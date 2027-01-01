@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
@@ -335,6 +336,35 @@ class TaskGroupValuesFutureTest {
             release.countDown();
             global.close();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void aValuesListenerExceptionIsReportedByTypeBeforeConvergence() throws Exception {
+        var source = SettableFuture.<Integer>create();
+        try (var runtime = ParRuntime.builder().build();
+                var group = runtime.groupDraft("values", TIMEOUT)
+                        .adopt(KEY_SECOND_INTEGER, source)
+                        .submitAll();
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            var convergence = group.convergenceFuture();
+            var pendingAtListener = new AtomicBoolean();
+            group.valuesFuture()
+                    .addListener(
+                            () -> {
+                                pendingAtListener.set(!convergence.isDone());
+                                throw new IllegalArgumentException("listener detail");
+                            },
+                            directExecutor());
+
+            assertThat(source.set(7)).isTrue();
+
+            assertThat(pendingAtListener).isTrue();
+            assertThat(log.messages())
+                    .containsExactly("Future listener dispatch failed with java.lang.IllegalArgumentException");
+            assertThat(group.valuesFuture().get(2, TimeUnit.SECONDS).valueAt(0)).isEqualTo(7);
+            TerminationAssertions.assertScopeSucceeded(
+                    convergence.get(2, TimeUnit.SECONDS).termination());
         }
     }
 

@@ -693,20 +693,10 @@ final class TaskGroup<R> implements AutoCloseable {
         completion.set(result);
     }
 
-    /**
-     * Reports a values publication failure without ever letting the report itself become a failure:
-     * the logging backend is caller-supplied configuration, and a backend that throws would otherwise
-     * escape this recovery path and skip the completion publication it exists to protect.
-     */
+    /** Keep report publication independent of the values diagnostic. */
     private void logValuesFailure(String operation, Throwable failure) {
-        try {
-            LOGGER.error(
-                    "TaskGroup '{}' {} {}",
-                    groupName,
-                    operation,
-                    failure.getClass().getName());
-        } catch (Throwable ignored) {
-        }
+        CancellationTarget.logInline(() -> LOGGER.error(
+                "TaskGroup '{}' {} {}", groupName, operation, failure.getClass().getName()));
     }
 
     /**

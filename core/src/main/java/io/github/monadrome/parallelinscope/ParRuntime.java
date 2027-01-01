@@ -695,6 +695,8 @@ public final class ParRuntime implements AutoCloseable {
                 LOGGER.warn("Runtime service shutdown failed with {}", type);
             } finally {
                 if (actionFailureType != null) {
+                    // The announcements worker starts each record with a clear interrupt flag.
+                    Thread.interrupted();
                     LOGGER.warn("Timeout action pool shutdown failed with {}", actionFailureType);
                 }
             }
@@ -804,11 +806,23 @@ public final class ParRuntime implements AutoCloseable {
 
         private void dispatch(Runnable alarm) {
             try {
-                actions.execute(alarm);
+                actions.execute(() -> runAlarm(alarm));
             } catch (RejectedExecutionException retired) {
                 // Shutdown preserves accepted timers. A nested scope on another runtime can
                 // outlive this pool, and a blocking abort must never occupy the timer thread.
                 workers.newThread(alarm).start();
+            }
+        }
+
+        private static void runAlarm(Runnable alarm) {
+            try {
+                alarm.run();
+            } catch (RuntimeException | Error failure) {
+                // Preserve abrupt worker exit and the runtime's uncaught exception handler.
+                throw failure;
+            } catch (Throwable checked) {
+                // Java 8 pool workers wrap a checked failure in Error(cause), rendering the cause.
+                CancellationTarget.warnFailure(LOGGER, "Deadline action failed with", checked);
             }
         }
 

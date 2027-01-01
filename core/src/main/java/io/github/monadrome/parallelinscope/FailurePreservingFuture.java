@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 abstract class FailurePreservingFuture<V> extends CancellationTarget implements ListenableFuture<V> {
     private static final Logger LOGGER = LoggerFactory.getLogger(FailurePreservingFuture.class);
     /** Keeps scope decisions inline and reports callback exceptions by type. */
-    static final Executor DIRECT_LISTENER = listenerExecutor(directExecutor());
+    static final Executor DIRECT_LISTENER = action -> dispatchListener(action, directExecutor(), null);
 
     private final Completion completion = new Completion();
 
@@ -29,7 +29,13 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
      * directly. Only throwing reads construct ExecutionException, without rendering the cause.
      * Cancellation stays a real future cancellation, including the interrupt and cleanup hooks.
      */
-    private final class Completion extends AbstractFuture<ImmediateResult<V>> {
+    private final class Completion extends AbstractFuture<ImmediateResult<V>> implements Executor {
+        /** Share this task's cancellation target across its inline listeners. */
+        @Override
+        public void execute(Runnable action) {
+            dispatchListener(action, directExecutor(), FailurePreservingFuture.this);
+        }
+
         boolean publish(ImmediateResult<V> result) {
             return super.set(result);
         }
@@ -164,23 +170,33 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
 
     @Override
     public final void addListener(Runnable action, Executor executor) {
-        checkNotNull(action, "listener cannot be null");
-        checkNotNull(executor, "executor cannot be null");
-        completion.addListener(
-                action, directExecutor().equals(executor) ? DIRECT_LISTENER : listenerExecutor(executor));
+        registerListener(completion, action, executor, this);
     }
 
-    /** Preserve Guava's dispatch boundary for executor refusals and inline listeners. */
-    private static Executor listenerExecutor(Executor executor) {
-        return action -> {
-            try {
-                executor.execute(action);
-            } catch (Exception failure) {
-                // Guava would log the original exception here, including undeclared checked
-                // exceptions. Keep Errors visible to the caller that delivered the listener.
-                warnFailure(LOGGER, "Future listener dispatch failed with", failure);
+    /** Task listeners can report a recovery failure. Read-only views have no cancellation target. */
+    static void registerListener(
+            ListenableFuture<?> sink, Runnable action, Executor executor, @Nullable FailurePreservingFuture<?> target) {
+        checkNotNull(action, "listener cannot be null");
+        checkNotNull(executor, "executor cannot be null");
+        if (directExecutor().equals(executor)) {
+            sink.addListener(action, target == null ? DIRECT_LISTENER : target.completion);
+        } else {
+            sink.addListener(action, listener -> dispatchListener(listener, executor, target));
+        }
+    }
+
+    /** Pass the original action to the executor so queued work retains only the listener. */
+    private static void dispatchListener(Runnable action, Executor executor, @Nullable CancellationTarget target) {
+        try {
+            executor.execute(action);
+        } catch (Exception failure) {
+            // Guava would log the original exception here, including undeclared checked
+            // exceptions. Keep Errors visible to the caller that delivered the listener.
+            if (target != null) {
+                target.rememberCancellationFailure();
             }
-        };
+            warnFailure(LOGGER, "Future listener dispatch failed with", failure);
+        }
     }
 
     @Override
