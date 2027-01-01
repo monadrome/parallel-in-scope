@@ -99,6 +99,12 @@ final class PreparedStates {
         }
     }
 
+    /** Start through the runtime before a test submits work directly to the timer. */
+    static ScheduledThreadPoolExecutor startedDeadlineTimer(ParRuntime runtime) throws ReflectiveOperationException {
+        runtime.timeoutScheduler().schedule(() -> {}, 1, TimeUnit.DAYS).cancel(false);
+        return deadlineTimer(runtime);
+    }
+
     /** The real clock worker, before dispatch to the separate timeout action pool. */
     static ScheduledThreadPoolExecutor deadlineTimer(ParRuntime runtime) throws ReflectiveOperationException {
         Field field = ParRuntimeDeadlines.class.getDeclaredField("timerService");
