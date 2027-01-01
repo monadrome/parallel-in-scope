@@ -131,6 +131,8 @@
   request state. Ordinary inheritable values must tolerate copying to
   both the timer and its workers. A daemon thread group, startup failure
   or exceeding the ten-second worker startup budget fails construction.
+  Interruptions leave the budget intact. A custom thread that refuses
+  to restore its interrupt flag can no longer mask the startup result.
   On older JDKs the builder also checks the pool shutdown permission
   (`modifyThread`) before starting the timer.
   Registered executors remain application-owned.

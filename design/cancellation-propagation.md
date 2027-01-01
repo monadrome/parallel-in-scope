@@ -367,10 +367,19 @@ could otherwise prevent automatic group destruction on older JDKs.
 Moving the thread to an ancestor would escape application ownership.
 
 The timer stays alive while idle. The initial action worker can service
-later alarms and ages out with the cached pool. Preserve caller interruption.
+later alarms and ages out with the cached pool. The builder MUST preserve
+interruption across thread creation and the worker wait. Record interruptions
+consumed by the wait and restore the flag once on exit, including when a
+context copy consumed the entry flag. If a custom thread refuses restoration,
+the flag can stay clear. The refusal MUST NOT replace success, a startup
+failure or a timeout. Guava's uninterruptible wait calls `interrupt()`
+before returning its result, so a refusal there would hide that result.
+
 Start one ten-second budget after constructing the timer thread and before
 starting it. The builder requests only the remaining duration from the
-timed wait. The timer also checks the budget after starting the worker.
+timed wait on every retry. An interrupt that wins even the final zero-time
+wait ends the wait with a timeout. The timer also checks the budget after
+starting the worker.
 A delayed builder can otherwise accept a late success. Thread scheduling
 can delay timeout reporting, including a pause between sampling the
 remaining time and entering the relative wait. Polling more often would
