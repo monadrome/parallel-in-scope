@@ -8,6 +8,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -238,6 +239,9 @@ public class CancellationTokenTest {
         SettableFuture<String> alreadySucceeded = SettableFuture.create();
         alreadySucceeded.set("kept");
         SettableFuture<Void> submitCanceller = SettableFuture.create();
+        List<String> events = new ArrayList<>();
+        token.addStateListener(state -> events.add(state.name()));
+        pending.addListener(() -> events.add("task"), Runnable::run);
 
         ListenableFuture<?> aggregate =
                 ScopeJoin.bind(token, Arrays.asList(pending, alreadySucceeded), submitCanceller, TIMER);
@@ -246,6 +250,7 @@ public class CancellationTokenTest {
         // work already cancelled, so no submitted task can still enter user code in the window a
         // zero-delay timer would leave open.
         assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        assertThat(events).containsExactly("TIMEOUT", "task");
         assertThat(aggregate.isDone()).isTrue();
         assertThat(pending).isCancelled();
         assertThat(submitCanceller).isCancelled();

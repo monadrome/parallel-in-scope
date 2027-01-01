@@ -217,6 +217,11 @@ worker refuses interruption produces a separate diagnostic. If the refusal
 is a runtime exception, the signal caller can still return normally.
 An application signal may itself catch exceptions after the callback throws.
 For example, Guava logs checked exceptions from a direct listener.
+For the library's own decision listeners, [the executor boundary](task-group-api-and-options.md#logging)
+handles these exceptions by type once the decision has drained its work.
+The same rule covers exceptions from listeners added to a task future and
+refusals from their executors. A directly invoked cancellation still
+rethrows the selected failure to its caller.
 
 ## 4. The two-way bridge of setFuture and cancel <a id="setfuture-cancel-bridge"></a>
 

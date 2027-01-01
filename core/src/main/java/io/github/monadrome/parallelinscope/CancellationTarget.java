@@ -10,6 +10,10 @@ abstract class CancellationTarget {
     static final class Recovery extends WeakReference<Thread> {
         boolean failed;
 
+        static Recovery captureCaller() {
+            return new Recovery();
+        }
+
         Recovery() {
             super(Thread.currentThread());
         }
@@ -45,11 +49,21 @@ abstract class CancellationTarget {
 
     /** Reports the operation and exception class at warn level and isolates logging failures. */
     static void warnFailure(Logger logger, String operation, Throwable failure) {
+        // Keep an existing interrupt in custody across the inline provider call. Thread.interrupted()
+        // reads the current thread directly, even when an application overrides isInterrupted().
+        boolean interrupted = Thread.interrupted();
         try {
-            // The type alone keeps stack rendering and its exception monitor out of delivery.
             logger.warn("{} {}", operation, failure.getClass().getName());
-        } catch (Throwable ignored) {
-            // The original cancellation and its remaining actions take precedence.
+        } catch (Throwable loggingFailure) {
+            interrupted |= loggingFailure instanceof InterruptedException;
+        } finally {
+            if (interrupted) {
+                try {
+                    Thread.currentThread().interrupt();
+                } catch (Throwable refused) {
+                    // A custom thread can refuse even its own interrupt. Continue the original delivery.
+                }
+            }
         }
     }
 

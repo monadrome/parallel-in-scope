@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Verify.verifyNotNull;
 import static io.github.monadrome.parallelinscope.CancellationFailureProbe.additional;
 import static io.github.monadrome.parallelinscope.CancellationFailureProbe.listener;
 import static io.github.monadrome.parallelinscope.CancellationFailureProbe.settlement;
@@ -581,6 +582,40 @@ class TokenBindingDeliveryTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2})
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aDecidingListenerReportsACheckedInterruptRefusalByType(int quorum) throws Exception {
+        var clock = new ManualClock();
+        var token = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
+        var submission = new SettlementPromise();
+        var refusal = new IOException("worker detail");
+        var decision = ExecutionPhaseHintFuture.<Void>create(() -> {
+            if (quorum == 1) {
+                return null;
+            }
+            throw new IllegalArgumentException("mapper");
+        });
+        try (var workers = new PreparedStates.RefusingWorkers(refusal);
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            var sibling = workers.tasks.get(0);
+            var tasks = List.of(Task.of("decision", token, decision), Task.of("sibling", token, sibling));
+            if (quorum == 0) {
+                ScopeJoin.bind(token, tasks, submission, clock.scheduler());
+            } else {
+                new QuorumRace(token, quorum, tasks).bindRace(submission, clock.scheduler());
+            }
+            workers.start();
+            decision.run();
+
+            assertThat(token.state()).isEqualTo(quorum == 1 ? State.QUORUM_REACHED : State.FAIL_FAST);
+            assertThat(sibling).isCancelled();
+            assertThat(submission.wasInterrupted()).isTrue();
+            assertThat(clock.pendingHandles()).isZero();
+            assertThat(log.messages()).containsExactly("Future listener dispatch failed with java.io.IOException");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
     void descendantFailureCannotSkipTheDecidingDrain(int quorum) {
         var clock = new ManualClock();
         var parent = new CancellationToken(null, 7, clock.ticker(), clock.scheduler());
@@ -622,6 +657,42 @@ class TokenBindingDeliveryTest {
         assertThat(submission.wasInterrupted()).isTrue();
         assertThat(refusal.getSuppressed()).isEmpty();
         assertThat(clock.pendingHandles()).isZero();
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void anAwaitAllCombineListenerReportsACheckedDescendantRefusalByType() throws Exception {
+        var mapperFailure = new IllegalArgumentException("mapper");
+        try (var fixture = new BatchCombineFixture();
+                var workers = new PreparedStates.RefusingWorkers(new IOException("worker detail"));
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            workers.start();
+            // Under await-all the combine listener owns cancellation of the skipped terminal.
+            var result = fixture.map
+                    .batch("combine", BatchCombineFixture.LIMIT)
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .map(List.of(1), ignored -> {
+                        var parent = verifyNotNull(TaskExecutionContext.current())
+                                .multiTaskContext()
+                                .cancellationToken();
+                        ScopeJoin.bind(
+                                new CancellationToken(parent),
+                                workers.tasks,
+                                Futures.immediateVoidFuture(),
+                                fixture.clock.scheduler(),
+                                JoinPolicy.AWAIT_ALL);
+                        throw mapperFailure;
+                    })
+                    .combine(fixture.combine, List::size)
+                    .runAll();
+
+            assertThat(result.termination().failure()).isSameAs(mapperFailure);
+            TerminationAssertions.assertCancelled(
+                    result.terminalResult().termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+            assertThat(fixture.combiner.commands).isEmpty();
+            assertThat(workers.tasks.get(0)).isCancelled();
+            assertThat(log.messages()).containsExactly("Future listener dispatch failed with java.io.IOException");
+        }
     }
 
     @ParameterizedTest

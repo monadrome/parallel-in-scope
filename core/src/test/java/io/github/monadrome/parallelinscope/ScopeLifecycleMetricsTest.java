@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 
 import com.google.common.util.concurrent.AbstractFuture;
@@ -167,6 +168,26 @@ class ScopeLifecycleMetricsTest {
         assertThat(counts.cleanupAttempts()).isOne();
         assertThat(counts.cleanupFailures()).isZero();
         assertNoWaits(counts);
+    }
+
+    @Test
+    void admissionCancelsTheAdoptedSourceWhenObserverAllocationFails() {
+        ParRuntime runtime = ParRuntime.builder().recordScopeLifecycleMetrics().build();
+        var source = SettableFuture.<Integer>create();
+        var group = runtime.group("adopt", LIMIT).adopt(TaskKey.<Integer>named("source"), source);
+        runtime.close();
+
+        // Isolate caller capture. Mocking construction also instruments the JDK's WeakReference.
+        try (var observer = mockStatic(CancellationTarget.Recovery.class)) {
+            observer.when(CancellationTarget.Recovery::captureCaller)
+                    .thenThrow(new OutOfMemoryError("observer allocation failed"));
+            assertThatThrownBy(group::runAll)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("ParRuntime is closed")
+                    .hasNoSuppressedExceptions();
+            observer.verify(CancellationTarget.Recovery::captureCaller);
+        }
+        assertThat(source).isCancelled();
     }
 
     @Test

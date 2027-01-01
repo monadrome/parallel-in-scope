@@ -121,6 +121,12 @@ application code holds the exception's lock. Capture any message or stack
 trace you need in your own code. Keep handlers quick because they can run
 on the thread cancelling or completing a task.
 
+The library reports synchronous task listener exceptions and executor
+refusals through the `FailurePreservingFuture` logger. Uncaught failures on
+runtime service threads go to the `ParRuntime` logger as those threads exit.
+Route these warnings through your logging provider. Application-owned
+signals and executors control their own exception handling.
+
 The library uses `org.slf4j:slf4j-api`. Choose a provider such as Logback, Log4j2's
 SLF4J binding or `slf4j-simple` on the same API line (1.7 or 2.x). An absent provider
 or a 1.7 binding under 2.x can leave only a startup warning on stderr.

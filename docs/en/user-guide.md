@@ -415,7 +415,7 @@ workers independently.
 
 After attempting the remaining cancellations, the scope rethrows the first
 `Error` or checked exception that escapes delivery. It preserves the original
-exception object. Look for later failures in separate log records. The signal
+exception object. The library makes a best-effort log entry for each later failure. The signal
 implementation decides which listener exceptions reach the caller completing
 the signal.
 

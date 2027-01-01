@@ -8,9 +8,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,6 +22,44 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class FailurePreservingFutureTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aListenerAddedDuringHandoffReportsOnlyTheFailureType(boolean rejected) {
+        var task = ExecutionPhaseHintFuture.create(() -> 1);
+        var calls = new AtomicInteger();
+        Executor executor = rejected
+                ? command -> {
+                    throw new RejectedExecutionException("executor detail");
+                }
+                : Runnable::run;
+        task.submitPrepared(command -> ((ListenableFuture<?>) command)
+                .addListener(
+                        () -> {
+                            calls.incrementAndGet();
+                            throw new IllegalArgumentException("listener detail");
+                        },
+                        executor));
+        var later = new AtomicInteger();
+        task.addListener(later::incrementAndGet, directExecutor());
+
+        // Capture Guava's JUL channel too. Its default formatter prints the original exception.
+        try (var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            assertThat(task.cancel(true)).isTrue();
+            assertThat(calls).hasValue(rejected ? 0 : 1);
+            assertThat(later).hasValue(1);
+            Class<?> type = rejected ? RejectedExecutionException.class : IllegalArgumentException.class;
+            assertThat(log.messages()).containsExactly("Future listener dispatch failed with " + type.getName());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("NullAway") // Pass an invalid executor to exercise the runtime check.
+    void aMissingExecutorFailsAtRegistration() {
+        var task = ExecutionPhaseHintFuture.create(() -> 1);
+        assertThrows(NullPointerException.class, () -> task.addListener(() -> {}, null));
+        assertThat(task.isDone()).isFalse();
+    }
+
     @Test
     void aLaterListenerErrorCannotReplaceARefusedInterrupt() throws Exception {
         AssertionError first = new AssertionError("interrupt");

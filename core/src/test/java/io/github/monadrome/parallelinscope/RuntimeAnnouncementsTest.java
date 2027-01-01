@@ -161,6 +161,59 @@ class RuntimeAnnouncementsTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void lastCompletionHandsOffBothShutdownFailuresBeforeRetiringTheWorker(boolean firstWarningFails) throws Exception {
+        var timer = mock(ScheduledExecutorService.class);
+        var actions = mock(ExecutorService.class);
+        doThrow(new AssertionError("timer")).when(timer).shutdown();
+        doThrow(new SecurityException("actions")).when(actions).shutdown();
+        var last = SettableFuture.<Void>create();
+        var notified = new AtomicBoolean();
+        var worker = new CompletableFuture<Thread>();
+        var release = new CountDownLatch(1);
+        var handler = mock(Handler.class);
+        if (firstWarningFails) {
+            doThrow(new AssertionError("first warning"))
+                    .doNothing()
+                    .when(handler)
+                    .publish(any());
+        }
+        try (var channel = PreparedStates.delayedAnnouncements(worker, release);
+                var selected = PreparedStates.useAnnouncements(channel);
+                var runtime = ParRuntime.builder().build();
+                var timerCleanup = PreparedStates.replaceRuntimeService(runtime, "timerService", timer);
+                var actionsCleanup = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions);
+                var log = new FailureLog(ParRuntime.class)) {
+            LOG.addHandler(handler);
+            runtime.whileOpen(() -> {
+                runtime.trackAdmission(last, ExecutionExitTracker.empty());
+                return null;
+            });
+            last.addListener(() -> notified.set(true), Runnable::run);
+            runtime.close();
+            assertThat(last.set(null)).isTrue();
+            assertThat(notified).isTrue();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            assertThat(log.records()).isEmpty();
+            release.countDown();
+            var thread = worker.get(3, TimeUnit.SECONDS);
+            thread.join(3000);
+            assertThat(thread.isAlive()).isFalse();
+            assertThat(log.messages())
+                    .containsExactly(
+                            "Runtime service shutdown failed with java.lang.AssertionError",
+                            "Timeout action pool shutdown failed with java.lang.SecurityException");
+            assertThat(log.records()).allSatisfy(record -> {
+                assertThat(record.getLevel()).isEqualTo(Level.WARNING);
+                assertThat(record.getThreadID()).isEqualTo((int) thread.getId());
+            });
+        } finally {
+            release.countDown();
+            LOG.removeHandler(handler);
+        }
+    }
+
     @Test
     void aWarningNeedsNoSecondGenerationOfInheritedState() throws Exception {
         AtomicInteger childCopies = new AtomicInteger();

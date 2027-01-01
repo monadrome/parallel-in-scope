@@ -55,7 +55,7 @@ class TaskGroupValuesFutureTest {
                                     group.valuesFuture().isCancelled()),
                             directExecutor());
             AssertionError publication = new AssertionError("values unavailable");
-            AssertionError listener = new AssertionError("values listener failed");
+            LinkageError listener = new LinkageError("values listener failed");
             AtomicBoolean listenerRan = new AtomicBoolean();
             if (listenerFails) {
                 group.valuesFuture()
@@ -82,7 +82,7 @@ class TaskGroupValuesFutureTest {
                 if (listenerFails) {
                     assertThat(log.messages())
                             .containsExactly(
-                                    "TaskGroup 'values' values cancellation failed with java.lang.AssertionError",
+                                    "TaskGroup 'values' values cancellation failed with java.lang.LinkageError",
                                     failed);
                 } else {
                     assertThat(log.messages()).containsExactly(failed);

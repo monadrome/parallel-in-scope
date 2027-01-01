@@ -92,6 +92,10 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 这样，即使应用持有异常对象的锁，框架也能报告这次失败。需要异常消息或堆栈时，请在自己的代码中记录。
 日志处理器可能运行在取消任务或完成任务的线程上，请让它尽快返回。
 
+任务监听器同步执行时抛出的 `Exception` 和执行器拒绝提交的异常由 `FailurePreservingFuture` 记录。
+运行时自有的服务线程因未捕获的异常退出时，由 `ParRuntime` 记录告警。
+请通过日志后端接收这些告警。应用提供的信号和执行器自行处理各自的异常。
+
 库只依赖 `org.slf4j:slf4j-api`。应用选择与 API 同一版本线（1.7 或 2.x）的 provider，
 例如 Logback、Log4j2 的 SLF4J 绑定或 `slf4j-simple`。缺少 provider 或 2.x 配上 1.7 的绑定时，
 可能只能在标准错误看到启动告警。

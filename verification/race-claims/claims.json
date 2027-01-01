@@ -732,8 +732,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "            ScopeJoin.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n",
-          "replace": "            ScopeJoin.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n"
+          "find": "            ScopeJoin.allSettled(views).addListener(this::elementsSettled, FailurePreservingFuture.DIRECT_LISTENER);\n",
+          "replace": "            ScopeJoin.allSettled(outcomes).addListener(this::elementsSettled, FailurePreservingFuture.DIRECT_LISTENER);\n"
         }
       ],
       "tests": "BatchCombineCancellationTest#cancellationAfterInlineCombineReturnsCannotUndoSuccess",
