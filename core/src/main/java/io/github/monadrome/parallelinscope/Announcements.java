@@ -69,10 +69,11 @@ final class Announcements implements AutoCloseable {
             caller.observe();
             workers.newThread(channel::run).start();
         } catch (Throwable refused) {
-            if (refused instanceof InterruptedException) {
-                caller.record();
-            }
+            caller.recordFailure(refused);
             channel.close();
+        } finally {
+            // TTL restoration runs after the inner factory returns and before executor inspection.
+            caller.observe();
         }
         return announcements;
     }

@@ -377,7 +377,10 @@ consults the builder's record. Registration checks between the two copies can
 receive an interrupt that the next copy clears. Restoring between copies
 lets the second copy consume the same flag and demand another restoration.
 Before each startup shutdown attempt, save and clear any pending flag.
-A contended JDK queue lock can restore it after acquisition but before
+Observe the flag after diagnostic startup too, since the last TTL restore
+can receive a signal before executor inspection consumes it. Record checked
+interruption from either shutdown callback even when only its type is
+reported. A contended JDK queue lock can restore it after acquisition but before
 entering its unlock guard. A throwing override there could strand the lock.
 No flag snapshot can detect a signal that arrives and is consumed entirely
 inside an application callback. Thread overrides must still support the
@@ -456,6 +459,11 @@ lock, before its unlock guard starts. A thread that refuses restoration
 there can strand all subsequent users. Protect removal too, including
 inline cancellation from a handoff that won before publication. A refusal
 outside the locks leaves the queue outcome intact but may lose the flag.
+Under the TTL agent, create the reusable `TtlRunnable` before the final
+flag transfer. The agent's idempotent wrapping accepts that capture as is.
+Leaving capture inside the instrumented scheduler allows a callback to
+reintroduce the flag before enqueue. Without the agent, keep the plain
+attempt and do not capture request context.
 This handoff covers pending signals. It cannot repair a thread override
 that breaks JDK locking when a new interrupt arrives during acquisition.
 

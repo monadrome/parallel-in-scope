@@ -102,8 +102,7 @@ final class ParRuntimeDeadlines {
 
     private static @Nullable Throwable stopAfterFailedStart(ExecutorService service, ParRuntimeInterrupt caller) {
         try {
-            caller.deferPending();
-            service.shutdown();
+            shutdown(service, caller);
             return null;
         } catch (Throwable failure) {
             return failure;
@@ -212,13 +211,23 @@ final class ParRuntimeDeadlines {
     }
 
     /** Stop accepting alarms before retiring the workers that receive them. */
-    void shutdownTimer() {
-        timerService.shutdown();
+    void shutdownTimer(ParRuntimeInterrupt caller) {
+        shutdown(timerService, caller);
     }
 
     /** Also called after a timer shutdown failure, with reporting owned by the caller. */
-    void shutdownActions() {
-        timeoutActionPool.shutdown();
+    void shutdownActions(ParRuntimeInterrupt caller) {
+        shutdown(timeoutActionPool, caller);
+    }
+
+    private static void shutdown(ExecutorService service, ParRuntimeInterrupt caller) {
+        caller.deferPending();
+        try {
+            service.shutdown();
+        } catch (Throwable failure) {
+            caller.recordFailure(failure);
+            throw failure;
+        }
     }
 
     /** A scheduled handle acknowledges worker handoff. Termination describes only the timer. */

@@ -788,6 +788,90 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
+    void executorInspectionCannotLoseASignalFromDiagnosticRestore() {
+        var owner = Thread.currentThread();
+        var consumed = new AtomicBoolean();
+        var source = new Transmitter.Transmittee<Integer, Integer>() {
+            private int restores;
+
+            @Override
+            public Integer capture() {
+                return 0;
+            }
+
+            @Override
+            public Integer replay(Integer value) {
+                return 0;
+            }
+
+            @Override
+            public Integer clear() {
+                return 0;
+            }
+
+            @Override
+            public void restore(Integer value) {
+                if (Thread.currentThread() == owner && ++restores == 1) {
+                    owner.interrupt();
+                }
+            }
+        };
+        var borrowed = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+            @Override
+            public RejectedExecutionHandler getRejectedExecutionHandler() {
+                consumed.set(Thread.interrupted());
+                return super.getRejectedExecutionHandler();
+            }
+        };
+        Transmitter.registerTransmittee(source);
+        try (var runtime =
+                ParRuntime.builder().register(ParId.of("borrowed"), borrowed).build()) {
+            boolean restored = Thread.interrupted();
+            assertThat(consumed).isTrue();
+            assertThat(restored).isTrue();
+        } finally {
+            Transmitter.unregisterTransmittee(source);
+            Thread.interrupted();
+            borrowed.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checkedInterruptionInEitherRollbackStopPreservesTheStartupFailure(boolean timerFails) {
+        var original = new IllegalStateException("prestart failed");
+        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                    doThrow(original).when(timer).prestartCoreThread();
+                    if (timerFails) {
+                        interruptShutdown(timer);
+                    }
+                });
+                var actions = mockConstruction(ThreadPoolExecutor.class, (pool, context) -> {
+                    if (!timerFails) {
+                        interruptShutdown(pool);
+                    }
+                })) {
+            assertThatThrownBy(() -> ParRuntime.builder().build().close()).isSameAs(original);
+            boolean restored = Thread.interrupted();
+            verify(timers.constructed().get(0)).shutdown();
+            verify(actions.constructed().get(0)).shutdown();
+            assertThat(restored).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    private static void interruptShutdown(ExecutorService pool) {
+        doAnswer(call -> {
+                    Thread.currentThread().interrupt();
+                    new CountDownLatch(1).await(1, TimeUnit.SECONDS);
+                    throw new AssertionError("interruption was lost");
+                })
+                .when(pool)
+                .shutdown();
+    }
+
+    @Test
     void anInterruptedDiagnosticStartDisablesDeliveryAndRestoresTheFlag() {
         var ran = new AtomicBoolean();
         try (var delivery = Announcements.isolated(command -> {

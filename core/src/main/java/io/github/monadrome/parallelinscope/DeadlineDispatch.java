@@ -2,6 +2,8 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
+import com.alibaba.ttl.TtlRunnable;
+import com.alibaba.ttl.threadpool.agent.TtlAgent;
 import com.google.common.util.concurrent.ForwardingFuture.SimpleForwardingFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.util.concurrent.CancellationException;
@@ -60,7 +62,16 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
                 accepted.set(null);
             }
         };
-        return ParRuntimeInterrupt.withDeferredInterrupt(() -> install(timer, delay, unit, attempt, accepted));
+        return ParRuntimeInterrupt.withDeferredInterrupt(caller -> {
+            if (TtlAgent.isTtlAgentLoaded()) {
+                // The agent accepts an existing TTL wrapper. Capture once, before the last
+                // interrupt handoff, so an application copier cannot rearm the queue entry.
+                Runnable captured = TtlRunnable.get(attempt, false, true);
+                caller.deferPending();
+                return install(timer, delay, unit, captured, accepted);
+            }
+            return install(timer, delay, unit, attempt, accepted);
+        });
     }
 
     private static DeadlineDispatch install(
@@ -84,7 +95,7 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
     }
 
     private static void stop(ScheduledFuture<?> attempts) {
-        ParRuntimeInterrupt.withDeferredInterrupt(() -> {
+        ParRuntimeInterrupt.withDeferredInterrupt(ignored -> {
             attempts.cancel(false);
             return null;
         });

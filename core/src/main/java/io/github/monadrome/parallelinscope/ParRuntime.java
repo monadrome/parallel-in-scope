@@ -619,11 +619,9 @@ public final class ParRuntime implements AutoCloseable {
             boolean deadlinesStopped = false;
             ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
             try {
-                caller.deferPending();
-                deadlines.shutdownTimer();
+                deadlines.shutdownTimer(caller);
                 timerStopped = true;
-                caller.deferPending();
-                deadlines.shutdownActions();
+                deadlines.shutdownActions(caller);
                 deadlinesStopped = true;
                 announcements.close();
                 caller.deferPending();
@@ -634,17 +632,14 @@ public final class ParRuntime implements AutoCloseable {
                     quiescenceMonitor.leave();
                 }
             } catch (Throwable failure) {
-                if (!timerStopped) {
-                    caller.deferPending();
-                }
                 if (fromListener && !deadlinesStopped) {
                     warnShutdownFailure(
-                            announcements, failure, timerStopped ? null : shutdownActionsAfterTimerFailure());
+                            announcements, failure, timerStopped ? null : shutdownActionsAfterTimerFailure(caller));
                     announcements.close();
                     return;
                 }
                 if (!timerStopped) {
-                    cleanupAfterFailure(deadlines::shutdownActions, attempt);
+                    cleanupAfterFailure(() -> deadlines.shutdownActions(caller), attempt);
                 }
                 if (attempt != null && undelivered == null) {
                     attempt.recoveryFailed = true;
@@ -665,9 +660,9 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /** A completion listener can hand off only the type of a second failure. */
-    private @Nullable String shutdownActionsAfterTimerFailure() {
+    private @Nullable String shutdownActionsAfterTimerFailure(ParRuntimeInterrupt caller) {
         try {
-            deadlines.shutdownActions();
+            deadlines.shutdownActions(caller);
             return null;
         } catch (Throwable secondary) {
             return secondary.getClass().getName();

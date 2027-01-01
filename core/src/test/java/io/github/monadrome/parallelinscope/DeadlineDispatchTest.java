@@ -17,6 +17,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.alibaba.ttl.TtlRunnable;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.alibaba.ttl.threadpool.agent.TtlAgent;
 import com.google.common.base.Stopwatch;
@@ -674,6 +675,45 @@ class DeadlineDispatchTest {
         caller.join(5000);
         assertThat(caller.isAlive()).isFalse();
         finished.get(1, SECONDS);
+    }
+
+    @Test
+    void agentCapturePrecedesTheLastTransferOfPendingInterruption() {
+        var timer = mock(ScheduledExecutorService.class);
+        var entry = mock(ScheduledFuture.class);
+        var copies = new AtomicInteger();
+        var pending = new ArrayList<Boolean>();
+        var local = new TransmittableThreadLocal<String>() {
+            @Override
+            public String copy(String value) {
+                copies.incrementAndGet();
+                Thread.currentThread().interrupt();
+                return value;
+            }
+        };
+        doAnswer(call -> {
+                    // The agent's idempotent decoration must reuse this capture.
+                    Runnable task = call.getArgument(0);
+                    assertThat(TtlRunnable.get(task, false, true)).isSameAs(task);
+                    pending.add(Thread.currentThread().isInterrupted());
+                    return entry;
+                })
+                .when(timer)
+                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
+        try (var agent = mockStatic(TtlAgent.class);
+                var announcements = new Announcements(Runnable::run)) {
+            agent.when(TtlAgent::isTtlAgentLoaded).thenReturn(true);
+            local.set("request");
+            var handle = DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS);
+            boolean restored = Thread.interrupted();
+            assertThat(handle.cancel(false)).isTrue();
+            assertThat(copies).hasValue(1);
+            assertThat(pending).containsExactly(false);
+            assertThat(restored).isTrue();
+        } finally {
+            local.remove();
+            Thread.interrupted();
+        }
     }
 
     @Test
