@@ -285,17 +285,13 @@ so applications can route failures, warnings and debug output independently.
   the record. Preserve the submitting thread's [interrupt flag](interruption-contract.md#caller-interruption)
   even if submission consumes it. Restore a consumed interrupt on the
   same thread without clearing a later one.
-- Each runtime can own one daemon for these records. Start it during
-  construction, with TTL inheritance disabled. A cached pool let nine
-  blocked records occupy nine deadline workers. A later timeout also
-  saw the first request's inherited values. A separate worker per
-  message can invoke application code during thread construction. On
-  Java 8, 11 and 17, a failed or discarded unstarted thread can keep
-  a daemon thread group alive. Even the first constructor can fail
-  while copying inherited values, after the JVM reserves the thread.
-  Skip this worker in a daemon thread group. The required deadline
-  timer rejects that construction for the same reason. Moving workers
-  to an ancestor would escape the application's thread group.
+- Each runtime tries to start one diagnostic worker during construction.
+  Use the [runtime service thread factory](cancellation-propagation.md#deadline-clock-domain).
+  The default creates a daemon and skips the attempt in a daemon thread
+  group. On older JDKs a failed child-value copy can leave a reservation
+  in that group. A custom factory chooses its own group. A cached pool let
+  blocked records occupy deadline workers. Starting a thread per message
+  could invoke inheritance hooks on a caller releasing a cancelled task.
 - A terminal caller MUST NOT invoke application inheritance hooks,
   capture request TTL for logging or query the caller's overridable
   `isInterrupted()` during diagnostic handoff. Each can wait on a
@@ -346,9 +342,10 @@ so applications can route failures, warnings and debug output independently.
   invoking the provider and restore it in a finally block. This also
   preserves a later interrupt. A custom thread controls whether it accepts
   restoration. The asynchronous warning handoff retains its separate rules.
-- The runtime sets the uncaught exception handler on its own timer,
-  action and fallback threads. A worker that exits abruptly reports
-  only the operation and failure class. A pooled deadline action MUST
+- The default runtime factory sets an uncaught exception handler on its
+  timer, action and fallback threads. A worker that exits abruptly reports
+  only the operation and failure class. Custom factories own that handler.
+  A pooled deadline action MUST
   report a checked refusal before returning control to the pool.
   Java 8 pool workers can render a checked exception while wrapping it.
   A direct caller of the deadline retains the original failure.

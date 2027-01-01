@@ -351,121 +351,53 @@ clock sample. Checking only before the sample can restore a positive budget
 when the clock wraps during the read. Transferring the parent's timer to one child would miss
 other branches and children created after release.
 
-**Timer startup.** A runtime MUST start its own deadline timer before
-returning from construction, using TTL's inheritance-disabled factory. The timer MUST
-start one worker in the real action pool before admitting requests.
-A lazy start could copy the first request into later timeout workers or
-fail after the queue accepts an alarm but before the caller gets a handle.
-Starting just the timer misses an inherited value that refuses a second
-copy. Retrying that copy indefinitely would leave every timeout pending.
+**Service threads.** The runtime owns the diagnostic worker, the timer
+and the workers for actions, releases and fallback delivery. Registered
+executors and injected clocks remain borrowed. The default factory creates
+named daemon threads in the builder's non-daemon group. Check the pool
+shutdown permission before starting services on JDKs with a security manager.
+An application can supply one thread-safe `serviceThreadFactory` for all
+owned threads. Preserve its settings, including the daemon flag and uncaught
+exception handler. A factory MUST promptly return a fresh, unstarted thread
+that runs the supplied command. A null return counts as refusal. Creation can
+occur concurrently or after close for an accepted alarm.
 
-Build outside requests. Ordinary inheritable values must be safe to copy
-on the builder and timer threads without waiting for the builder to return.
-Java 8 has no public switch to suppress every such value. Reject construction
-in a daemon thread group before reserving a thread. A failed constructor
-could otherwise prevent automatic group destruction on older JDKs.
-Moving the thread to an ancestor would escape application ownership.
+**Timer startup.** Start each deadline service on first use by default.
+An application that wants creation outside the first request can set
+`prestartDeadlineThreads(true)`. The builder calls `prestartCoreThread`
+on the timer and then on the action pool. It MUST propagate a failed
+prestart after [attempting both shutdowns](task-group-api-and-options.md#logging).
+A startup probe on the timer required a second thread to complete a handshake
+and a separate time budget. It could not guarantee that later workers would
+start. Direct prestart needs neither a probe nor a wait. The timer stays
+alive while idle. All action workers can retire after 60 idle seconds.
 
-The timer stays alive while idle. The initial action worker can service
-later alarms and ages out with the cached pool. The builder MUST preserve
-interruption across thread creation and the worker wait. Use one record
-for diagnostic and deadline startup. Sample the flag again before each
-factory can copy context, both before TTL clearing and inside the
-delegate before and after ordinary inheritance. Even a failed copy can
-leave a signal pending for the TTL restore callback. Only the initial timer creation
-consults the builder's record. Registration checks between the two copies can
-receive an interrupt that the next copy clears. Restoring between copies
-lets the second copy consume the same flag and demand another restoration.
-Before each startup shutdown attempt, save and clear any pending flag.
-Observe the flag after diagnostic startup too, since the last TTL restore
-can receive a signal before executor inspection consumes it. Record checked
-interruption from either shutdown callback even when only its type is
-reported. A contended JDK queue lock can restore it after acquisition but before
-entering its unlock guard. A throwing override there could strand the lock.
-No flag snapshot can detect a signal that arrives and is consumed entirely
-inside an application callback. Thread overrides must still support the
-JDK's own locking protocol for concurrent interrupts. Record interruptions
-consumed by the wait and restore the flag once on exit, including when a
-context copy consumed the entry flag. If a custom thread refuses restoration,
-the flag can stay clear. The refusal MUST NOT replace success, a startup
-failure or a timeout. Guava's uninterruptible wait calls `interrupt()`
-before returning its result, so a refusal there would hide that result.
+The first scheduler call MUST start the timer before enqueueing. The JDK
+scheduler can enqueue an alarm and then fail to create a thread before
+returning its handle. A second caller can also see the reservation for
+the pending start and enqueue behind it. Memoize successful startup so
+concurrent calls share that first attempt and a failed creation leaves the
+next caller free to retry. Deduct the elapsed startup time from the delay.
+An already closed scheduler rejects work so another live runtime can arm
+the deadline. The diagnostic worker has its own
+[startup and loss policy](task-group-api-and-options.md#logging).
 
-Start one ten-second budget after constructing the timer thread and before
-starting it. The builder requests only the remaining duration from the
-timed wait on every retry. An interrupt that wins even the final zero-time
-wait ends the wait with a timeout. The timer also checks the budget after
-starting the worker.
-A delayed builder can otherwise accept a late success. Thread scheduling
-can delay timeout reporting, including a pause between sampling the
-remaining time and entering the relative wait. Polling more often would
-add wakeups without guaranteeing a return time.
-That bound keeps an inheritance hook waiting on the builder from holding
-the caller forever. It does not cover synchronous thread construction on
-the caller. On startup failure, request shutdown of all owned services
-and fail construction. Borrowed executors remain with their owners.
-Successful startup cannot guarantee future thread creation. Per-task
-TTL capture and the retry policy for accepted alarms stay independent.
+**Context and interruption.** Internal services run ordinary commands.
+PIS MUST NOT capture, replay or restore business TTL for service work.
+An inheritable value can reach a long-lived thread at creation, and an
+agent can instrument submissions independently. The application owns
+its factory, thread-local inheritance hooks and agent configuration.
+They must return promptly and respect JDK interruption and threading
+contracts. Service startup and queue operations leave ordinary interruption
+handling to the JDK. Sampling the flag across callbacks or wrapping the
+scheduler to control an agent's capture order cannot protect against
+arbitrary application code. Keep [shutdown](task-group-lifecycle.md#runtime-quiescence)
+and [caller waits](interruption-contract.md#caller-interruption) responsible
+for signals they consume.
 
-Bind the factory to the checked thread group. On older JDKs a security
-manager can select a different group for the default factory. Check
-`modifyThread` before starting any owned service. Denial at rollback can
-otherwise leave the idle timer running with no runtime to close it.
-Applications must keep shutdown permissions available throughout the
-runtime's lifetime. A preflight cannot guarantee future permission.
-
-The timer runs a private `FutureTask` once before entering its queue loop.
-There is no queued startup probe. Submitting one from the builder allowed
-a TTL agent to invoke the builder's hooks on both workers. Clearing TTL
-around submission still let an application restore hook delay the start
-of the timed wait until after a late handoff. Even submitting an empty
-task from the timer can initialize registered thread locals through
-agent instrumentation. Prestart a worker directly instead. A synchronous
-queue, unbounded growth and sixty-second idle retirement still apply
-to every worker, including the first. Keep the TTL isolation marker on
-the outer timer factory. A second agent wrapper can otherwise restore
-the builder's thread locals after timing starts.
-
-The factory controls thread creation. Registered thread-local hooks
-and [extra capture by an agent](extension-and-wrapping.md) remain
-application responsibilities. Hooks must return promptly and change
-only their own slot. In particular, a registered local's `remove()`
-can repopulate a different TTL after the library cleared it. Even
-without an agent that value can reach the timer and action workers.
-
-An agent can wrap scheduled attempts and worker submissions. Replaying
-a registered local on the timer can call its `initialValue()` before
-the attempt starts. Blocking there stalls all alarms. A marker alone
-cannot exclude a runnable from TTL 2.14.5 instrumentation. Its idempotent
-wrapper expects a marked runnable to be a concrete `TtlRunnable`, whose
-replay can itself invoke those hooks. Keep application initialization
-out of thread-local hooks. The runtime does not alter the application's
-agent configuration or global registrations.
-
-Return any failure as the probe result. Exceptional completion formats the cause on the waiting
-thread, where an application message hook could prevent rollback.
-
-On timeout cancel the probe without interrupting the timer. Interrupting a thread blocked in a
-channel read can run the application's blocking close on the builder.
-An inheritance hook already running on the timer can outlive the failed
-build until the application releases it.
-
-**Timer queue access.** Installing the retry handle and removing it
-are uninterruptible operations. Save and clear a pending interrupt before
-entering either operation and attempt restoration on exit, including
-failure. A prestarted timer can contend even with the first enqueue.
-The JDK can try to restore interruption while holding the delayed queue
-lock, before its unlock guard starts. A thread that refuses restoration
-there can strand all subsequent users. Protect removal too, including
-inline cancellation from a handoff that won before publication. A refusal
-outside the locks leaves the queue outcome intact but may lose the flag.
-Under the TTL agent, create the reusable `TtlRunnable` before the final
-flag transfer. The agent's idempotent wrapping accepts that capture as is.
-Leaving capture inside the instrumented scheduler allows a callback to
-reintroduce the flag before enqueue. Without the agent, keep the plain
-attempt and do not capture request context.
-This handoff covers pending signals. It cannot repair a thread override
-that breaks JDK locking when a new interrupt arrives during acquisition.
+[Scoped tasks](extension-and-wrapping.md#scoped-task-snapshot) retain
+their own TTL snapshots across handoffs. A cancellation callback can run
+on any thread and MUST use explicit inputs for any required context.
 
 **Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
 timer thread. If submission or worker startup fails before handoff, the timer

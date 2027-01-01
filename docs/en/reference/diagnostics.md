@@ -101,19 +101,16 @@ registration warnings, dependency recording errors and cleanup warnings.
 The runtime drops overlapping announcements so a blocked logger cannot
 tie up deadline workers. Shutdown does not wait for the handler.
 
-At construction, each runtime tries to start a daemon for these records.
-A request hands over a message without copying its thread locals.
-If the diagnostic worker cannot start, the runtime drops announcements.
-Build in a non-daemon thread group. A daemon thread group cannot host
-the required deadline service, so construction there fails before starting
-either worker.
-A record already accepted at shutdown may finish later.
+At construction, each runtime tries to start a dedicated diagnostic
+thread. If the start fails, the runtime drops announcements. A request
+hands over a message without copying its thread locals. A record already
+accepted at shutdown may finish later.
 
-TTL inheritance is disabled. Ordinary `InheritableThreadLocal` values
-from runtime construction can still reach the worker. Build the runtime
-at application startup, outside requests. A custom handler should restore
-the thread locals it changes before returning because it shares the
-worker with later announcements.
+The [service thread factory](../user-guide.md#runtime-setup) creates this
+thread. The default creates a daemon. TTL and other inheritable values
+can reach the worker at construction. Build the runtime outside requests.
+A custom handler should restore the thread locals it changes because later
+announcements reuse this thread.
 
 During task submission, cancellation, result publication, cleanup and
 shutdown, the library identifies each logged failure by operation and

@@ -1,36 +1,36 @@
 {
   "claims": [
     {
-      "id": "timer-start-before-first-deadline",
+      "id": "lazy-timer-before-enqueue",
       "protocol": "Deadline timer startup",
-      "claim": "The first request can arm and remove its alarm without starting the timer from that request.",
+      "claim": "No request can queue a deadline while the first timer creation can still fail.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntimeDeadlines.java",
       "mutations": [
         {
-          "find": "start(timer, startup, budget, caller);",
-          "replace": "// Defer thread creation to the first scheduling request."
+          "find": "startTimer();\n            // The first use",
+          "replace": "// The first use"
         }
       ],
-      "tests": "DeadlineDispatchTest#firstDeadlineNeverCopiesRequestStateAfterEnqueueing",
+      "tests": "RuntimeServiceThreadsTest#concurrentFirstSchedulesCannotQueueBehindAFailingStart",
       "expect": "failure",
-      "note": "Refuse copying the request into a child thread. A lazy worker attempts inheritance after the scheduler queues the first alarm and before the caller obtains its cancellation handle."
+      "note": "Hold the first factory call before refusing it. The second request must wait, then start a timer with only its own alarm in the queue."
     },
     {
-      "id": "restore-interrupt-after-startup-wait",
+      "id": "prestart-before-build-returns",
       "protocol": "Deadline timer startup",
-      "claim": "The builder defers interrupt restoration until the worker wait ends so a retry can use the remaining budget and a refusal cannot replace the startup outcome.",
+      "claim": "Opting into prestart starts the real timer and an action worker directly on the builder before publication.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntimeDeadlines.java",
       "mutations": [
         {
-          "find": "caller.record();",
-          "replace": "Thread.currentThread().interrupt();"
+          "find": "dispatcher.startTimer();",
+          "replace": "// Skip the requested timer start."
         }
       ],
-      "tests": "DeadlineDispatchTest#interruptRestorationPreservesStartup",
+      "tests": "RuntimeServiceThreadsTest#prestartUsesTheRealPoolsDirectlyOnTheBuildingThread",
       "expect": "failure",
-      "note": "Interrupt a pending get, then finish or exhaust the remaining budget. Restoring inside the catch can fail before the worker result is observed."
+      "note": "Observe the factory callers and both pools at build return before touching the scheduler."
     },
     {
       "id": "skip-omits-executor-handoff",

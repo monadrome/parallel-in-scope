@@ -126,6 +126,7 @@ public final class Checkpoints {
      *       {@code cancelOn} source, or a race winner can close the resource. The abort must be
      *       fast and must not block; it delays the cancellation of every other task in the scope.
      *       It must also be safe to call while the task's own thread is using the resource.
+     *       Capture required data at registration. The callback cannot rely on task thread locals.
      *   <li>{@code abort} must leave the resource unusable, as {@code close()} does. A one-shot
      *       abort that only stops a call already in progress does nothing if the cancellation
      *       arrives before the call starts, and the call then blocks for its own timeout.

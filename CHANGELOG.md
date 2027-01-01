@@ -4,6 +4,10 @@
 
 ### Added
 
+- Configure runtime-owned threads with `ParRuntime.Builder.serviceThreadFactory(factory)`.
+  To start the timer and one action worker at construction, set
+  `prestartDeadlineThreads(true)`. Both start on demand by default.
+  Registered business executors keep their own thread factories.
 - Use `recordScopeLifecycleMetrics()` to count starts, calls that throw before returning
   a result, recovery failures and cleanup wait outcomes by scope kind. It also enables
   result counts and timings. Read `runtime.scopeLifecycleMetrics()` or export these
@@ -33,6 +37,11 @@
   an application-supplied registry during configuration. Core dependencies are unchanged.
 
 ### Changed
+
+- Service threads, including the diagnostic worker, can inherit TTL.
+  Build outside requests in a non-daemon thread group when using the
+  default factory. Capture cancellation callback inputs explicitly.
+  Business tasks keep per-task TTL propagation.
 
 - `raceK` and combined batches now release admission after initial handoff, like
   ordinary batches and groups. Expect lower `activeAdmissions()`, `inFlight()`
@@ -114,32 +123,15 @@
 
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
-  Each runtime tries to start one logging daemon at construction.
+  Each runtime tries to start one diagnostic thread at construction.
   A blocked handler cannot exhaust the deadline pool. Requests hand
   off messages without capturing their thread locals. Build the runtime at application
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 
-- `ParRuntime.Builder.build()` now starts the deadline timer and its first
-  cached worker. The timer no longer inherits the first request's thread
-  locals through lazy thread creation. A failed first copy cannot strand
-  a queued alarm. TTL agents can still transmit context when scheduling.
-  Registered thread-local hooks must return promptly and touch only
-  their own slot. Blocking initialization can stall all alarms and a
-  custom removal hook can restore context during thread creation.
-  Build at application startup in a non-daemon thread group without
-  request state. Ordinary inheritable values must tolerate copying to
-  both the timer and its workers. A daemon thread group, startup failure
-  or exceeding the ten-second worker startup budget fails construction.
-  Interruptions leave the budget intact. A custom thread that refuses
-  to restore its interrupt flag can no longer mask the startup result.
-  On older JDKs the builder also checks the pool shutdown permission
-  (`modifyThread`) before starting any service. If startup fails,
-  secondary pool shutdown warnings use the diagnostic worker so a
-  blocked handler cannot delay rollback.
-  Deadline installation, removal and shutdown defer pending interrupts
-  until after releasing service locks. A custom thread can still refuse to restore its own flag.
-  Registered executors remain application-owned.
+- A failed first timer start no longer leaves an alarm queued without a worker.
+  Its caller sees the failure and the next request can retry. Older JDKs
+  with a security manager must allow `modifyThread` for shutdown.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.

@@ -29,6 +29,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,7 +48,7 @@ import org.slf4j.LoggerFactory;
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
  * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
- * a dedicated daemon when construction permits it.
+ * a dedicated thread when construction permits it. Service threads are daemons by default.
  * While one handler is busy this runtime drops further announcements. Registered executors
  * are borrowed and are never shut down by this object.
  *
@@ -86,7 +87,7 @@ public final class ParRuntime implements AutoCloseable {
     private final Announcements announcements;
     private final ParRuntimeDeadlines deadlines;
 
-    private ParRuntime(Builder builder, ParRuntimeInterrupt caller) {
+    private ParRuntime(Builder builder) {
         boolean timed = builder.timings || builder.lifecycle;
         statistics = builder.operations == null && !timed
                 ? null
@@ -101,7 +102,9 @@ public final class ParRuntime implements AutoCloseable {
         }
         this.announcements = builder.announcements != null
                 ? new Announcements(builder.announcements)
-                : Announcements.isolated(caller);
+                : builder.serviceThreadFactory == null
+                        ? Announcements.isolated()
+                        : Announcements.isolated(builder.serviceThreadFactory);
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -115,7 +118,11 @@ public final class ParRuntime implements AutoCloseable {
             }
             this.pars = builtPars.build();
             this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
-            this.deadlines = new ParRuntimeDeadlines(builder.timeoutScheduler, announcements, caller);
+            this.deadlines = new ParRuntimeDeadlines(
+                    builder.timeoutScheduler,
+                    announcements,
+                    builder.serviceThreadFactory,
+                    builder.prestartDeadlineThreads);
         } catch (Throwable failure) {
             cleanupAfterFailure(announcements::close);
             throw failure;
@@ -775,6 +782,8 @@ public final class ParRuntime implements AutoCloseable {
         private @Nullable Ticker ticker;
         private @Nullable ScheduledExecutorService timeoutScheduler;
         private @Nullable Executor announcements;
+        private @Nullable ThreadFactory serviceThreadFactory;
+        private boolean prestartDeadlineThreads;
         private @Nullable ImmutableSet<String> operations;
         private boolean timings;
         private boolean lifecycle;
@@ -882,6 +891,40 @@ public final class ParRuntime implements AutoCloseable {
             return this;
         }
 
+        /**
+         * Chooses the factory for this runtime's diagnostic thread, deadline timer and timeout
+         * workers, including workers needed to deliver accepted alarms after shutdown.
+         * Registered executors keep their own factories. The default creates named daemon threads.
+         *
+         * <p>The factory may run concurrently on callers and service threads. Return a fresh,
+         * unstarted thread for each command, promptly and without relying on thread-local state.
+         * The runtime starts the thread with the settings supplied by the factory. Returning
+         * {@code null} counts as a failed start. A diagnostic start failure disables announcements.
+         * A timer start failure fails the scheduling call. An accepted alarm retries worker
+         * creation until handoff or cancellation.
+         *
+         * @param factory factory for runtime-owned threads
+         * @return this builder
+         * @throws NullPointerException if the factory is null
+         */
+        public Builder serviceThreadFactory(ThreadFactory factory) {
+            serviceThreadFactory = checkNotNull(factory, "service thread factory cannot be null");
+            return this;
+        }
+
+        /**
+         * Starts the deadline timer and one reusable action worker during {@link #build()}.
+         * By default each starts on first use. An idle action worker can retire in either mode.
+         * The diagnostic thread always gets a separate start attempt during construction.
+         *
+         * @param enabled whether to start both deadline threads when building this runtime
+         * @return this builder
+         */
+        public Builder prestartDeadlineThreads(boolean enabled) {
+            prestartDeadlineThreads = enabled;
+            return this;
+        }
+
         /** Test seam: the deadline scheduler. Package-private; not a supported public SPI. */
         @VisibleForTesting
         Builder timeoutScheduler(ScheduledExecutorService scheduler) {
@@ -902,18 +945,14 @@ public final class ParRuntime implements AutoCloseable {
         /**
          * Builds an immutable runtime without taking ownership of registered executors.
          *
-         * <p>Starts the deadline timer and checks that it can start an action worker.
-         * Build outside requests in a non-daemon thread group. TTL inheritance is disabled on
-         * the timer. Ordinary {@link InheritableThreadLocal} values must be safe to copy
-         * on both the builder and timer threads. A startup failure propagates to the caller.
-         * The worker wait continues through interruption within the same budget. On exit the
-         * builder restores interruption once across diagnostic and deadline service startup.
-         * If a custom thread refuses restoration, the startup result still stands and the
-         * flag may remain clear.
+         * <p>Build outside requests. Service threads can inherit thread-local values from the
+         * thread creating them. Cancellation callbacks must work on any thread. Business tasks
+         * retain their own captured context. A requested deadline prestart failure propagates
+         * after the runtime attempts to shut down its services.
          *
          * @return a runtime bound to the registered application-owned executors
-         * @throws IllegalStateException if built in a daemon thread group or the timer fails
-         *     to start its first worker within the ten-second startup budget
+         * @throws IllegalStateException if the default factory would use a daemon thread group
+         *     or a requested deadline prestart is refused
          * @throws SecurityException if a security manager denies the permission to stop the pool
          * @throws IllegalArgumentException if the configured default id is not registered, or a
          *     registered thread pool, including one behind a recognized TTL wrapper, uses {@link
@@ -924,8 +963,7 @@ public final class ParRuntime implements AutoCloseable {
             if (defaultId != null && !executors.containsKey(defaultId)) {
                 throw new IllegalArgumentException("default Par is not registered: " + defaultId);
             }
-            // Both services can consume the same entry signal while copying inherited values.
-            return ParRuntimeInterrupt.preserve(caller -> new ParRuntime(this, caller));
+            return new ParRuntime(this);
         }
     }
 }

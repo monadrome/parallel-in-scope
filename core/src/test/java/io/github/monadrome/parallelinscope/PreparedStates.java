@@ -20,13 +20,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -49,15 +49,9 @@ final class PreparedStates {
         return (ParRuntimeDeadlines) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
     }
 
-    /** Deliver real interrupts while independently controlling the builder's restoration attempts. */
-    abstract static class StartupCaller extends Thread {
-        private final boolean refuse;
+    /** Distinguish the pool's interrupt from the shutdown owner's final restoration. */
+    abstract static class ShutdownCaller extends Thread {
         int restores;
-
-        StartupCaller(boolean refuse) {
-            super("runtime builder");
-            this.refuse = refuse;
-        }
 
         final void signal() {
             super.interrupt();
@@ -66,37 +60,43 @@ final class PreparedStates {
         @Override
         public final void interrupt() {
             restores++;
-            if (refuse) {
-                throw new SecurityException("restore refused");
-            }
             super.interrupt();
         }
     }
 
-    /** Refuse any thread that tries to inherit a value from the first request. */
-    static InheritableThreadLocal<String> nonInheritableRequest() {
-        return new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String parent) {
-                throw new IllegalStateException("request state cannot be inherited");
-            }
-        };
+    /** Record which caller created each service. */
+    static final class ServiceThreads implements ThreadFactory {
+        final List<Thread> threads = new CopyOnWriteArrayList<>();
+        final List<Thread> callers = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Thread newThread(Runnable command) {
+            callers.add(Thread.currentThread());
+            Thread worker = new Thread(command, "application-service-" + callers.size());
+            worker.setDaemon(true);
+            threads.add(worker);
+            return worker;
+        }
     }
 
-    /** Force the next handoff to use the installed factory, even after the startup handoff. */
-    static ThreadPoolExecutor idleActionPool(ParRuntime runtime) {
-        var pool = (ThreadPoolExecutor) runtime.releases();
-        long keepAlive = pool.getKeepAliveTime(TimeUnit.NANOSECONDS);
-        pool.setKeepAliveTime(1, TimeUnit.NANOSECONDS);
-        try {
-            org.awaitility.Awaitility.await()
-                    .pollInSameThread()
-                    .atMost(5, TimeUnit.SECONDS)
-                    .until(() -> pool.getPoolSize() == 0);
-        } finally {
-            pool.setKeepAliveTime(keepAlive, TimeUnit.NANOSECONDS);
+    /** Hold the first creation before the pool has a worker, then let the next caller retry. */
+    static final class FirstTimerRefusal implements ThreadFactory {
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final IllegalStateException refused = new IllegalStateException("first timer refused");
+        final AtomicInteger attempts = new AtomicInteger();
+
+        @Override
+        public Thread newThread(Runnable command) {
+            if (attempts.incrementAndGet() == 1) {
+                entered.countDown();
+                if (!Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS)) {
+                    throw new AssertionError("first start was never released");
+                }
+                throw refused;
+            }
+            return new ThreadFactoryBuilder().setDaemon(true).build().newThread(command);
         }
-        return pool;
     }
 
     /** The real clock worker, before dispatch to the separate timeout action pool. */

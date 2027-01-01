@@ -72,33 +72,30 @@ For overloads, defaults and exceptions, use the Javadoc for your installed versi
 
 Build one [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java) at startup. Inject a `Par` for each downstream service. Two names on the same pool still compete for the same workers. [Choose a pool and rejection policy](reference/diagnostics.md#executor-registration) before setting per-request limits.
 
-Build outside requests in a non-daemon thread group. Each runtime starts
-one deadline timer and its first reusable worker. The timer stays alive
-when idle. The worker can retire. If either thread fails to start or
-the first worker misses its ten-second budget, `build()` fails. The
-budget starts after constructing the timer thread, before starting it.
-Interrupting the builder leaves that budget in place. It saves the flag
-before each service copies context and defers pending interrupts during
-startup cleanup. It restores the flag once on exit. If a custom thread refuses to set the flag,
-`build()` still returns the runtime or reports the original startup failure.
-Installing or removing a deadline and shutting down the runtime also
-defer pending interrupts until the internal locks are released. With
-the TTL agent, scheduling captures context once before that handoff. A refusal to restore can leave the
-flag clear. On older JDKs a security manager must allow `modifyThread` so the
-runtime can stop its pools. Registered executors remain yours to close.
+By default, the runtime starts a diagnostic thread at construction. It starts
+the timer when it first schedules a deadline and creates action workers on
+demand. The timer stays alive until shutdown. Idle workers can retire.
 
-The timer uses TTL's factory to disable inheritance. Keep ordinary
-`InheritableThreadLocal` values off the startup thread unless they can
-be copied safely to the timer and again to workers. Tasks still capture
-their own TTL context.
+- Use `prestartDeadlineThreads(true)` on the builder to start the timer
+  and one action worker during `build()`. If either start fails, construction
+  fails. With lazy startup a timer failure reaches the scheduling caller and
+  the next request can try again. An accepted alarm retries worker creation
+  until handoff or cancellation.
+- Use `serviceThreadFactory(factory)` to create the diagnostic, timer and
+  action threads, including those needed for accepted alarms after close.
+  The factory must be thread-safe and promptly return a fresh, unstarted
+  thread. Its settings apply, including daemon status. The default creates
+  named daemon threads in the builder's non-daemon thread group. On older
+  JDKs a security manager must allow `modifyThread`. Registered executors
+  keep their own factories and remain yours to close.
 
-Keep hooks on thread locals registered with TTL nonblocking and confined
-to their own value. A custom `remove()` that writes another TTL during
-thread creation can put that value back on the timer and its workers.
-A TTL agent can transmit context when an alarm is scheduled, even to
-callbacks after runtime closure. Its replay can call `initialValue()` on
-the single timer thread. Waiting there delays every alarm on the runtime.
-Leave blocking initialization in application code outside those hooks.
+Build outside requests. Service threads can inherit thread-local data
+from the thread creating them, including the first request. Keep inheritance
+hooks safe and fast. PIS neither isolates these values nor forwards task
+TTL to service threads. A Java agent can still transmit context. Capture
+the data a `Checkpoints.onCancellation` callback needs when registering it,
+since it can run on any thread. Each business task still receives its own
+TTL snapshot regardless of which thread submits it.
 
 ```java
 ParRuntime global = ParRuntime.builder()
