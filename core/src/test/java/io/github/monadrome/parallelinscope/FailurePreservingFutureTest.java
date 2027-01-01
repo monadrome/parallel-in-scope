@@ -9,10 +9,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,6 +51,79 @@ class FailurePreservingFutureTest {
             assertThat(later).hasValue(1);
             Class<?> type = rejected ? RejectedExecutionException.class : IllegalArgumentException.class;
             assertThat(log.messages()).containsExactly("Future listener dispatch failed with " + type.getName());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void settlementBetweenRegistrationCheckAndInsertionBelongsToTheOtherCaller(boolean cancelled) {
+        var task = new SettlementPromise();
+        var recovery = new CancellationTarget.Recovery();
+        var worker = Executors.newSingleThreadExecutor();
+        // Interpose at the exact point where a still-pending task has been selected as the
+        // listener target and Guava has yet to insert the listener.
+        var sink = new SimpleForwardingListenableFuture<Object>(task) {
+            @Override
+            public void addListener(Runnable action, Executor executor) {
+                var settled = worker.submit(() -> cancelled ? task.cancel(true) : task.set(1));
+                try {
+                    assertThat(settled.get(3, TimeUnit.SECONDS)).isTrue();
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                super.addListener(action, executor);
+            }
+        };
+        try (var log = new FailureLog(FailurePreservingFuture.class)) {
+            task.observeCancellation(
+                    recovery,
+                    () -> FailurePreservingFuture.registerListener(
+                            sink,
+                            () -> {},
+                            command -> {
+                                throw new RejectedExecutionException();
+                            },
+                            task));
+
+            assertThat(recovery.failed).isFalse();
+            assertThat(log.messages())
+                    .containsExactly(
+                            "Future listener dispatch failed with java.util.concurrent.RejectedExecutionException");
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void aConcurrentRegistrationCannotChargeTheThreadDeliveringCancellation() throws Exception {
+        var task = new SettlementPromise();
+        var owner = new CancellationTarget.Recovery();
+        var registering = Executors.newSingleThreadExecutor();
+        // This listener holds the recovery caller in the winning dispatch. A second caller
+        // reaches Guava with a target selected just before the cancellation.
+        task.addListener(
+                () -> {
+                    var registered = registering.submit(() -> FailurePreservingFuture.registerListener(
+                            task,
+                            () -> {
+                                throw new IllegalArgumentException();
+                            },
+                            directExecutor(),
+                            task));
+                    try {
+                        registered.get(3, TimeUnit.SECONDS);
+                    } catch (Exception failure) {
+                        throw new AssertionError(failure);
+                    }
+                },
+                directExecutor());
+        try (var log = new FailureLog(FailurePreservingFuture.class)) {
+            task.observeCancellation(owner, () -> task.cancel(true));
+            assertThat(owner.failed).isFalse();
+            assertThat(log.messages())
+                    .containsExactly("Future listener dispatch failed with java.lang.IllegalArgumentException");
+        } finally {
+            registering.shutdownNow();
         }
     }
 

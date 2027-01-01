@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Verify.verifyNotNull;
+import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationFailureProbe.whileLocked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -197,6 +198,9 @@ class TaskBatchObservationBarrierTest {
                 assertThat(request.get(2, TimeUnit.SECONDS)).isSameAs(view);
             }
             assertThat(view.cancel(true)).isFalse();
+            assertThatThrownBy(() -> view.get(0, TimeUnit.NANOSECONDS))
+                    .isInstanceOf(TimeoutException.class)
+                    .hasMessageContaining("waiting for observation publication");
             publication.set(null);
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             assertThat(view.isDone()).isTrue();
@@ -366,6 +370,38 @@ class TaskBatchObservationBarrierTest {
             }
         } finally {
             publication.set(null);
+        }
+    }
+
+    /** A direct listener can cut short delivery after the element snapshot is already readable. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void lateListReadsPublishedSnapshotsAfterAListenerError(boolean sharedInput) throws Exception {
+        SettableFuture<Void> publication = SettableFuture.create();
+        TaskExitObservation<Integer> snapshot = snapshot();
+        TaskObservation<Integer> observation = TaskObservation.of(() -> snapshot, publication);
+        AssertionError failure = new AssertionError("private listener detail");
+        Runnable listener = () -> {
+            throw failure;
+        };
+        TaskBatch<Integer> reader;
+        if (sharedInput) {
+            TaskBatch<Integer> first = batch(observation, Duration.ZERO);
+            reader = TaskBatch.of(first.results());
+            first.observationsFuture().addListener(listener, directExecutor());
+        } else {
+            observation.view().addListener(listener, directExecutor());
+            reader = batch(observation, Duration.ZERO);
+        }
+
+        try (var log = new FailureLog(TaskObservation.class)) {
+            assertThat(whileLocked(failure, () -> publication.set(null))).isTrue();
+            assertThat(log.messages()).containsExactly("an observation listener failed with java.lang.AssertionError");
+            assertThat(Futures.getDone(observation.view())).isSameAs(snapshot);
+            assertThat(reader.awaitExecutionExit(Duration.ZERO)).isTrue();
+            var list = reader.observationsFuture();
+            assertThat(list.isDone()).isTrue();
+            assertThat(verifyNotNull(Futures.getDone(list)).get(0)).isSameAs(snapshot);
         }
     }
 

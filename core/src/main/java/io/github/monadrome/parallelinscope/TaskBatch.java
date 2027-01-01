@@ -70,7 +70,7 @@ final class TaskBatch<T> implements AutoCloseable {
         }
         ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
         this.observationsReady = observationBarrier(inputs);
-        this.completionView = Suppliers.memoize(() -> aggregateObservations(inputs, observationsReady));
+        this.completionView = Suppliers.memoize(() -> aggregateObservations(inputs));
     }
 
     /**
@@ -104,7 +104,10 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Collect the original snapshots in input order only when a reader requests the list. */
     private static <T> ListenableFuture<List<TaskExitObservation<T>>> aggregateObservations(
-            List<ListenableFuture<TaskExitObservation<T>>> observations, ListenableFuture<?> ready) {
+            List<ListenableFuture<TaskExitObservation<T>>> observations) {
+        // A fresh subscription observes published inputs even if an earlier listener's Error
+        // prevented delivery to the cleanup barrier. List callbacks run from this subscription.
+        ListenableFuture<?> ready = observationBarrier(observations);
         TaskObservation.Publication<List<TaskExitObservation<T>>> sink = new TaskObservation.Publication<>();
         ready.addListener(
                 () -> {

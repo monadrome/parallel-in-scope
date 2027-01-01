@@ -47,6 +47,14 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
         // Guava invokes interruptTask on the winning cancel call before afterDone and listeners.
         // Only that call may consume the failure, even if a listener calls cancel again.
         private @Nullable Throwable interruptFailure;
+        private volatile @Nullable Recovery listenerRecovery;
+
+        void listenerFailed() {
+            Recovery owner = listenerRecovery;
+            if (owner != null && owner.get() == Thread.currentThread()) {
+                owner.failed = true;
+            }
+        }
 
         @Override
         public boolean cancel(boolean interrupt) {
@@ -55,12 +63,14 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
                     return false;
                 }
             } catch (Throwable failure) {
+                listenerRecovery = null;
                 rememberCancellationFailure();
                 if (interruptFailure == null) {
                     throw failure;
                 }
                 warnFailure(LOGGER, "Task settlement failed after interrupt refusal with", failure);
             }
+            listenerRecovery = null;
             Throwable refused = interruptFailure;
             if (refused != null) {
                 interruptFailure = null;
@@ -81,6 +91,11 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
 
         @Override
         protected void afterDone() {
+            // Only the winner reaches afterDone. The task can settle between a listener's
+            // initial isDone check and its insertion, on a different caller.
+            if (isCancelled()) {
+                listenerRecovery = currentRecovery();
+            }
             FailurePreservingFuture.this.afterDone();
         }
 
@@ -188,14 +203,15 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
     }
 
     /** Pass the original action to the executor so queued work retains only the listener. */
-    private static void dispatchListener(Runnable action, Executor executor, @Nullable CancellationTarget target) {
+    private static void dispatchListener(
+            Runnable action, Executor executor, @Nullable FailurePreservingFuture<?> target) {
         try {
             executor.execute(action);
         } catch (Exception failure) {
             // Guava would log the original exception here, including undeclared checked
             // exceptions. Keep Errors visible to the caller that delivered the listener.
             if (target != null) {
-                target.rememberCancellationFailure();
+                target.completion.listenerFailed();
             }
             warnFailure(LOGGER, "Future listener dispatch failed with", failure);
         }

@@ -348,9 +348,16 @@ count successful publications through Guava callbacks and signal readiness on th
 last success. The first snapshot failure completes the barrier with its original
 cause. The callbacks share a counter so the barrier retains only the count and
 its outcome. This also keeps snapshot failures out of Guava's aggregate diagnostics.
-Collect the complete list in input order only on internal request. Its future MUST retain a
-stable identity and ignore cancellation. The list is read-only and preserves the original
-observation objects. The [explicit exit wait](task-termination-and-scope.md#exit-wait)
+
+The first internal request for the complete list subscribes independently to the
+same observation futures. This keeps list callbacks at their own registration point
+in the delivery order. A direct listener throwing an `Error` can interrupt delivery
+to later listeners, including the cleanup barrier. A fresh subscription still reads
+each already published observation immediately.
+
+The list future MUST retain a stable identity and ignore cancellation. The list is
+read-only and preserves the original observation objects in input order.
+The [explicit exit wait](task-termination-and-scope.md#exit-wait)
 must cover that future because listeners building it may run after the lightweight
 barrier. Waiting for the same lazy list at synchronous exit would still incur collection
 cost. Reusing its snapshots unchanged would lose the public attribution correction.
