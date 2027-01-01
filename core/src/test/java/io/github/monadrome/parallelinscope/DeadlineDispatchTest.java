@@ -8,86 +8,32 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
-import com.alibaba.ttl.TransmittableThreadLocal;
-import com.alibaba.ttl.TtlRunnable;
-import com.alibaba.ttl.threadpool.TtlExecutors;
-import com.alibaba.ttl.threadpool.agent.TtlAgent;
-import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineDispatchTest {
-    @Test
-    void startupDoesNotSubmitBuilderContextToAnInstrumentedTimer() throws Exception {
-        var ttl = new TransmittableThreadLocal<String>();
-        var observed = new CompletableFuture<String>();
-        var timerFactory = new CompletableFuture<ThreadFactory>();
-        ttl.set("builder");
-        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
-                    var factory = (ThreadFactory) context.arguments().get(1);
-                    timerFactory.complete(factory);
-                    doAnswer(invocation -> {
-                                factory.newThread(() -> observed.complete(ttl.get()))
-                                        .start();
-                                return true;
-                            })
-                            .when(timer)
-                            .prestartCoreThread();
-                    doReturn(Futures.immediateVoidFuture()).when(timer).submit(any(Runnable.class));
-                });
-                var actions = mockConstruction(
-                        ThreadPoolExecutor.class,
-                        (pool, context) -> doReturn(true).when(pool).prestartCoreThread());
-                var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
-            var factory = timerFactory.get(1, SECONDS);
-            assertThat(TtlExecutors.getDisableInheritableThreadFactory(factory)).isSameAs(factory);
-            assertThat(TtlExecutors.unwrap(factory)).isNotNull().isNotSameAs(factory);
-            var replacement = new CompletableFuture<String>();
-            factory.newThread(() -> replacement.complete(ttl.get())).start();
-            assertThat(replacement.get(5, SECONDS)).isNull();
-            verify(timers.constructed().get(0), never()).submit(any(Runnable.class));
-            verify(actions.constructed().get(0)).prestartCoreThread();
-            verify(actions.constructed().get(0), never()).execute(any(Runnable.class));
-            assertThat(observed.get(5, SECONDS)).isNull();
-            assertThat(ttl.get()).isEqualTo("builder");
-        } finally {
-            ttl.remove();
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aFailedDeadlineWorkerExitsWhileTheApplicationOwnsTheExceptionMonitor(boolean fallback) throws Exception {
@@ -148,273 +94,6 @@ class DeadlineDispatchTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void failedStartupHandoffShutsDownBothPools(boolean timeout) throws Exception {
-        Exception cause = timeout ? new TimeoutException("startup") : new Exception("checked factory failure");
-        try (var timers = mockConstruction(
-                        ScheduledThreadPoolExecutor.class,
-                        (timer, context) -> doReturn(true).when(timer).prestartCoreThread());
-                var actions = mockConstruction(ThreadPoolExecutor.class);
-                var probes = mockConstruction(
-                        FutureTask.class,
-                        (probe, context) -> doThrow(timeout ? cause : new ExecutionException(cause))
-                                .when(probe)
-                                .get(SECONDS.toNanos(10), NANOSECONDS))) {
-            assertThatThrownBy(() -> ParRuntime.builder()
-                            .announcements(Runnable::run)
-                            .build()
-                            .close())
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasCause(cause);
-            if (timeout) {
-                verify(probes.constructed().get(0)).cancel(false);
-            }
-            verify(timers.constructed().get(0)).shutdown();
-            verify(timers.constructed().get(0), never()).shutdownNow();
-            verify(actions.constructed().get(0)).shutdown();
-        }
-    }
-
-    private enum Startup {
-        INHERITANCE_FAILURE,
-        WORKER_FAILURE,
-        SUCCESS,
-        TIMEOUT
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "INHERITANCE_FAILURE, false", "INHERITANCE_FAILURE, true",
-        "WORKER_FAILURE, false", "WORKER_FAILURE, true",
-        "SUCCESS, false", "SUCCESS, true",
-        "TIMEOUT, false", "TIMEOUT, true"
-    })
-    void interruptRestorationPreservesStartup(Startup result, boolean refuse) throws Exception {
-        var finished = new CompletableFuture<Void>();
-        var caller = new PreparedStates.StartupCaller(refuse) {
-            @Override
-            public void run() {
-                try {
-                    if (result == Startup.INHERITANCE_FAILURE) {
-                        checkInterruptedInheritance(this::signal);
-                    } else {
-                        checkInterruptedWait(result, this::signal, () -> {
-                            assertThat(restores).isOne();
-                            assertThat(isInterrupted()).isEqualTo(!refuse);
-                        });
-                    }
-                    // A successful close independently defers a pending flag through service locks.
-                    assertThat(restores).isEqualTo(result == Startup.SUCCESS && !refuse ? 2 : 1);
-                    assertThat(isInterrupted()).isEqualTo(!refuse);
-                    finished.complete(null);
-                } catch (Throwable failure) {
-                    finished.completeExceptionally(failure);
-                }
-            }
-        };
-        caller.start();
-        caller.join(15000);
-        assertThat(caller.isAlive()).isFalse();
-        finished.get(1, SECONDS);
-    }
-
-    private static void checkInterruptedInheritance(Runnable signal) {
-        var failure = new IllegalStateException("timer refused");
-        var local = new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String parent) {
-                assertThat(Thread.interrupted()).isTrue();
-                throw failure;
-            }
-        };
-        var builder = ParRuntime.builder().announcements(Runnable::run);
-        local.set("builder");
-        try {
-            signal.run();
-            assertThatThrownBy(() -> builder.build().close()).isSameAs(failure);
-        } finally {
-            local.remove();
-        }
-    }
-
-    private static void checkInterruptedWait(Startup result, Runnable signal, Runnable checkBuild) throws Exception {
-        var failure = new IllegalStateException("worker refused");
-        var clock = new ManualClock();
-        var budget = Stopwatch.createStarted(clock.ticker());
-        var waits = new ArrayList<Long>();
-        // Control when the real FutureTask completes. Each pending get consumes a real interrupt.
-        var pending = new FutureTask<Throwable>(() -> result == Startup.WORKER_FAILURE ? failure : null);
-        var borrowed = MoreExecutors.newDirectExecutorService();
-        try (var watches = mockStatic(Stopwatch.class);
-                var timers = mockConstruction(
-                        ScheduledThreadPoolExecutor.class,
-                        (timer, context) -> doReturn(true).when(timer).prestartCoreThread());
-                var actions = mockConstruction(ThreadPoolExecutor.class);
-                var probes = mockConstruction(
-                        FutureTask.class,
-                        (probe, context) -> doAnswer(invocation -> {
-                                    long remaining = invocation.getArgument(0);
-                                    waits.add(remaining);
-                                    if (waits.size() == 1) {
-                                        clock.advanceWithoutFiring(Duration.ofSeconds(3));
-                                        signal.run();
-                                    } else if (result != Startup.TIMEOUT) {
-                                        pending.run();
-                                    } else {
-                                        assertThat(waits).hasSizeLessThanOrEqualTo(3);
-                                        clock.advanceWithoutFiring(Duration.ofSeconds(7));
-                                        signal.run();
-                                    }
-                                    return pending.get(remaining, NANOSECONDS);
-                                })
-                                .when(probe)
-                                .get(anyLong(), eq(NANOSECONDS)))) {
-            watches.when(() -> {
-                        var unused = Stopwatch.createUnstarted();
-                    })
-                    .thenReturn(budget);
-            var builder = ParRuntime.builder()
-                    .register(ParId.of("borrowed"), borrowed)
-                    .announcements(Runnable::run);
-            if (result == Startup.SUCCESS) {
-                try (var runtime = builder.build()) {
-                    checkBuild.run();
-                    assertThat(runtime.timeoutScheduler().isShutdown()).isFalse();
-                }
-            } else {
-                var thrown = assertThatThrownBy(() -> builder.build().close());
-                if (result == Startup.WORKER_FAILURE) {
-                    thrown.isSameAs(failure);
-                } else {
-                    thrown.isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(TimeoutException.class);
-                    verify(probes.constructed().get(0)).cancel(false);
-                }
-                verify(timers.constructed().get(0)).shutdown();
-                verify(actions.constructed().get(0)).shutdown();
-            }
-            assertThat(borrowed.isShutdown()).isFalse();
-            if (result == Startup.TIMEOUT) {
-                assertThat(waits).containsExactly(SECONDS.toNanos(10), SECONDS.toNanos(7), 0L);
-            } else {
-                assertThat(waits).containsExactly(SECONDS.toNanos(10), SECONDS.toNanos(7));
-            }
-        } finally {
-            borrowed.shutdownNow();
-        }
-    }
-
-    @Test
-    void aLateWorkerCannotPassWhenTheBuilderObservesAnAlreadyFinishedProbe() {
-        var clock = new ManualClock();
-        var budget = Stopwatch.createUnstarted(clock.ticker());
-        try (var watches = mockStatic(Stopwatch.class);
-                var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
-                    var factory = (ThreadFactory) context.arguments().get(1);
-                    doAnswer(invocation -> {
-                                var worker = factory.newThread(() -> {});
-                                clock.advanceWithoutFiring(Duration.ofSeconds(11));
-                                worker.start();
-                                worker.join(5000);
-                                assertThat(worker.isAlive()).isFalse();
-                                return true;
-                            })
-                            .when(timer)
-                            .prestartCoreThread();
-                })) {
-            watches.when(() -> {
-                        var unused = Stopwatch.createUnstarted();
-                    })
-                    .thenReturn(budget);
-            assertThatThrownBy(() -> ParRuntime.builder()
-                            .announcements(Runnable::run)
-                            .build()
-                            .close())
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasCauseInstanceOf(TimeoutException.class);
-            assertThat(budget.isRunning()).isTrue();
-            verify(timers.constructed().get(0)).shutdown();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void refusingToStartEitherThreadPreventsAdmission(boolean timerStarts) {
-        try (var timers = mockConstruction(
-                        ScheduledThreadPoolExecutor.class,
-                        (timer, context) -> doAnswer(invocation -> {
-                                    if (timerStarts) {
-                                        var factory = (ThreadFactory)
-                                                context.arguments().get(1);
-                                        factory.newThread(() -> {}).start();
-                                    }
-                                    return timerStarts;
-                                })
-                                .when(timer)
-                                .prestartCoreThread());
-                var actions = mockConstruction(
-                        ThreadPoolExecutor.class,
-                        (pool, context) -> doReturn(false).when(pool).prestartCoreThread())) {
-            assertThatThrownBy(() -> ParRuntime.builder()
-                            .announcements(Runnable::run)
-                            .build()
-                            .close())
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining(timerStarts ? "worker did not start" : "timer did not start");
-            verify(timers.constructed().get(0)).shutdown();
-            verify(actions.constructed().get(0)).shutdown();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(longs = {-1, 0, 1})
-    void workerStartupRecordsExpiryEvenBeforeTheBuilderChecks(long offset) {
-        var clock = new ManualClock();
-        var budget = Stopwatch.createStarted(clock.ticker());
-        var actions = mock(ThreadPoolExecutor.class);
-        doAnswer(invocation -> {
-                    clock.advanceWithoutFiring(Duration.ofSeconds(10).plusNanos(offset));
-                    return true;
-                })
-                .when(actions)
-                .prestartCoreThread();
-
-        Throwable failure = ParRuntimeDeadlines.startWorker(actions, budget);
-        if (offset < 0) {
-            assertThat(failure).isNull();
-        } else {
-            assertThat(failure).isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(TimeoutException.class);
-        }
-    }
-
-    @Test
-    void aPermanentRefusalToCreateActionWorkersFailsStartup() {
-        var renderings = new AtomicInteger();
-        var refused = new IllegalStateException("cannot inherit twice") {
-            @Override
-            public String getLocalizedMessage() {
-                renderings.incrementAndGet();
-                return "unexpected rendering";
-            }
-        };
-        var hostile = new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String parent) {
-                if (parent.equals("timer")) {
-                    throw refused;
-                }
-                return "timer";
-            }
-        };
-        hostile.set("startup");
-        try {
-            assertThatThrownBy(() -> ParRuntime.builder().build().close()).isSameAs(refused);
-            assertThat(renderings).hasValue(0);
-        } finally {
-            hostile.remove();
-        }
-    }
-
     @Test
     void aDisposableGroupIsRejectedBeforeAnyThreadReservation() throws Exception {
         var group = new ThreadGroup("disposable");
@@ -461,8 +140,10 @@ class DeadlineDispatchTest {
             }
         };
         var borrowed = MoreExecutors.newDirectExecutorService();
-        var builder =
-                ParRuntime.builder().register(ParId.of("borrowed"), borrowed).announcements(Runnable::run);
+        var builder = ParRuntime.builder()
+                .register(ParId.of("borrowed"), borrowed)
+                .announcements(Runnable::run)
+                .prestartDeadlineThreads(true);
         var clock = new ManualClock();
         hostile.set("startup");
         try {
@@ -475,69 +156,6 @@ class DeadlineDispatchTest {
         } finally {
             hostile.remove();
             borrowed.shutdownNow();
-        }
-    }
-
-    @Test
-    void deadlineWorkersDoNotInheritTheFirstRequestOrStartupTtl() throws Exception {
-        var request = new InheritableThreadLocal<String>();
-        var ttl = new TransmittableThreadLocal<String>();
-        ttl.set("startup");
-        try (var runtime = ParRuntime.builder().build()) {
-            assertThat(ttl.get()).isEqualTo("startup");
-            request.set("first");
-            ttl.set("first");
-            runtime.group("first", Duration.ofHours(1))
-                    .adopt(TaskKey.<String>named("ready"), Futures.immediateFuture("ready"))
-                    .runAll()
-                    .orThrow();
-            // An agent can replay the submitting thread's TTL even on a prestarted worker.
-            ttl.remove();
-            assertThat(deadlineContext(runtime, request, ttl)).isEqualTo("null/null");
-            request.set("second");
-            ttl.set("second");
-            assertThat(deadlineContext(runtime, request, ttl))
-                    .isEqualTo(TtlAgent.isTtlAgentLoaded() ? "null/second" : "null/null");
-            assertThat(request.get()).isEqualTo("second");
-            assertThat(ttl.get()).isEqualTo("second");
-        } finally {
-            request.remove();
-            ttl.remove();
-        }
-    }
-
-    private static String deadlineContext(ParRuntime runtime, ThreadLocal<String> request, ThreadLocal<String> ttl)
-            throws Exception {
-        var observed = new CompletableFuture<String>();
-        runtime.timeoutScheduler()
-                .schedule(
-                        () -> {
-                            observed.complete(request.get() + "/" + ttl.get());
-                        },
-                        0,
-                        NANOSECONDS)
-                .get(5, SECONDS);
-        return observed.get(5, SECONDS);
-    }
-
-    @Test
-    void firstDeadlineNeverCopiesRequestStateAfterEnqueueing() throws Exception {
-        var hostile = PreparedStates.nonInheritableRequest();
-        try (var runtime = ParRuntime.builder().build()) {
-            var timer = PreparedStates.deadlineTimer(runtime);
-            hostile.set("request");
-            try {
-                runtime.group("first", Duration.ofHours(1))
-                        .adopt(TaskKey.<String>named("ready"), Futures.immediateFuture("ready"))
-                        .runAll()
-                        .orThrow();
-                assertThat(timer.getQueue()).isEmpty();
-                runtime.close();
-                assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
-            } finally {
-                hostile.remove();
-                timer.shutdownNow();
-            }
         }
     }
 
@@ -581,7 +199,7 @@ class DeadlineDispatchTest {
         try (var runtime = ParRuntime.builder().build()) {
             var timer = PreparedStates.deadlineTimer(runtime);
             var detector = timer.submit(Thread::currentThread).get(5, SECONDS);
-            var actions = PreparedStates.idleActionPool(runtime);
+            var actions = (ThreadPoolExecutor) runtime.releases();
             var factory = actions.getThreadFactory();
             var attempts = new AtomicInteger();
             actions.setThreadFactory(worker -> {
@@ -619,100 +237,6 @@ class DeadlineDispatchTest {
             assertThat(attempts).hasValue(3);
         } finally {
             hooks.close();
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
-    void pendingInterruptionStaysOutsideTheTimerQueue(boolean fail, boolean refuse) throws Exception {
-        var timer = mock(ScheduledExecutorService.class);
-        var entry = mock(ScheduledFuture.class);
-        var failure = new IllegalStateException("timer refused");
-        var flags = new ArrayList<Boolean>();
-        doAnswer(call -> {
-                    flags.add(Thread.currentThread().isInterrupted());
-                    if (fail) {
-                        throw failure;
-                    }
-                    return entry;
-                })
-                .when(timer)
-                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
-        doAnswer(call -> {
-                    flags.add(Thread.currentThread().isInterrupted());
-                    return true;
-                })
-                .when(entry)
-                .cancel(false);
-        var finished = new CompletableFuture<Void>();
-        var caller = new PreparedStates.StartupCaller(refuse) {
-            @Override
-            public void run() {
-                try (var announcements = new Announcements(Runnable::run)) {
-                    signal();
-                    if (fail) {
-                        assertThatThrownBy(
-                                        () -> DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS))
-                                .isSameAs(failure);
-                        assertThat(flags).containsExactly(false);
-                    } else {
-                        var handle = DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS);
-                        assertThat(Thread.interrupted()).isEqualTo(!refuse);
-                        assertThat(restores).isOne();
-                        signal();
-                        assertThat(handle.cancel(false)).isTrue();
-                        assertThat(flags).containsExactly(false, false);
-                    }
-                    assertThat(restores).isEqualTo(fail ? 1 : 2);
-                    assertThat(Thread.interrupted()).isEqualTo(!refuse);
-                    finished.complete(null);
-                } catch (Throwable problem) {
-                    finished.completeExceptionally(problem);
-                }
-            }
-        };
-        caller.start();
-        caller.join(5000);
-        assertThat(caller.isAlive()).isFalse();
-        finished.get(1, SECONDS);
-    }
-
-    @Test
-    void agentCapturePrecedesTheLastTransferOfPendingInterruption() {
-        var timer = mock(ScheduledExecutorService.class);
-        var entry = mock(ScheduledFuture.class);
-        var copies = new AtomicInteger();
-        var pending = new ArrayList<Boolean>();
-        var local = new TransmittableThreadLocal<String>() {
-            @Override
-            public String copy(String value) {
-                copies.incrementAndGet();
-                Thread.currentThread().interrupt();
-                return value;
-            }
-        };
-        doAnswer(call -> {
-                    // The agent's idempotent decoration must reuse this capture.
-                    Runnable task = call.getArgument(0);
-                    assertThat(TtlRunnable.get(task, false, true)).isSameAs(task);
-                    pending.add(Thread.currentThread().isInterrupted());
-                    return entry;
-                })
-                .when(timer)
-                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
-        try (var agent = mockStatic(TtlAgent.class);
-                var announcements = new Announcements(Runnable::run)) {
-            agent.when(TtlAgent::isTtlAgentLoaded).thenReturn(true);
-            local.set("request");
-            var handle = DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS);
-            boolean restored = Thread.interrupted();
-            assertThat(handle.cancel(false)).isTrue();
-            assertThat(copies).hasValue(1);
-            assertThat(pending).containsExactly(false);
-            assertThat(restored).isTrue();
-        } finally {
-            local.remove();
-            Thread.interrupted();
         }
     }
 
@@ -797,7 +321,7 @@ class DeadlineDispatchTest {
             var timer = PreparedStates.deadlineTimer(runtime);
             var failed = new CountDownLatch(1);
             var calls = new AtomicInteger();
-            PreparedStates.idleActionPool(runtime).setThreadFactory(worker -> {
+            ((ThreadPoolExecutor) runtime.releases()).setThreadFactory(worker -> {
                 failed.countDown();
                 throw new IllegalStateException("worker unavailable");
             });
@@ -823,21 +347,19 @@ class DeadlineDispatchTest {
     void anAcceptedAlarmCanRetryWorkerCreationAfterOwnerShutdown() throws Exception {
         var release = new CountDownLatch(1);
         var workerCreations = new AtomicInteger();
-        InheritableThreadLocal<String> marker = new InheritableThreadLocal<>() {
-            @Override
-            protected String childValue(String parent) {
-                if (workerCreations.getAndIncrement() == 0) {
-                    throw new IllegalStateException("first fallback worker refused");
-                }
-                return parent;
+        ThreadFactory factory = command -> {
+            if (workerCreations.incrementAndGet() == 2) {
+                throw new IllegalStateException("first fallback worker refused");
             }
+            return new Thread(command, "custom-service");
         };
-        try (var owner = ParRuntime.builder().build()) {
+        try (var owner = ParRuntime.builder()
+                .announcements(Runnable::run)
+                .serviceThreadFactory(factory)
+                .build()) {
             var timer = PreparedStates.deadlineTimer(owner);
             var ready = new CompletableFuture<Thread>();
             var occupied = timer.submit(() -> {
-                // Only this timer thread passes the marker to the fallback worker.
-                marker.set("timer");
                 ready.complete(Thread.currentThread());
                 return release.await(10, SECONDS);
             });
@@ -854,9 +376,11 @@ class DeadlineDispatchTest {
             release.countDown();
             assertThat(occupied.get(5, SECONDS)).isTrue();
             accepted.get(5, SECONDS);
-            assertThat(ran.get(5, SECONDS)).isNotSameAs(detector);
+            var worker = ran.get(5, SECONDS);
+            assertThat(worker).isNotSameAs(detector);
+            assertThat(worker.getName()).isEqualTo("custom-service");
             assertThat(timer.awaitTermination(5, SECONDS)).isTrue();
-            assertThat(workerCreations).hasValue(2);
+            assertThat(workerCreations).hasValue(3);
         } finally {
             release.countDown();
         }

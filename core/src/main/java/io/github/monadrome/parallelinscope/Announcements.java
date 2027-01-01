@@ -2,7 +2,6 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-import com.alibaba.ttl.threadpool.TtlExecutors;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import java.util.concurrent.Executor;
@@ -11,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One runtime-owned daemon for diagnostic records. It never runs deadlines, releases or user
+ * One runtime-owned worker for diagnostic records. It never runs deadlines, releases or user
  * tasks. Passing a record directly to the waiting worker avoids executor instrumentation that
  * could capture request state or call an application copier on the synchronous caller.
  */
@@ -22,10 +21,7 @@ final class Announcements implements AutoCloseable {
     /** An injected executor keeps ownership of its own lifecycle. */
     Announcements(Executor delivery) {
         checkNotNull(delivery, "delivery cannot be null");
-        this.delivery = command -> ParRuntimeInterrupt.preserve(ignored -> {
-            delivery.execute(command);
-            return null;
-        });
+        this.delivery = command -> ParRuntimeInterrupt.preserve(() -> delivery.execute(command));
         this.retire = () -> {};
     }
 
@@ -35,11 +31,6 @@ final class Announcements implements AutoCloseable {
     }
 
     static Announcements isolated() {
-        return ParRuntimeInterrupt.preserve(Announcements::isolated);
-    }
-
-    /** Share the builder's interrupt record with the next service started on this thread. */
-    static Announcements isolated(ParRuntimeInterrupt caller) {
         ThreadGroup group = Thread.currentThread().getThreadGroup();
         // On older JDKs a failing childValue can strand a reservation in a disposable group.
         if (group.isDaemon()) {
@@ -47,33 +38,29 @@ final class Announcements implements AutoCloseable {
             disabled.close();
             return new Announcements(disabled);
         }
-        return isolated(
-                command -> {
-                    Thread worker = new Thread(group, command, "ParRuntime-announcements");
-                    worker.setDaemon(true);
-                    return worker;
-                },
-                caller);
+        return isolated(command -> {
+            Thread worker = new Thread(group, command, "ParRuntime-announcements");
+            worker.setDaemon(true);
+            return worker;
+        });
     }
 
     /** Start at the composition root. A refused start disables delivery for this runtime. */
-    static Announcements isolated(ThreadFactory daemons) {
-        return ParRuntimeInterrupt.preserve(caller -> isolated(daemons, caller));
-    }
-
-    private static Announcements isolated(ThreadFactory daemons, ParRuntimeInterrupt caller) {
+    static Announcements isolated(ThreadFactory factory) {
         Channel channel = new Channel();
         Announcements announcements = new Announcements(channel);
         try {
-            ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(caller.observingCopies(daemons));
-            caller.observe();
-            workers.newThread(channel::run).start();
+            Thread worker = factory.newThread(channel::run);
+            if (worker == null) {
+                channel.close();
+            } else {
+                worker.start();
+            }
         } catch (Throwable refused) {
-            caller.recordFailure(refused);
             channel.close();
-        } finally {
-            // TTL restoration runs after the inner factory returns and before executor inspection.
-            caller.observe();
+            if (refused instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
         }
         return announcements;
     }

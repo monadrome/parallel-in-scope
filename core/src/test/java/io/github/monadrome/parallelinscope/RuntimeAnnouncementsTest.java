@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
-import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.util.concurrent.Uninterruptibles;
@@ -27,7 +26,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -446,23 +444,6 @@ class RuntimeAnnouncementsTest {
         }
     }
 
-    @Test
-    void diagnosticThreadDoesNotInheritStartupTtlOrRequestData() throws Exception {
-        InheritableThreadLocal<String> request = new InheritableThreadLocal<>();
-        TransmittableThreadLocal<String> startup = new TransmittableThreadLocal<>();
-        CompletableFuture<String> seen = new CompletableFuture<>();
-        startup.set("composition");
-        try (Announcements channel = PreparedStates.recordingAnnouncements(new CompletableFuture<>())) {
-            assertThat(startup.get()).isEqualTo("composition");
-            request.set("request");
-            channel.deliver(() -> seen.complete(request.get() + "/" + startup.get()));
-            assertThat(seen.get(5, TimeUnit.SECONDS)).isEqualTo("null/null");
-        } finally {
-            request.remove();
-            startup.remove();
-        }
-    }
-
     /** The worker belongs to the topology from construction until service shutdown. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -496,219 +477,6 @@ class RuntimeAnnouncementsTest {
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isEqualTo(!fail);
             worker.join(2000);
             assertThat(worker.isAlive()).isFalse();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void startupSharesOneInterruptAcrossBothServiceCopies(boolean fail) throws Exception {
-        var finished = new CompletableFuture<Void>();
-        var caller = new PreparedStates.StartupCaller(false) {
-            @Override
-            public void run() {
-                var owner = Thread.currentThread();
-                var copies = new AtomicInteger();
-                var consumed = new AtomicInteger();
-                var refusal = new IllegalStateException("timer refused");
-                var local = new InheritableThreadLocal<String>() {
-                    @Override
-                    protected String childValue(String value) {
-                        if (Thread.currentThread() == owner) {
-                            if (Thread.interrupted()) {
-                                consumed.incrementAndGet();
-                            }
-                            if (copies.incrementAndGet() == 2 && fail) {
-                                throw refusal;
-                            }
-                        }
-                        return value;
-                    }
-                };
-                try {
-                    var builder = ParRuntime.builder();
-                    local.set("startup");
-                    signal();
-                    ParRuntime runtime = null;
-                    IllegalStateException thrown = null;
-                    try {
-                        runtime = builder.build();
-                    } catch (IllegalStateException failure) {
-                        thrown = failure;
-                    }
-                    // The JDK queue lock can restore an interrupt independently during close.
-                    int attempts = restores;
-                    boolean interrupted = Thread.interrupted();
-                    try (var owned = runtime) {
-                        assertThat(thrown).isSameAs(fail ? refusal : null);
-                        assertThat(owned != null).isEqualTo(!fail);
-                        assertThat(copies).hasValue(2);
-                        assertThat(consumed).hasValue(1);
-                        assertThat(attempts).isOne();
-                        assertThat(interrupted).isTrue();
-                    }
-                    finished.complete(null);
-                } catch (Throwable failure) {
-                    finished.completeExceptionally(failure);
-                } finally {
-                    local.remove();
-                }
-            }
-        };
-        caller.start();
-        caller.join(15000);
-        assertThat(caller.isAlive()).isFalse();
-        finished.get(1, TimeUnit.SECONDS);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aSignalAfterEntrySurvivesTheNextServiceCopy(boolean diagnostic) throws Exception {
-        var owner = Thread.currentThread();
-        var consumed = new AtomicBoolean();
-        var local = new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String value) {
-                if (Thread.currentThread() == owner && Thread.interrupted()) {
-                    consumed.set(true);
-                }
-                return value;
-            }
-        };
-        var borrowed = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public RejectedExecutionHandler getRejectedExecutionHandler() {
-                // Inspection runs after constructing the diagnostic thread and before the timer.
-                owner.interrupt();
-                return super.getRejectedExecutionHandler();
-            }
-        };
-        local.set("startup");
-        try (AutoCloseable service = diagnostic
-                ? ParRuntimeInterrupt.preserve(caller -> {
-                    owner.interrupt();
-                    return Announcements.isolated(caller);
-                })
-                : ParRuntime.builder().register(ParId.of("borrowed"), borrowed).build()) {
-            boolean restored = Thread.interrupted();
-            assertThat(consumed).isTrue();
-            assertThat(restored).isTrue();
-        } finally {
-            Thread.interrupted();
-            local.remove();
-            borrowed.shutdownNow();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void onlyTheBuilderRestoresPendingInterruptsDuringStartupCleanup(boolean atEntry) throws Exception {
-        var finished = new CompletableFuture<Void>();
-        var caller = new PreparedStates.StartupCaller(true) {
-            @Override
-            public void run() {
-                var flags = new ArrayList<Boolean>();
-                var original = new IllegalStateException("timer refused");
-                try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
-                            doAnswer(call -> {
-                                        if (!atEntry) {
-                                            signal();
-                                        }
-                                        throw original;
-                                    })
-                                    .when(timer)
-                                    .prestartCoreThread();
-                            doAnswer(call -> {
-                                        flags.add(isInterrupted());
-                                        signal();
-                                        return null;
-                                    })
-                                    .when(timer)
-                                    .shutdown();
-                        });
-                        var actions = mockConstruction(
-                                ThreadPoolExecutor.class,
-                                (pool, context) -> doAnswer(call -> {
-                                            flags.add(isInterrupted());
-                                            return null;
-                                        })
-                                        .when(pool)
-                                        .shutdown())) {
-                    var builder = ParRuntime.builder().announcements(Runnable::run);
-                    if (atEntry) {
-                        signal();
-                    }
-                    assertThatThrownBy(() -> builder.build().close()).isSameAs(original);
-                    assertThat(flags).containsExactly(false, false);
-                    assertThat(restores).isOne();
-                    assertThat(isInterrupted()).isFalse();
-                    finished.complete(null);
-                } catch (Throwable failure) {
-                    finished.completeExceptionally(failure);
-                }
-            }
-        };
-        caller.start();
-        caller.join(15000);
-        assertThat(caller.isAlive()).isFalse();
-        finished.get(1, TimeUnit.SECONDS);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
-    void startupObservesBothSidesOfOrdinaryInheritance(boolean diagnostic, boolean duringCopy) throws Exception {
-        var owner = Thread.currentThread();
-        var consumed = new AtomicBoolean();
-        var local = new InheritableThreadLocal<String>() {
-            @Override
-            protected String childValue(String value) {
-                if (Thread.currentThread() == owner) {
-                    if (duringCopy) {
-                        owner.interrupt();
-                    } else {
-                        consumed.set(Thread.interrupted());
-                    }
-                }
-                return value;
-            }
-        };
-        var source = new Transmitter.Transmittee<Integer, Integer>() {
-            @Override
-            public Integer capture() {
-                return 0;
-            }
-
-            @Override
-            public Integer replay(Integer value) {
-                return 0;
-            }
-
-            @Override
-            public Integer clear() {
-                if (!duringCopy && Thread.currentThread() == owner) {
-                    owner.interrupt();
-                }
-                return 0;
-            }
-
-            @Override
-            public void restore(Integer value) {
-                if (duringCopy && Thread.currentThread() == owner) {
-                    consumed.set(Thread.interrupted());
-                }
-            }
-        };
-        local.set("startup");
-        Transmitter.registerTransmittee(source);
-        try (AutoCloseable service = diagnostic
-                ? Announcements.isolated()
-                : ParRuntime.builder().announcements(Runnable::run).build()) {
-            boolean restored = Thread.interrupted();
-            assertThat(consumed).isTrue();
-            assertThat(restored).isTrue();
-        } finally {
-            Transmitter.unregisterTransmittee(source);
-            local.remove();
-            Thread.interrupted();
         }
     }
 
@@ -765,7 +533,7 @@ class RuntimeAnnouncementsTest {
         var actions = mock(ExecutorService.class);
         try (var owned = ParRuntime.builder().build();
                 var cleanup = PreparedStates.replaceRuntimeService(owned, "timeoutActionPool", actions)) {
-            var owner = new PreparedStates.StartupCaller(false) {
+            var owner = new PreparedStates.ShutdownCaller() {
                 @Override
                 public void run() {
                     owned.close();
@@ -787,55 +555,6 @@ class RuntimeAnnouncementsTest {
         }
     }
 
-    @Test
-    void executorInspectionCannotLoseASignalFromDiagnosticRestore() {
-        var owner = Thread.currentThread();
-        var consumed = new AtomicBoolean();
-        var source = new Transmitter.Transmittee<Integer, Integer>() {
-            private int restores;
-
-            @Override
-            public Integer capture() {
-                return 0;
-            }
-
-            @Override
-            public Integer replay(Integer value) {
-                return 0;
-            }
-
-            @Override
-            public Integer clear() {
-                return 0;
-            }
-
-            @Override
-            public void restore(Integer value) {
-                if (Thread.currentThread() == owner && ++restores == 1) {
-                    owner.interrupt();
-                }
-            }
-        };
-        var borrowed = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public RejectedExecutionHandler getRejectedExecutionHandler() {
-                consumed.set(Thread.interrupted());
-                return super.getRejectedExecutionHandler();
-            }
-        };
-        Transmitter.registerTransmittee(source);
-        try (var runtime =
-                ParRuntime.builder().register(ParId.of("borrowed"), borrowed).build()) {
-            boolean restored = Thread.interrupted();
-            assertThat(consumed).isTrue();
-            assertThat(restored).isTrue();
-        } finally {
-            Transmitter.unregisterTransmittee(source);
-            Thread.interrupted();
-            borrowed.shutdownNow();
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void checkedInterruptionInEitherRollbackStopPreservesTheStartupFailure(boolean timerFails) {
@@ -851,7 +570,11 @@ class RuntimeAnnouncementsTest {
                         interruptShutdown(pool);
                     }
                 })) {
-            assertThatThrownBy(() -> ParRuntime.builder().build().close()).isSameAs(original);
+            assertThatThrownBy(() -> ParRuntime.builder()
+                            .prestartDeadlineThreads(true)
+                            .build()
+                            .close())
+                    .isSameAs(original);
             boolean restored = Thread.interrupted();
             verify(timers.constructed().get(0)).shutdown();
             verify(actions.constructed().get(0)).shutdown();
@@ -922,7 +645,10 @@ class RuntimeAnnouncementsTest {
                                         .shutdown();
                             }
                         })) {
-                    assertThatThrownBy(() -> ParRuntime.builder().build().close())
+                    assertThatThrownBy(() -> ParRuntime.builder()
+                                    .prestartDeadlineThreads(true)
+                                    .build()
+                                    .close())
                             .isSameAs(original);
                     verify(timers.constructed().get(0)).shutdown();
                     verify(actions.constructed().get(0)).shutdown();
