@@ -426,8 +426,6 @@ registering a callback, the interrupt can arrive first.
 If startup fails during cancellation, the submitting thread can run any remaining
 `Checkpoints.onCancellation` callbacks before interrupting workers. Each registration
 runs at most once. Keep callbacks short and independent of the submitting thread.
-A cancellation callback may run without the registering task's TTL context. Capture
-any values it needs, such as the trace ID, when you register it.
 
 ### Read nested results inside an execution <a id="nested-reads"></a>
 
@@ -470,11 +468,7 @@ For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [bloc
 - When several tasks and the services they call need the same tenant ID, bind it once
   with [`ScopeLocal`](#scope-keys). You can [choose which keys a child inherits](#input-inheritance).
 - If an integration already reads a trace ID from `TransmittableThreadLocal` (TTL),
-  it can keep doing so. When you call `runAll()` or `raceK(k)`, the library captures
-  your thread's TTL separately as it prepares each task. Each task carries its own
-  snapshot, so the thread that [refills the window](#submission-window) or submits
-  the combine need not relay the context. The library replays the snapshot for the
-  task and restores the executing thread's prior bindings on exit.
+  it can keep doing so. The library captures TTL separately for each task it prepares.
   Filtering scope inputs with `inheritOnly` or `inheritNone` leaves TTL propagation unchanged.
 
 A request helper can configure a group or a batch before you declare work. Use

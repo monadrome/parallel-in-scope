@@ -392,13 +392,8 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 
 #### Why the scoped wrapper takes a single snapshot <a id="scoped-task-snapshot"></a>
 
-During submission preparation, `TaskSubmissions.CapturedTask` calls `Transmitter.capture()`
-once per task on the calling thread. The thread that [refills the window](sliding-window-refill.md)
-or submits a terminal combine hands off an already prepared future. Capturing at handoff
-could pick up the bindings of the thread that completed another task.
-
-`CapturedTask.call()` atomically takes and clears the snapshot on the first invocation,
-then calls TTL's `runCallableWithCaptured`. A competing or
+`TaskSubmissions.CapturedTask` calls `Transmitter.capture()` once per task. Its first caller takes
+and clears the snapshot atomically before invoking TTL's `runCallableWithCaptured`. A competing or
 later call fails with `IllegalStateException` before replay. TTL runs its hooks outside the scoped
 task and restores the worker's bindings even when user code throws. An empty snapshot still has
 work to do because it hides bindings present only on the worker. Sharing one snapshot across a

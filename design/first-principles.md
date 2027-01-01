@@ -62,10 +62,8 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
 - **Prefer explicit parameters, favor scoped bindings, and support transparent context propagation.**
   Pass a function's inputs directly. When several tasks and their callees need the
   same input, declare it once with a [`ScopeLocal` binding](task-group-lifecycle.md#scope-inputs).
-  Existing integrations can keep reading `TransmittableThreadLocal` (TTL) values.
-- **Bind TTL propagation to each business task.** The task carries
-  [its own snapshot](extension-and-wrapping.md#scoped-task-snapshot), so internal
-  scheduling threads need not relay the caller's context at each handoff.
+  Integrations that already read `TransmittableThreadLocal` (TTL) values can rely on
+  [per-task capture](extension-and-wrapping.md#scoped-task-snapshot).
 - All thread bindings (TTL and `TaskExecutionContext`) are stack-wise
   install/restore, covering normal, exceptional, cancelled, rejected, and inline paths.
 - No implicit state: no current-group ThreadLocal, no promise to propagate ordinary
