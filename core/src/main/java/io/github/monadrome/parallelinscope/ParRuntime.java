@@ -641,7 +641,7 @@ public final class ParRuntime implements AutoCloseable {
             } catch (Throwable failure) {
                 if (fromListener && !deadlinesStopped) {
                     warnShutdownFailure(
-                            announcements, failure, timerStopped ? null : shutdownActionsAfterTimerFailure(caller));
+                            announcements, failure, timerStopped ? null : deadlines.tryShutdownActions(caller));
                     announcements.close();
                     return;
                 }
@@ -666,20 +666,11 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    /** A completion listener can hand off only the type of a second failure. */
-    private @Nullable String shutdownActionsAfterTimerFailure(ParRuntimeInterrupt caller) {
-        try {
-            deadlines.shutdownActions(caller);
-            return null;
-        } catch (Throwable secondary) {
-            return secondary.getClass().getName();
-        }
-    }
-
     /** Offer failed service shutdowns together after both have been attempted. */
-    static void warnShutdownFailure(
-            Announcements announcements, Throwable failure, @Nullable String actionFailureType) {
+    static void warnShutdownFailure(Announcements announcements, Throwable failure, @Nullable Throwable actionFailure) {
         String type = failure.getClass().getName();
+        String actionFailureType =
+                actionFailure == null ? null : actionFailure.getClass().getName();
         // Both warnings share the last available slot. A separate offer could lose the second.
         announcements.deliver(() -> {
             try {

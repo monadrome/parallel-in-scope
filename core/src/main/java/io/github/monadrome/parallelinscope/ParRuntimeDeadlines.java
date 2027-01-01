@@ -28,7 +28,11 @@ final class ParRuntimeDeadlines {
     private final ExecutorService timeoutActionPool;
     final ScheduledExecutorService scheduler;
 
-    /** A borrowed clock needs neither a timer start nor an action worker at construction. */
+    /**
+     * An injected scheduler stays borrowed and bypasses prestart. For an owned scheduler,
+     * prestart starts the timer and one action worker in order. A failed start propagates
+     * after both pools have received a shutdown attempt.
+     */
     ParRuntimeDeadlines(
             @Nullable ScheduledExecutorService injected,
             Announcements announcements,
@@ -66,19 +70,20 @@ final class ParRuntimeDeadlines {
             dispatcher.startTimer();
             checkState(actions.prestartCoreThread(), "deadline worker did not start");
         } catch (Throwable failure) {
-            ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
-            Throwable timerFailure = stopAfterFailedStart(timer, caller);
-            Throwable actionFailure = stopAfterFailedStart(actions, caller);
-            caller.restore();
-            if (timerFailure != null) {
-                ParRuntime.warnShutdownFailure(
-                        announcements,
-                        timerFailure,
-                        actionFailure == null ? null : actionFailure.getClass().getName());
-            } else if (actionFailure != null) {
-                ParRuntime.warnShutdownFailure(announcements, actionFailure, null);
-            }
+            rollbackFailedStart(announcements);
             throw failure;
+        }
+    }
+
+    private void rollbackFailedStart(Announcements announcements) {
+        ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
+        Throwable timerFailure = tryShutdown(timerService, caller);
+        Throwable actionFailure = tryShutdownActions(caller);
+        caller.restore();
+        if (timerFailure != null) {
+            ParRuntime.warnShutdownFailure(announcements, timerFailure, actionFailure);
+        } else if (actionFailure != null) {
+            ParRuntime.warnShutdownFailure(announcements, actionFailure, null);
         }
     }
 
@@ -91,7 +96,13 @@ final class ParRuntimeDeadlines {
         }
     }
 
-    private static @Nullable Throwable stopAfterFailedStart(ExecutorService service, ParRuntimeInterrupt caller) {
+    /** Collect an action shutdown failure for joint reporting with a timer failure. */
+    @Nullable
+    Throwable tryShutdownActions(ParRuntimeInterrupt caller) {
+        return tryShutdown(timeoutActionPool, caller);
+    }
+
+    private static @Nullable Throwable tryShutdown(ExecutorService service, ParRuntimeInterrupt caller) {
         try {
             shutdown(service, caller);
             return null;
@@ -119,7 +130,10 @@ final class ParRuntimeDeadlines {
         return timeoutActionPool;
     }
 
-    /** Stop accepting alarms before retiring the workers that receive them. */
+    /**
+     * Stop accepting new alarms while preserving delivery of accepted ones.
+     * The caller restores any deferred interruption after cleanup.
+     */
     void shutdownTimer(ParRuntimeInterrupt caller) {
         shutdown(timerService, caller);
     }
@@ -143,7 +157,7 @@ final class ParRuntimeDeadlines {
     private static final class DispatchingScheduledExecutorService extends AbstractExecutorService
             implements ScheduledExecutorService {
         private final ScheduledExecutorService timer;
-        private final Supplier<Boolean> timerStarted;
+        private final Supplier<Boolean> memoizedTimerStartup;
         private final ExecutorService actions;
         private final ThreadFactory workers;
         private final Announcements announcements;
@@ -157,14 +171,14 @@ final class ParRuntimeDeadlines {
             // JDK scheduling enqueues before creating a worker. Serialize only the first
             // start so a concurrent caller cannot enqueue behind a failing factory.
             // A failed supplier is retried by the next caller. The timer never idles out.
-            this.timerStarted = Suppliers.memoize(() -> timer.prestartCoreThread() || timer.getPoolSize() > 0);
+            this.memoizedTimerStartup = Suppliers.memoize(() -> timer.prestartCoreThread() || timer.getPoolSize() > 0);
             this.actions = actions;
             this.workers = workers;
             this.announcements = announcements;
         }
 
         private void startTimer() {
-            if (!Boolean.TRUE.equals(timerStarted.get())) {
+            if (!Boolean.TRUE.equals(memoizedTimerStartup.get())) {
                 if (timer.isShutdown()) {
                     throw new RejectedExecutionException("timer scheduler is shut down");
                 }
