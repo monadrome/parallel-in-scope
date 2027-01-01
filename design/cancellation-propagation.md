@@ -368,7 +368,9 @@ Moving the thread to an ancestor would escape application ownership.
 
 The timer stays alive while idle. The initial action worker can service
 later alarms and ages out with the cached pool. The builder MUST preserve
-interruption across thread creation and the worker wait. Record interruptions
+interruption across thread creation and the worker wait. Use one record
+for diagnostic and deadline startup. Restoring between them lets a second
+copy consume the same flag and demand another restoration. Record interruptions
 consumed by the wait and restore the flag once on exit, including when a
 context copy consumed the entry flag. If a custom thread refuses restoration,
 the flag can stay clear. The refusal MUST NOT replace success, a startup
@@ -393,7 +395,7 @@ TTL capture and the retry policy for accepted alarms stay independent.
 
 Bind the factory to the checked thread group. On older JDKs a security
 manager can select a different group for the default factory. Check
-`modifyThread` before starting the timer. Denial at rollback can
+`modifyThread` before starting any owned service. Denial at rollback can
 otherwise leave the idle timer running with no runtime to close it.
 Applications must keep shutdown permissions available throughout the
 runtime's lifetime. A preflight cannot guarantee future permission.

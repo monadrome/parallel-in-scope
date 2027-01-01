@@ -86,7 +86,7 @@ public final class ParRuntime implements AutoCloseable {
     private final Announcements announcements;
     private final ParRuntimeDeadlines deadlines;
 
-    private ParRuntime(Builder builder) {
+    private ParRuntime(Builder builder, ParRuntimeInterrupt caller) {
         boolean timed = builder.timings || builder.lifecycle;
         statistics = builder.operations == null && !timed
                 ? null
@@ -96,8 +96,12 @@ public final class ParRuntime implements AutoCloseable {
         lifecycle = builder.lifecycle ? new ScopeLifecycleMetrics(stats()) : null;
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
         this.defaultId = builder.defaultId;
-        this.announcements =
-                builder.announcements != null ? new Announcements(builder.announcements) : Announcements.isolated();
+        if (builder.timeoutScheduler == null) {
+            ParRuntimeDeadlines.checkShutdownPermission();
+        }
+        this.announcements = builder.announcements != null
+                ? new Announcements(builder.announcements)
+                : Announcements.isolated(caller);
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -111,7 +115,7 @@ public final class ParRuntime implements AutoCloseable {
             }
             this.pars = builtPars.build();
             this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
-            this.deadlines = new ParRuntimeDeadlines(builder.timeoutScheduler, announcements);
+            this.deadlines = new ParRuntimeDeadlines(builder.timeoutScheduler, announcements, caller);
         } catch (Throwable failure) {
             cleanupAfterFailure(announcements::close);
             throw failure;
@@ -625,7 +629,8 @@ public final class ParRuntime implements AutoCloseable {
                 }
             } catch (Throwable failure) {
                 if (fromListener && !deadlinesStopped) {
-                    warnShutdownFailure(failure, timerStopped ? null : shutdownActionsAfterTimerFailure());
+                    warnShutdownFailure(
+                            announcements, failure, timerStopped ? null : shutdownActionsAfterTimerFailure());
                     announcements.close();
                     return;
                 }
@@ -658,7 +663,9 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    private void warnShutdownFailure(Throwable failure, @Nullable String actionFailureType) {
+    /** Offer failed service shutdowns together after both have been attempted. */
+    static void warnShutdownFailure(
+            Announcements announcements, Throwable failure, @Nullable String actionFailureType) {
         String type = failure.getClass().getName();
         // Both warnings share the last available slot. A separate offer could lose the second.
         announcements.deliver(() -> {
@@ -709,7 +716,7 @@ public final class ParRuntime implements AutoCloseable {
                         shutdownServicesWhenAdmissionsComplete(true, null, null);
                     } catch (Throwable failure) {
                         // An Error escaping a direct listener would skip later completion listeners.
-                        warnShutdownFailure(failure, null);
+                        warnShutdownFailure(announcements, failure, null);
                     }
                 },
                 MoreExecutors.directExecutor());
@@ -893,9 +900,10 @@ public final class ParRuntime implements AutoCloseable {
          * Build outside requests in a non-daemon thread group. TTL inheritance is disabled on
          * the timer. Ordinary {@link InheritableThreadLocal} values must be safe to copy
          * on both the builder and timer threads. A startup failure propagates to the caller.
-         * The worker wait continues through interruption within the same budget. On exit it
-         * restores the caller's interrupt flag. If a custom thread refuses restoration, the
-         * startup result still stands and the flag may remain clear.
+         * The worker wait continues through interruption within the same budget. On exit the
+         * builder restores interruption once across diagnostic and deadline service startup.
+         * If a custom thread refuses restoration, the startup result still stands and the
+         * flag may remain clear.
          *
          * @return a runtime bound to the registered application-owned executors
          * @throws IllegalStateException if built in a daemon thread group or the timer fails
@@ -910,7 +918,8 @@ public final class ParRuntime implements AutoCloseable {
             if (defaultId != null && !executors.containsKey(defaultId)) {
                 throw new IllegalArgumentException("default Par is not registered: " + defaultId);
             }
-            return new ParRuntime(this);
+            // Both services can consume the same entry signal while copying inherited values.
+            return ParRuntimeInterrupt.preserve(caller -> new ParRuntime(this, caller));
         }
     }
 }

@@ -77,8 +77,8 @@ one deadline timer and its first reusable worker. The timer stays alive
 when idle. The worker can retire. If either thread fails to start or
 the first worker misses its ten-second budget, `build()` fails. The
 budget starts after constructing the timer thread, before starting it.
-Interrupting the builder leaves that budget in place. The wait restores
-the interrupt flag on exit. If a custom thread refuses to set the flag,
+Interrupting the builder leaves that budget in place. The builder restores
+the interrupt flag once after starting or cleaning up both services. If a custom thread refuses to set the flag,
 `build()` still returns the runtime or reports the original startup failure.
 On older JDKs a security manager must allow `modifyThread` so the
 runtime can stop its pools. Registered executors remain yours to close.

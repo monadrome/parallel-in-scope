@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
-import java.util.function.Consumer;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /** Saves caller interruption across synchronous thread creation, context copying and startup waits. */
 final class ParRuntimeInterrupt {
@@ -13,10 +14,10 @@ final class ParRuntimeInterrupt {
      * escaping InterruptedException. A refused restore leaves the action's outcome intact.
      * The record belongs to this invocation and must stay on the calling thread.
      */
-    static void preserve(Consumer<ParRuntimeInterrupt> action) {
+    static <T extends @Nullable Object> T preserve(Function<ParRuntimeInterrupt, T> action) {
         ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
         try {
-            action.accept(caller);
+            return action.apply(caller);
         } catch (Throwable failure) {
             // A thread factory in another JVM language can throw a checked exception.
             caller.interrupted |= failure instanceof InterruptedException;

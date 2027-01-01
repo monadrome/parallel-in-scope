@@ -134,7 +134,9 @@
   Interruptions leave the budget intact. A custom thread that refuses
   to restore its interrupt flag can no longer mask the startup result.
   On older JDKs the builder also checks the pool shutdown permission
-  (`modifyThread`) before starting the timer.
+  (`modifyThread`) before starting any service. If startup fails,
+  secondary pool shutdown warnings use the diagnostic worker so a
+  blocked handler cannot delay rollback.
   Registered executors remain application-owned.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
