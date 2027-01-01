@@ -104,7 +104,7 @@ python3 scripts/report-orphans.py --base "$BASE"  # new candidates only
 | Planned release | [Release checks](operations.md#release-verification-questions) |
 | Site migration | [Migration deadline and comparison criteria](operations.md#site-migration) |
 | Performance or executor identity probes | [Measurement questions](../verification/benchmarks/README.md#measurement-questions) |
-| Reopening a deferred design or historical probe | [Deferred questions](../design/decision-log.md#deferred-questions) |
+| Reopening a deferred design or historical probe | [Deferred questions](../design/decision-log.md#deferred-questions) for design decisions and [historical probes](../design/decision-log.md#historical-probes) for experiment limitations |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
 
 ## Verification routes <a id="verification-routes"></a>
