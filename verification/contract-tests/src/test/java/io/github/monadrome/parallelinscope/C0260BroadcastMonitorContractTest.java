@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,6 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +24,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.LogRecord;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -29,16 +36,43 @@ import org.junit.jupiter.api.Test;
 class C0260BroadcastMonitorContractTest {
     private static final long WAIT_SECONDS = 10;
 
+    private static class Refusal extends Error {
+        private final AtomicBoolean rendered = new AtomicBoolean();
+
+        Refusal(String message) {
+            super(message);
+        }
+
+        @Override
+        public String getMessage() {
+            rendered.set(true);
+            return super.getMessage();
+        }
+
+        @Override
+        public String toString() {
+            rendered.set(true);
+            return super.toString();
+        }
+
+        @Override
+        public StackTraceElement[] getStackTrace() {
+            rendered.set(true);
+            return super.getStackTrace();
+        }
+    }
+
     @Test
     void requestAttemptsEveryInterruptWhileAllRefusalMonitorsAreHeld() throws Exception {
-        List<Error> refusals = List.of(
-                new Error("first worker refused"),
-                new Error("second worker refused"),
-                new Error("third worker refused"));
+        // Three distinct runtime types let the handler distinguish each refusal.
+        List<Refusal> refusals = List.of(
+                new Refusal("[private-0260] first") {},
+                new Refusal("[private-0260] second") {},
+                new Refusal("[private-0260] third") {});
         List<Throwable> existingEntries = List.of(
-                new IllegalStateException("first existing entry"),
-                new IllegalStateException("second existing entry"),
-                new IllegalStateException("third existing entry"));
+                new IllegalStateException("[private-0260] first existing entry"),
+                new IllegalStateException("[private-0260] second existing entry"),
+                new IllegalStateException("[private-0260] third existing entry"));
         for (int i = 0; i < refusals.size(); i++) {
             refusals.get(i).addSuppressed(existingEntries.get(i));
         }
@@ -46,6 +80,7 @@ class C0260BroadcastMonitorContractTest {
         CountDownLatch started = new CountDownLatch(refusals.size());
         CountDownLatch attempted = new CountDownLatch(refusals.size());
         CountDownLatch releaseWorkers = new CountDownLatch(1);
+        AtomicReference<Error> firstAttempt = new AtomicReference<>();
         AtomicBoolean refuseInterrupts = new AtomicBoolean();
         AtomicInteger nextWorker = new AtomicInteger();
 
@@ -63,6 +98,7 @@ class C0260BroadcastMonitorContractTest {
                 public void interrupt() {
                     if (refuseInterrupts.get() && Thread.currentThread() != this) {
                         if (recordedAttempt.compareAndSet(false, true)) {
+                            firstAttempt.compareAndSet(null, refusal);
                             attempted.countDown();
                         }
                         throw refusal;
@@ -117,39 +153,64 @@ class C0260BroadcastMonitorContractTest {
 
                 assertTrue(started.await(WAIT_SECONDS, SECONDS), "All three workers must start");
 
-                Future<Boolean> delivery;
+                List<LogRecord> warnings = new ArrayList<>();
                 synchronized (refusals.get(0)) {
                     synchronized (refusals.get(1)) {
                         synchronized (refusals.get(2)) {
                             refuseInterrupts.set(true);
-                            delivery = callers.submit(() -> request.set(Boolean.TRUE));
+                            Future<Boolean> delivery = callers.submit(() -> {
+                                Thread owner = Thread.currentThread();
+                                try (RuntimeWarnings capture = RuntimeWarnings.listen(record -> {
+                                    if (Thread.currentThread() == owner) {
+                                        warnings.add(record);
+                                    }
+                                })) {
+                                    return request.set(Boolean.TRUE);
+                                }
+                            });
                             assertTrue(
                                     attempted.await(WAIT_SECONDS, SECONDS),
                                     "All three workers must be reached while the error monitors are held");
+                            assertEquals(Boolean.TRUE, delivery.get(WAIT_SECONDS, SECONDS));
                         }
                     }
                 }
 
-                assertEquals(Boolean.TRUE, delivery.get(WAIT_SECONDS, SECONDS));
                 Throwable primary = escaped.get(WAIT_SECONDS, SECONDS);
                 assertTrue(
                         refusals.stream().anyMatch(refusal -> refusal == primary),
                         "The listener must escape with an original refusal");
 
-                Throwable[] report = primary.getSuppressed();
-                assertEquals(3, report.length);
-                for (int i = 0; i < refusals.size(); i++) {
-                    Error refusal = refusals.get(i);
-                    if (refusal == primary) {
-                        assertSame(existingEntries.get(i), report[0]);
-                    } else {
-                        assertTrue(
-                                report[1] == refusal || report[2] == refusal,
-                                "The other refusal must be directly suppressed");
-                        Throwable[] retained = refusal.getSuppressed();
-                        assertEquals(1, retained.length);
-                        assertSame(existingEntries.get(i), retained[0]);
+                assertSame(firstAttempt.get(), primary);
+                assertEquals(2, warnings.size());
+                Pattern names = Pattern.compile(refusals.stream()
+                        .map(refusal -> Pattern.quote(refusal.getClass().getName()))
+                        .collect(Collectors.joining("|", "\\b(?:", ")\\b")));
+                for (LogRecord warning : warnings) {
+                    assertThat(warning.getThrown()).isNull();
+                    if (warning.getParameters() != null) {
+                        assertThat(warning.getParameters()).noneMatch(Throwable.class::isInstance);
                     }
+                    String message = warning.getMessage();
+                    assertThat(warning.getLoggerName()).startsWith("io.github.monadrome.parallelinscope.");
+                    assertThat(message).doesNotContain("[private-0260]");
+                    Matcher type = names.matcher(message);
+                    assertTrue(type.find(), message);
+                    assertFalse(type.find(), message);
+                    assertThat(type.replaceAll(""))
+                            .containsPattern(
+                                    "(?i)\\b(?:cancel(?:s|led|ling|lation)?|interrupt(?:s|ed|ing|ion)?|abort(?:s|ed|ing)?|state[- ]listener)\\b");
+                }
+                for (int i = 0; i < refusals.size(); i++) {
+                    Refusal refusal = refusals.get(i);
+                    assertFalse(refusal.rendered.get(), "Cancellation must not render an application exception");
+                    Throwable[] retained = refusal.getSuppressed();
+                    assertEquals(1, retained.length);
+                    assertSame(existingEntries.get(i), retained[0]);
+                    assertThat(warnings)
+                            .filteredOn(record -> record.getMessage()
+                                    .contains(refusal.getClass().getName()))
+                            .hasSize(refusal == primary ? 0 : 1);
                 }
 
                 TaskGroupResult<Void> result = group.get(WAIT_SECONDS, SECONDS);

@@ -1,7 +1,7 @@
-// CONTRACT-TDD-020 | C-09 | One cancellation broadcast continues after refusals and preserves directly suppressed
-// Errors.
+// CONTRACT-TDD-020 | C-09 | A broadcast continues after refusals without modifying application exceptions.
 package io.github.monadrome.parallelinscope.consumer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,8 +18,7 @@ import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -32,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -40,14 +40,24 @@ class C0243CancellationBroadcastContractTest {
     private static final class RefusingThread extends Thread {
         private final int position;
         private final Error[] errors;
+        private final SecurityException runtimeRefusal;
+        private final AtomicReference<Error> first;
         private final AtomicBoolean armed;
         private final AtomicIntegerArray attempts;
 
         RefusingThread(
-                Runnable command, int position, Error[] errors, AtomicBoolean armed, AtomicIntegerArray attempts) {
+                Runnable command,
+                int position,
+                Error[] errors,
+                SecurityException runtimeRefusal,
+                AtomicReference<Error> first,
+                AtomicBoolean armed,
+                AtomicIntegerArray attempts) {
             super(command, "broadcast-worker-" + position);
             this.position = position;
             this.errors = errors;
+            this.runtimeRefusal = runtimeRefusal;
+            this.first = first;
             this.armed = armed;
             this.attempts = attempts;
         }
@@ -57,10 +67,11 @@ class C0243CancellationBroadcastContractTest {
             if (armed.get() && position < attempts.length()) {
                 attempts.incrementAndGet(position);
                 if (position < errors.length) {
+                    first.compareAndSet(null, errors[position]);
                     throw errors[position];
                 }
                 if (position == errors.length) {
-                    throw new SecurityException("runtime refusal");
+                    throw runtimeRefusal;
                 }
             }
             super.interrupt();
@@ -68,9 +79,59 @@ class C0243CancellationBroadcastContractTest {
     }
 
     @Test
+    @DisplayName("Every worker is attempted and the first escaping error retains only application history")
     void allWorkersAreAttemptedAndDistinctEscapingErrorsStayDirectlyAttached() throws Exception {
-        Error[] errors = {new AssertionError("one"), new AssertionError("two"), new AssertionError("three")};
-        Throwable existing = new IllegalStateException("existing suppression");
+        // Distinct types make a duplicated diagnostic distinguishable from a missing one.
+        AtomicBoolean rendered = new AtomicBoolean();
+        class Refusal extends AssertionError {
+            Refusal(String message) {
+                super(message);
+            }
+
+            @Override
+            public String getMessage() {
+                rendered.set(true);
+                return super.getMessage();
+            }
+
+            @Override
+            public String toString() {
+                rendered.set(true);
+                return super.toString();
+            }
+
+            @Override
+            public StackTraceElement[] getStackTrace() {
+                rendered.set(true);
+                return super.getStackTrace();
+            }
+        }
+        Error[] errors = {
+            new Refusal("[private-0243] worker one") {},
+            new Refusal("[private-0243] worker two") {},
+            new Refusal("[private-0243] worker three") {}
+        };
+        SecurityException runtimeRefusal = new SecurityException("[private-0243] runtime refusal") {
+            @Override
+            public String getMessage() {
+                rendered.set(true);
+                return super.getMessage();
+            }
+
+            @Override
+            public String toString() {
+                rendered.set(true);
+                return super.toString();
+            }
+
+            @Override
+            public StackTraceElement[] getStackTrace() {
+                rendered.set(true);
+                return super.getStackTrace();
+            }
+        };
+        AtomicReference<Error> first = new AtomicReference<>();
+        Throwable existing = new IllegalStateException("[private-0243] existing suppression");
         errors[1].addSuppressed(existing);
         AtomicBoolean armed = new AtomicBoolean();
         AtomicIntegerArray attempts = new AtomicIntegerArray(5);
@@ -108,7 +169,8 @@ class C0243CancellationBroadcastContractTest {
                         0,
                         TimeUnit.MILLISECONDS,
                         new LinkedBlockingQueue<Runnable>(),
-                        command -> new RefusingThread(command, threadIds.getAndIncrement(), errors, armed, attempts)) {
+                        command -> new RefusingThread(
+                                command, threadIds.getAndIncrement(), errors, runtimeRefusal, first, armed, attempts)) {
                     @Override
                     public void execute(Runnable command) {
                         super.execute(command);
@@ -141,7 +203,7 @@ class C0243CancellationBroadcastContractTest {
             assertTrue(running.await(5, TimeUnit.SECONDS));
             assertEquals(5, bodies.get());
             armed.set(true);
-            try {
+            try (BroadcastWarnings warnings = new BroadcastWarnings()) {
                 assertTrue(source.set(null));
                 TaskBatchResult<Integer> result = run.get(5, TimeUnit.SECONDS);
                 for (int index = 0; index < attempts.length(); index++) {
@@ -159,25 +221,27 @@ class C0243CancellationBroadcastContractTest {
                 Throwable primary = delivered.get();
                 assertNotNull(primary);
                 assertNotNull(deliveryThread.get());
-                Map<Throwable, Boolean> expected = new IdentityHashMap<>();
+                assertSame(Thread.currentThread(), deliveryThread.get());
+                assertEquals(
+                        CancellationReason.Kind.CANCELLED_BY_CALLER,
+                        result.termination().cancellationReason().kind());
+                assertSame(first.get(), primary);
+                assertEquals(0, errors[0].getSuppressed().length);
+                assertEquals(1, errors[1].getSuppressed().length);
+                assertSame(existing, errors[1].getSuppressed()[0]);
+                assertEquals(0, errors[2].getSuppressed().length);
+
+                assertThat(rendered.get()).isFalse();
+                assertEquals(0, runtimeRefusal.getSuppressed().length);
+                List<String> diagnostics =
+                        warnings.failureTypes(List.of(errors[0], errors[1], errors[2], runtimeRefusal));
+                assertEquals(3, diagnostics.size());
+                assertThat(diagnostics)
+                        .containsOnlyOnce(runtimeRefusal.getClass().getName());
                 for (Error error : errors) {
-                    expected.put(error, Boolean.TRUE);
-                }
-                assertTrue(expected.remove(primary) != null);
-                for (Throwable suppressed : primary.getSuppressed()) {
-                    expected.remove(suppressed);
-                }
-                assertTrue(expected.isEmpty());
-                boolean preserved = false;
-                for (Throwable suppressed : errors[1].getSuppressed()) {
-                    if (suppressed == existing) {
-                        preserved = true;
-                    }
-                }
-                assertTrue(preserved);
-                if (primary != errors[1]) {
-                    assertEquals(1, errors[1].getSuppressed().length);
-                    assertSame(existing, errors[1].getSuppressed()[0]);
+                    assertThat(diagnostics)
+                            .filteredOn(error.getClass().getName()::equals)
+                            .hasSize(error == primary ? 0 : 1);
                 }
             } finally {
                 armed.set(false);
