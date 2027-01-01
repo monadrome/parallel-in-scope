@@ -314,6 +314,8 @@ public final class ParRuntime implements AutoCloseable {
      * <p>The thread releasing the last admission or retained result can initiate shutdown.
      * If a service refuses shutdown during this call, the exception reaches this caller.
      * A failure in a later completion callback leaves quiescence unconfirmed.
+     * The shutdown owner defers pending interrupts until it leaves the service locks.
+     * A custom thread that refuses restoration can lose the flag.
      */
     @Override
     public void close() {
@@ -615,12 +617,16 @@ public final class ParRuntime implements AutoCloseable {
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             boolean timerStopped = false;
             boolean deadlinesStopped = false;
+            ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
             try {
+                caller.beforeShutdown();
                 deadlines.shutdownTimer();
                 timerStopped = true;
+                caller.beforeShutdown();
                 deadlines.shutdownActions();
                 deadlinesStopped = true;
                 announcements.close();
+                caller.beforeShutdown();
                 quiescenceMonitor.enter();
                 try {
                     servicesShutdown = true;
@@ -628,6 +634,9 @@ public final class ParRuntime implements AutoCloseable {
                     quiescenceMonitor.leave();
                 }
             } catch (Throwable failure) {
+                if (!timerStopped) {
+                    caller.beforeShutdown();
+                }
                 if (fromListener && !deadlinesStopped) {
                     warnShutdownFailure(
                             announcements, failure, timerStopped ? null : shutdownActionsAfterTimerFailure());
@@ -649,6 +658,8 @@ public final class ParRuntime implements AutoCloseable {
                     cleanupAfterFailure(announcements::close, attempt);
                 }
                 throw failure;
+            } finally {
+                caller.restore();
             }
         }
     }

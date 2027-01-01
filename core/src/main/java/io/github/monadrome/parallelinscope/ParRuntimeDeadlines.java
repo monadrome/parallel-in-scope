@@ -60,7 +60,8 @@ final class ParRuntimeDeadlines {
         this.timeoutActionPool = actions;
         Stopwatch budget = Stopwatch.createUnstarted();
         FutureTask<@Nullable Throwable> startup = new FutureTask<>(() -> startWorker(actions, budget));
-        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, timerFactory(factory, startup, budget));
+        ScheduledThreadPoolExecutor timer =
+                new ScheduledThreadPoolExecutor(1, timerFactory(factory, startup, budget, caller));
         timer.setRemoveOnCancelPolicy(true);
         // An accepted alarm can still need a worker after the clock owner shuts down.
         timer.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
@@ -109,11 +110,19 @@ final class ParRuntimeDeadlines {
         }
     }
 
-    private static ThreadFactory timerFactory(ThreadFactory factory, FutureTask<?> startup, Stopwatch budget) {
-        ThreadFactory timers = command -> factory.newThread(() -> {
-            startup.run();
-            command.run();
-        });
+    private static ThreadFactory timerFactory(
+            ThreadFactory factory, FutureTask<?> startup, Stopwatch budget, ParRuntimeInterrupt caller) {
+        ThreadFactory timers = command -> {
+            // TTL clearing can itself receive a signal before ordinary inheritance starts.
+            // Only the builder constructs a timer before the probe completes.
+            if (!startup.isDone()) {
+                caller.beforeCopy();
+            }
+            return factory.newThread(() -> {
+                startup.run();
+                command.run();
+            });
+        };
         ThreadFactory isolated = TtlExecutors.getDisableInheritableThreadFactory(timers);
         // Preserve the marker so the TTL agent does not add a second restore after timing starts.
         return new DisableInheritableThreadFactory() {

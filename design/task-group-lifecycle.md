@@ -372,7 +372,15 @@ services. It borrows the diagnostic channel. Keeping that channel under runtime
 control lets admission recovery report a deadline service failure before the
 channel closes.
 
-Only one thread can claim service shutdown. The claim MUST NOT satisfy a
+Only one thread can claim service shutdown. That thread defers pending
+interruption before each pool shutdown and before entering the quiescence
+monitor. Restore on exit after releasing locks. An idle prestarted timer
+can contend with the closing thread for the JDK queue lock even before
+the first request. Restoring inside lock acquisition can leak the lock
+when a custom thread rejects self-interruption. A refusal at exit leaves
+the shutdown result intact but can leave the flag clear.
+
+The claim MUST NOT satisfy a
 quiescence wait. Request shutdown of the timer, the action pool and the
 [diagnostic channel](task-group-api-and-options.md#logging) outside the
 monitor. Attempt each even if an earlier one throws. Publish success under

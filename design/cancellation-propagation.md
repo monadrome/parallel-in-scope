@@ -370,7 +370,9 @@ The timer stays alive while idle. The initial action worker can service
 later alarms and ages out with the cached pool. The builder MUST preserve
 interruption across thread creation and the worker wait. Use one record
 for diagnostic and deadline startup. Sample the flag again before each
-factory can copy context. Registration checks between the two copies can
+factory can copy context, both before TTL clearing and inside the
+delegate before ordinary inheritance. Only the initial timer creation
+consults the builder's record. Registration checks between the two copies can
 receive an interrupt that the next copy clears. Restoring between copies
 lets the second copy consume the same flag and demand another restoration.
 Before each startup shutdown attempt, save and clear any pending flag.

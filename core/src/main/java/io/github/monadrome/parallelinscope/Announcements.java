@@ -49,6 +49,7 @@ final class Announcements implements AutoCloseable {
         }
         return isolated(
                 command -> {
+                    caller.beforeCopy();
                     Thread worker = new Thread(group, command, "ParRuntime-announcements");
                     worker.setDaemon(true);
                     return worker;

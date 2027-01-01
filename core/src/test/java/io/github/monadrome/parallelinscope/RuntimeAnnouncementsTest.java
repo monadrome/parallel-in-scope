@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.util.concurrent.Uninterruptibles;
@@ -650,6 +651,132 @@ class RuntimeAnnouncementsTest {
         caller.join(15000);
         assertThat(caller.isAlive()).isFalse();
         finished.get(1, TimeUnit.SECONDS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ordinaryInheritanceCanConsumeASignalReceivedDuringTtlClear(boolean diagnostic) throws Exception {
+        var owner = Thread.currentThread();
+        var consumed = new AtomicBoolean();
+        var local = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String value) {
+                if (Thread.currentThread() == owner && Thread.interrupted()) {
+                    consumed.set(true);
+                }
+                return value;
+            }
+        };
+        var source = new Transmitter.Transmittee<Integer, Integer>() {
+            @Override
+            public Integer capture() {
+                return 0;
+            }
+
+            @Override
+            public Integer replay(Integer value) {
+                return 0;
+            }
+
+            @Override
+            public Integer clear() {
+                if (Thread.currentThread() == owner) {
+                    owner.interrupt();
+                }
+                return 0;
+            }
+
+            @Override
+            public void restore(Integer value) {}
+        };
+        local.set("startup");
+        Transmitter.registerTransmittee(source);
+        try (AutoCloseable service = diagnostic
+                ? Announcements.isolated()
+                : ParRuntime.builder().announcements(Runnable::run).build()) {
+            boolean restored = Thread.interrupted();
+            assertThat(consumed).isTrue();
+            assertThat(restored).isTrue();
+        } finally {
+            Transmitter.unregisterTransmittee(source);
+            local.remove();
+            Thread.interrupted();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false"})
+    void shutdownDefersInterruptsUntilItsLastLock(boolean timerFails, boolean actionsFail) throws Exception {
+        var owner = Thread.currentThread();
+        var timer = mock(ScheduledExecutorService.class);
+        var actions = mock(ExecutorService.class);
+        var flags = new ArrayList<Boolean>();
+        var refusal = new IllegalStateException("shutdown");
+        doAnswer(call -> {
+                    flags.add(owner.isInterrupted());
+                    owner.interrupt();
+                    if (timerFails) {
+                        throw refusal;
+                    }
+                    return null;
+                })
+                .when(timer)
+                .shutdown();
+        doAnswer(call -> {
+                    flags.add(owner.isInterrupted());
+                    if (actionsFail) {
+                        throw refusal;
+                    }
+                    return null;
+                })
+                .when(actions)
+                .shutdown();
+        try (var runtime = ParRuntime.builder().build();
+                var timerCleanup = PreparedStates.replaceRuntimeService(runtime, "timerService", timer);
+                var actionsCleanup = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
+            owner.interrupt();
+            IllegalStateException thrown = null;
+            try {
+                runtime.close();
+            } catch (IllegalStateException failure) {
+                thrown = failure;
+            }
+            boolean restored = Thread.interrupted();
+            assertThat(thrown).isSameAs(timerFails || actionsFail ? refusal : null);
+            assertThat(flags).containsExactly(false, false);
+            assertThat(restored).isTrue();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isEqualTo(!timerFails && !actionsFail);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void shutdownDefersASignalFromTheLastPoolThroughQuiescencePublication() throws Exception {
+        var restored = new AtomicBoolean();
+        var actions = mock(ExecutorService.class);
+        try (var owned = ParRuntime.builder().build();
+                var cleanup = PreparedStates.replaceRuntimeService(owned, "timeoutActionPool", actions)) {
+            var owner = new PreparedStates.StartupCaller(false) {
+                @Override
+                public void run() {
+                    owned.close();
+                    restored.set(isInterrupted());
+                }
+            };
+            doAnswer(call -> {
+                        owner.signal();
+                        return null;
+                    })
+                    .when(actions)
+                    .shutdown();
+            owner.start();
+            owner.join(5000);
+            assertThat(owner.isAlive()).isFalse();
+            assertThat(owned.awaitQuiescence(Duration.ZERO)).isTrue();
+            assertThat(owner.restores).isOne();
+            assertThat(restored).isTrue();
+        }
     }
 
     @Test
