@@ -371,7 +371,8 @@ later alarms and ages out with the cached pool. The builder MUST preserve
 interruption across thread creation and the worker wait. Use one record
 for diagnostic and deadline startup. Sample the flag again before each
 factory can copy context, both before TTL clearing and inside the
-delegate before ordinary inheritance. Only the initial timer creation
+delegate before and after ordinary inheritance. Even a failed copy can
+leave a signal pending for the TTL restore callback. Only the initial timer creation
 consults the builder's record. Registration checks between the two copies can
 receive an interrupt that the next copy clears. Restoring between copies
 lets the second copy consume the same flag and demand another restoration.
@@ -445,6 +446,18 @@ On timeout cancel the probe without interrupting the timer. Interrupting a threa
 channel read can run the application's blocking close on the builder.
 An inheritance hook already running on the timer can outlive the failed
 build until the application releases it.
+
+**Timer queue access.** Installing the retry handle and removing it
+are uninterruptible operations. Save and clear a pending interrupt before
+entering either operation and attempt restoration on exit, including
+failure. A prestarted timer can contend even with the first enqueue.
+The JDK can try to restore interruption while holding the delayed queue
+lock, before its unlock guard starts. A thread that refuses restoration
+there can strand all subsequent users. Protect removal too, including
+inline cancellation from a handoff that won before publication. A refusal
+outside the locks leaves the queue outcome intact but may lose the flag.
+This handoff covers pending signals. It cannot repair a thread override
+that breaks JDK locking when a new interrupt arrives during acquisition.
 
 **Dispatch after expiry.** The runtime MUST dispatch timeout actions off the
 timer thread. If submission or worker startup fails before handoff, the timer

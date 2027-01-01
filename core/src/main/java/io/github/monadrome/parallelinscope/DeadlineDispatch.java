@@ -29,7 +29,7 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
         super(accepted);
         this.attempts = attempts;
         // Also covers zero delay, where the first handoff can finish before schedule returns.
-        accepted.addListener(() -> attempts.cancel(false), directExecutor());
+        accepted.addListener(() -> stop(attempts), directExecutor());
     }
 
     static ScheduledFuture<?> schedule(
@@ -60,6 +60,15 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
                 accepted.set(null);
             }
         };
+        return ParRuntimeInterrupt.withDeferredInterrupt(() -> install(timer, delay, unit, attempt, accepted));
+    }
+
+    private static DeadlineDispatch install(
+            ScheduledExecutorService timer,
+            long delay,
+            TimeUnit unit,
+            Runnable attempt,
+            SettableFuture<@Nullable Void> accepted) {
         ScheduledFuture<?> attempts = null;
         try {
             attempts = timer.scheduleWithFixedDelay(attempt, unit.toNanos(delay), RETRY_NANOS, TimeUnit.NANOSECONDS);
@@ -68,10 +77,17 @@ final class DeadlineDispatch extends SimpleForwardingFuture<@Nullable Void> impl
             accepted.cancel(false);
             // A failed handle construction may never have installed the cancellation listener.
             if (attempts != null) {
-                attempts.cancel(false);
+                stop(attempts);
             }
             throw failure;
         }
+    }
+
+    private static void stop(ScheduledFuture<?> attempts) {
+        ParRuntimeInterrupt.withDeferredInterrupt(() -> {
+            attempts.cancel(false);
+            return null;
+        });
     }
 
     @Override

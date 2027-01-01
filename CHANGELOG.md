@@ -137,8 +137,8 @@
   (`modifyThread`) before starting any service. If startup fails,
   secondary pool shutdown warnings use the diagnostic worker so a
   blocked handler cannot delay rollback.
-  The shutdown owner defers pending interrupts until it leaves service
-  locks. A custom thread can still refuse to restore its own flag.
+  Deadline installation, removal and shutdown defer pending interrupts
+  until after releasing service locks. A custom thread can still refuse to restore its own flag.
   Registered executors remain application-owned.
 
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept

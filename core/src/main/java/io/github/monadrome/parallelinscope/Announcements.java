@@ -49,7 +49,6 @@ final class Announcements implements AutoCloseable {
         }
         return isolated(
                 command -> {
-                    caller.beforeCopy();
                     Thread worker = new Thread(group, command, "ParRuntime-announcements");
                     worker.setDaemon(true);
                     return worker;
@@ -66,8 +65,8 @@ final class Announcements implements AutoCloseable {
         Channel channel = new Channel();
         Announcements announcements = new Announcements(channel);
         try {
-            ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
-            caller.beforeCopy();
+            ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(caller.observingCopies(daemons));
+            caller.observe();
             workers.newThread(channel::run).start();
         } catch (Throwable refused) {
             if (refused instanceof InterruptedException) {

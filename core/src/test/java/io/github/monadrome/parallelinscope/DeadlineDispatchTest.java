@@ -621,6 +621,61 @@ class DeadlineDispatchTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void pendingInterruptionStaysOutsideTheTimerQueue(boolean fail, boolean refuse) throws Exception {
+        var timer = mock(ScheduledExecutorService.class);
+        var entry = mock(ScheduledFuture.class);
+        var failure = new IllegalStateException("timer refused");
+        var flags = new ArrayList<Boolean>();
+        doAnswer(call -> {
+                    flags.add(Thread.currentThread().isInterrupted());
+                    if (fail) {
+                        throw failure;
+                    }
+                    return entry;
+                })
+                .when(timer)
+                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), anyLong(), eq(NANOSECONDS));
+        doAnswer(call -> {
+                    flags.add(Thread.currentThread().isInterrupted());
+                    return true;
+                })
+                .when(entry)
+                .cancel(false);
+        var finished = new CompletableFuture<Void>();
+        var caller = new PreparedStates.StartupCaller(refuse) {
+            @Override
+            public void run() {
+                try (var announcements = new Announcements(Runnable::run)) {
+                    signal();
+                    if (fail) {
+                        assertThatThrownBy(
+                                        () -> DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS))
+                                .isSameAs(failure);
+                        assertThat(flags).containsExactly(false);
+                    } else {
+                        var handle = DeadlineDispatch.schedule(timer, () -> {}, announcements, 0, NANOSECONDS);
+                        assertThat(Thread.interrupted()).isEqualTo(!refuse);
+                        assertThat(restores).isOne();
+                        signal();
+                        assertThat(handle.cancel(false)).isTrue();
+                        assertThat(flags).containsExactly(false, false);
+                    }
+                    assertThat(restores).isEqualTo(fail ? 1 : 2);
+                    assertThat(Thread.interrupted()).isEqualTo(!refuse);
+                    finished.complete(null);
+                } catch (Throwable problem) {
+                    finished.completeExceptionally(problem);
+                }
+            }
+        };
+        caller.start();
+        caller.join(5000);
+        assertThat(caller.isAlive()).isFalse();
+        finished.get(1, SECONDS);
+    }
+
     @Test
     void aHandoffBeforeHandlePublicationStopsTheRetryAndWarnsOnlyOnce() throws Exception {
         var timer = mock(ScheduledExecutorService.class);
