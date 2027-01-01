@@ -249,6 +249,13 @@ presentation errors without relying on severity labels alone.
 
 ## Delivery Records <a id="delivery-records"></a>
 
+Lead the PR and final report with the outcome, user impact and remaining risk.
+Keep decisions, required checks, exceptions and unresolved items traceable.
+For a long PR, put the commit map, detailed contracts and batch evidence in
+labelled disclosure sections. Leave actionable blockers visible. Summarize
+passing checks once in the final report. Link to the full record for routine
+detail. Always disclose non-passes, fallbacks and decisions made for the maintainer.
+
 Retry external failures once and report any remaining blocker
 with its cause. Include decisions made for maintainers in the delivery report.
 
