@@ -234,7 +234,7 @@ final class CancellationToken extends CancellationTarget {
         }
         // Business completion and submission can arrive in either order. The last one
         // retires the registration, unless a checkpoint still needs the alarm to deliver.
-        allFutures.addListener(this::retireIfSettled, directExecutor());
+        allFutures.addListener(this::retireIfSettled, FailurePreservingFuture.DIRECT_LISTENER);
         ListenableFuture<?> outcome = connectOutcome.apply(this::transitionTo);
         try {
             futureToken.setFuture(outcome);

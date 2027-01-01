@@ -13,7 +13,6 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
-import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -69,30 +69,60 @@ final class TaskBatch<T> implements AutoCloseable {
             observations.add(element.completionFuture());
         }
         ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
-        this.observationsReady = Futures.whenAllSucceed(inputs).call(() -> null, MoreExecutors.directExecutor());
-        this.completionView = Suppliers.memoize(() -> aggregateObservations(inputs));
+        this.observationsReady = observationBarrier(inputs);
+        this.completionView = Suppliers.memoize(() -> aggregateObservations(inputs, observationsReady));
     }
 
     /**
-     * Publishes the input-ordered observations after every element's final observation is
-     * available. A failed aggregate is an implementation defect and fails the sink rather than
-     * leaving it pending.
+     * Fail on the first broken snapshot or signal after every success, without collecting values.
+     * Guava's aggregate futures log input Errors and subsequent failures with their original causes.
      */
-    private static <T> ListenableFuture<List<TaskExitObservation<T>>> aggregateObservations(
-            List<ListenableFuture<TaskExitObservation<T>>> observations) {
-        SettableFuture<List<TaskExitObservation<T>>> sink = SettableFuture.create();
-        Futures.addCallback(
-                Futures.allAsList(observations),
-                new FutureCallback<List<TaskExitObservation<T>>>() {
-                    @Override
-                    public void onSuccess(@Nullable List<TaskExitObservation<T>> completions) {
-                        sink.set(ImmutableList.copyOf(Verify.verifyNotNull(completions)));
-                    }
+    private static ListenableFuture<?> observationBarrier(List<? extends ListenableFuture<?>> observations) {
+        if (observations.isEmpty()) {
+            return Futures.immediateVoidFuture();
+        }
+        TaskObservation.Publication<Void> ready = new TaskObservation.Publication<>();
+        AtomicInteger remaining = new AtomicInteger(observations.size());
+        FutureCallback<Object> callback = new FutureCallback<Object>() {
+            @Override
+            public void onSuccess(@Nullable Object ignored) {
+                if (remaining.decrementAndGet() == 0) {
+                    ready.set(null);
+                }
+            }
 
-                    @Override
-                    public void onFailure(Throwable failure) {
+            @Override
+            public void onFailure(Throwable failure) {
+                ready.setException(failure);
+            }
+        };
+        for (ListenableFuture<?> observation : observations) {
+            Futures.addCallback(observation, callback, MoreExecutors.directExecutor());
+        }
+        return ready;
+    }
+
+    /** Collect the original snapshots in input order only when a reader requests the list. */
+    private static <T> ListenableFuture<List<TaskExitObservation<T>>> aggregateObservations(
+            List<ListenableFuture<TaskExitObservation<T>>> observations, ListenableFuture<?> ready) {
+        TaskObservation.Publication<List<TaskExitObservation<T>>> sink = new TaskObservation.Publication<>();
+        ready.addListener(
+                () -> {
+                    ImmutableList.Builder<TaskExitObservation<T>> snapshots =
+                            ImmutableList.builderWithExpectedSize(observations.size());
+                    try {
+                        Futures.getDone(ready);
+                        for (ListenableFuture<TaskExitObservation<T>> observation : observations) {
+                            snapshots.add(Verify.verifyNotNull(Futures.getDone(observation)));
+                        }
+                    } catch (ExecutionException failure) {
+                        sink.setException(Verify.verifyNotNull(failure.getCause()));
+                        return;
+                    } catch (Throwable failure) {
                         sink.setException(failure);
+                        return;
                     }
+                    sink.set(snapshots.build());
                 },
                 MoreExecutors.directExecutor());
         return TaskObservation.readOnly(sink);

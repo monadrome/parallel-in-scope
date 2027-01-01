@@ -344,9 +344,11 @@ Both the cleanup barrier and final sampling use the same read-only
 Freezing combines the available timing with the scope's settled attribution.
 
 For the [cleanup wait](#decision-and-boundaries), the batch observation barrier MUST
-use a Guava success combination that collects no values when the complete observation
-list was never requested. Observation-construction failures must remain visible.
-Build the complete list lazily only on internal request. Its future MUST retain a
+count successful publications through Guava callbacks and signal readiness on the
+last success. The first snapshot failure completes the barrier with its original
+cause. The callbacks share a counter so the barrier retains only the count and
+its outcome. This also keeps snapshot failures out of Guava's aggregate diagnostics.
+Collect the complete list in input order only on internal request. Its future MUST retain a
 stable identity and ignore cancellation. The list is read-only and preserves the original
 observation objects. The [explicit exit wait](task-termination-and-scope.md#exit-wait)
 must cover that future because listeners building it may run after the lightweight

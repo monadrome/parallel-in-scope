@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
  * answers with its final name, deadline, and token attribution, because the shell wraps the
  * prepared future from the start and submission never swaps the delegate underneath it.
  *
- * <p>Forwarding is literal: {@link #get()}, {@link #cancel(boolean)}, {@link #isDone()}, and {@link
- * #addListener(Runnable, Executor)} behave exactly as they do on the delegate, including the
- * interruption and cancellation-cascade semantics. Only read-only information is added.
+ * <p>The delegate supplies {@link #get()}, {@link #cancel(boolean)} and {@link #isDone()},
+ * including their interruption and cancellation-cascade semantics. Listener dispatch uses the
+ * supplied executor and reports synchronous exceptions by type.
  */
 final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<T> {
 
@@ -108,6 +108,17 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
     @Override
     protected ListenableFuture<T> delegate() {
         return delegate;
+    }
+
+    @Override
+    public void addListener(Runnable action, Executor executor) {
+        if (delegate instanceof FailurePreservingFuture || delegate instanceof Task) {
+            // A prepared task owns its dispatch and the associated recovery accounting.
+            delegate.addListener(action, executor);
+        } else {
+            // Group reports and derived tasks wrap ordinary Guava futures.
+            FailurePreservingFuture.registerListener(delegate, action, executor, null);
+        }
     }
 
     @Override

@@ -624,6 +624,12 @@ and writes of the suppressed list. This lets an application hold an
 exception's monitor while waiting for cancellation to finish and keeps
 each scope's failures independent when several scopes reuse one exception.
 
+The [listener dispatch rules](task-group-api-and-options.md#logging) cover
+alarm retirement, task reports and derived futures. A listener rejection
+during cancellation of its task counts toward that cancellation's recovery.
+A registration on an already settled task belongs to the registering caller,
+even when that caller is cancelling a sibling.
+
 A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has
 committed `TIMEOUT`, the group MUST include that member in its listener pass.

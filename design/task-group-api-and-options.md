@@ -329,14 +329,17 @@ so applications can route failures, warnings and debug output independently.
   suppressed list. Reading that list or printing a stack trace can acquire
   the exception's monitor while its owner waits for the operation to finish.
   Capture messages and stack traces in application code when needed.
-- For task futures, read-only values and observation views, and internal
-  join, race and combine listeners, the library MUST handle each
-  `Exception` escaping synchronous dispatch at the executor boundary. Report the operation and class there. Guava's
+- For task futures (including reports and derived tasks), read-only values
+  and observation views, and internal join, race, combine and alarm release
+  listeners, the library MUST handle each `Exception` escaping synchronous
+  dispatch at the executor boundary. Report the operation and class there. Guava's
   default listener diagnostics can render the original throwable before
   returning to the caller. Keep `Error` propagation and the winning
   cancellation's interrupt refusal under the [existing precedence
   rules](interruption-contract.md#cancel-interrupt-delivery). An application
   signal and an asynchronous executor own their own exception handling.
+  A listener or executor that consumes its thread's interrupt owns restoration.
+  A callback can also relay an exception from a different thread.
 - For inline cancellation, recovery, publication and submission diagnostics,
   the library MUST preserve an interrupt present on entry. Keep it on the stack while
   invoking the provider and restore it in a finally block. This also
@@ -357,7 +360,9 @@ so applications can route failures, warnings and debug output independently.
   level. Isolate backend exceptions. A blocking provider can still delay
   the logging thread. Request a diagnostic for each secondary failure that
   reaches a cancellation or cleanup handler, including repeated throws of
-  the same object. Delivery is best effort.
+  the same object. The [sliding window](sliding-window-refill.md) settles
+  a rejected suffix as one handoff and reports the first listener failure for
+  that suffix after settlement. Delivery is best effort.
 - The application selects, configures and aligns the provider. A missing or
   incompatible provider can discard logs. Provider initialization failure can
   prevent class initialization. Core MUST NOT configure a backend or switch to a

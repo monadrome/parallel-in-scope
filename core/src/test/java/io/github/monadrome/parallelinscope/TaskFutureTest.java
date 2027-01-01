@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -21,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -28,6 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Contract tests for the {@link TaskFuture} view the library delivers: delivery completeness,
@@ -669,6 +673,94 @@ class TaskFutureTest {
         } finally {
             global.close();
             pool.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reportAndDerivedListenersKeepDispatchFailuresOutOfGuava(boolean alreadyDone) throws Exception {
+        var source = SettableFuture.<Integer>create();
+        try (var runtime = ParRuntime.builder().build();
+                var group = runtime.groupDraft("report", SCOPE_TIMEOUT)
+                        .adopt(TaskKey.<Integer>named("member"), source)
+                        .submitAll();
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            var report = group.convergenceFuture();
+            var derived = Task.of("derived", CancellationToken.create(), source)
+                    .transform(value -> value + 1, MoreExecutors.directExecutor());
+            if (alreadyDone) {
+                assertThat(source.set(7)).isTrue();
+            }
+            var later = new AtomicInteger();
+            for (ListenableFuture<?> view : List.of(report, derived)) {
+                assertThat(view.isDone()).isEqualTo(alreadyDone);
+                view.addListener(
+                        () -> {
+                            throw new IllegalArgumentException("listener detail");
+                        },
+                        MoreExecutors.directExecutor());
+                view.addListener(later::incrementAndGet, command -> {
+                    throw new RejectedExecutionException("executor detail");
+                });
+                view.addListener(later::incrementAndGet, MoreExecutors.directExecutor());
+            }
+            if (!alreadyDone) {
+                assertThat(source.set(7)).isTrue();
+            }
+
+            assertThat(later).hasValue(2);
+            TerminationAssertions.assertScopeSucceeded(
+                    report.get(2, TimeUnit.SECONDS).termination());
+            assertThat(derived.get(2, TimeUnit.SECONDS)).isEqualTo(8);
+            String listener = "Future listener dispatch failed with java.lang.IllegalArgumentException";
+            String refusal = "Future listener dispatch failed with java.util.concurrent.RejectedExecutionException";
+            assertThat(log.messages()).containsExactlyInAnyOrder(listener, listener, refusal, refusal);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void recoveryCountsOnlyTheListenerRejectionCausedByTaskCancellation(boolean alreadyDone) {
+        var unit = PreparedStates.windowUnit("siblings", 2, 2);
+        var token = unit.cancellationToken();
+        var task = TaskSubmissions.prepare(new TaskExecutionContext(unit, 0, System.nanoTime()), () -> 1);
+        var view = Task.of("first", token, task);
+        var sibling = new SettlementPromise();
+        ScopeJoin.bind(token, List.of(view, sibling), Futures.immediateVoidFuture(), new ManualClock().scheduler());
+        if (alreadyDone) {
+            task.run();
+        }
+        // A completed sibling dispatches on registration. A pending sibling dispatches on cancellation.
+        token.addStateListener(state -> view.addListener(() -> {}, command -> {
+            throw new RejectedExecutionException("executor detail");
+        }));
+        try (var runtime = ParRuntime.builder().recordScopeLifecycleMetrics().build();
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            var counts = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.BATCH);
+            var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
+            new ParRuntime.Admission(attempt).retireStartup(token);
+            attempt.finish(false);
+
+            assertThat(sibling).isCancelled();
+            assertThat(view.isCancelled()).isEqualTo(!alreadyDone);
+            assertThat(log.messages())
+                    .containsExactly(
+                            "Future listener dispatch failed with java.util.concurrent.RejectedExecutionException");
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isEqualTo(alreadyDone ? 0 : 1);
+        }
+    }
+
+    @Test
+    void aListenerRelayingAnotherThreadsInterruptionKeepsTheCallerUninterrupted() {
+        var task = new SettlementPromise();
+        var other = new InterruptedException("other worker");
+        task.addListener(() -> PreparedStates.throwUnchecked(other), MoreExecutors.directExecutor());
+        try (var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            assertThat(task.cancel(false)).isTrue();
+            assertThat(Thread.interrupted()).isFalse();
+            assertThat(log.messages())
+                    .containsExactly("Future listener dispatch failed with java.lang.InterruptedException");
         }
     }
 
