@@ -8,7 +8,11 @@ final class ParRuntimeInterrupt {
 
     private ParRuntimeInterrupt() {}
 
-    /** Run on the caller. Restore once on exit, even when a callback consumes the entry flag. */
+    /**
+     * Run on the caller. On exit, restore its entry flag, any recorded interrupt or an
+     * escaping InterruptedException. A refused restore leaves the action's outcome intact.
+     * The record belongs to this invocation and must stay on the calling thread.
+     */
     static void preserve(Consumer<ParRuntimeInterrupt> action) {
         ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
         try {
@@ -18,6 +22,7 @@ final class ParRuntimeInterrupt {
             caller.interrupted |= failure instanceof InterruptedException;
             throw failure;
         } finally {
+            // Earlier restoration can interrupt the next retry before the probe returns.
             if (caller.interrupted) {
                 try {
                     Thread thread = Thread.currentThread();

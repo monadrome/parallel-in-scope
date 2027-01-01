@@ -16,6 +16,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -122,11 +123,7 @@ final class ParRuntimeDeadlines {
         }
     }
 
-    /**
-     * Start before accepting a request. Lazy creation can fail after the first alarm is queued
-     * but before its cancellation handle is returned. A second inheritance, from the timer to
-     * an action worker, can independently fail. Exercise that copy without the retry loop.
-     */
+    /** Start the timer and its first action worker before accepting a request. */
     private static void start(
             ScheduledThreadPoolExecutor timer,
             FutureTask<@Nullable Throwable> startup,
@@ -137,24 +134,12 @@ final class ParRuntimeDeadlines {
         if (manager != null) {
             manager.checkPermission(new RuntimePermission("modifyThread"));
         }
+        // Lazy creation can fail after the alarm is queued but before the caller gets its handle.
+        // The timer-to-worker copy can fail independently. Probe it before any alarm can retry.
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
         Throwable cause;
         try {
-            // Guava's timed wait restores the flag before returning the probe result.
-            // A throwing interrupt() would replace that result or the timeout.
-            for (; ; ) {
-                long remaining = STARTUP_NANOS - budget.elapsed(TimeUnit.NANOSECONDS);
-                try {
-                    cause = startup.get(Math.max(0L, remaining), TimeUnit.NANOSECONDS);
-                    break;
-                } catch (InterruptedException interrupted) {
-                    caller.record();
-                    // An interrupt can beat even a zero-length wait on older JDKs.
-                    if (remaining <= 0) {
-                        throw new TimeoutException("deadline worker still starting");
-                    }
-                }
-            }
+            cause = awaitStartup(startup, budget, caller);
         } catch (ExecutionException failure) {
             cause = verifyNotNull(failure.getCause());
         } catch (TimeoutException timeout) {
@@ -164,6 +149,25 @@ final class ParRuntimeDeadlines {
         if (cause != null) {
             Throwables.throwIfUnchecked(cause);
             throw new IllegalStateException("deadline worker startup failed", cause);
+        }
+    }
+
+    private static @Nullable Throwable awaitStartup(
+            Future<@Nullable Throwable> startup, Stopwatch budget, ParRuntimeInterrupt caller)
+            throws ExecutionException, TimeoutException {
+        // Guava's timed wait restores the flag before returning the probe result.
+        // A throwing interrupt() would replace that result or the timeout.
+        for (; ; ) {
+            long remaining = STARTUP_NANOS - budget.elapsed(TimeUnit.NANOSECONDS);
+            try {
+                return startup.get(Math.max(0L, remaining), TimeUnit.NANOSECONDS);
+            } catch (InterruptedException interrupted) {
+                caller.record();
+                // An interrupt can beat even a zero-length wait on older JDKs.
+                if (remaining <= 0) {
+                    throw new TimeoutException("deadline worker still starting");
+                }
+            }
         }
     }
 

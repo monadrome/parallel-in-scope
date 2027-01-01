@@ -49,6 +49,30 @@ final class PreparedStates {
         return (ParRuntimeDeadlines) com.google.common.base.Verify.verifyNotNull(field.get(runtime));
     }
 
+    /** Deliver real interrupts while independently controlling the builder's restoration attempts. */
+    abstract static class StartupCaller extends Thread {
+        private final boolean refuse;
+        int restores;
+
+        StartupCaller(boolean refuse) {
+            super("runtime builder");
+            this.refuse = refuse;
+        }
+
+        final void signal() {
+            super.interrupt();
+        }
+
+        @Override
+        public final void interrupt() {
+            restores++;
+            if (refuse) {
+                throw new SecurityException("restore refused");
+            }
+            super.interrupt();
+        }
+    }
+
     /** Refuse any thread that tries to inherit a value from the first request. */
     static InheritableThreadLocal<String> nonInheritableRequest() {
         return new InheritableThreadLocal<String>() {
