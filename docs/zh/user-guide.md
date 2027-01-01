@@ -388,6 +388,7 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 嵌套任务内联执行时，取消操作会先尝试执行中止阶段开始前已完成登记且仍有效的资源回调，再通过外层等待中断共用的工作线程。登记与取消并发时，中断可能先到。
 如果取消期间启动失败，提交线程可能在中断工作线程前执行剩余的 `Checkpoints.onCancellation` 回调。
 每次注册的回调最多执行一次。回调应尽快返回，避免等待提交线程。
+取消回调不一定在原任务的 TTL 上下文中执行。若需要链路号等数据，请在注册时显式保存。
 
 ### 在任务中读取嵌套批次的 `runAll()` 结果 <a id="nested-reads"></a><a id="map_1"></a><a id="在任务中读取嵌套-map-的结果"></a>
 
@@ -428,7 +429,10 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
 - 多个任务及其调用的服务都需要同一个租户 ID 时，用 [`ScopeLocal`](#scope-keys)
   绑定一次，还可以[选择子作用域继承哪些键](#input-inheritance)。
 - 如果现有组件已经从 `TransmittableThreadLocal`（TTL）读取链路号，可以沿用这种方式。
-  框架在准备每个任务时分别捕获 TTL。用 `inheritOnly` 或 `inheritNone` 筛选作用域输入不会改变 TTL 的传播。
+  调用 `runAll()` 或 `raceK(k)` 时，框架逐个准备业务任务，分别捕获当前线程的 TTL。
+  每个任务都带着自己的快照，负责[补交后续项](#submission-window)或提交汇总任务的线程无需传递上下文。
+  框架在任务执行时重放快照，退出时恢复执行线程原有的绑定。
+  用 `inheritOnly` 或 `inheritNone` 筛选作用域输入不会改变 TTL 的传播。
 
 声明任务之前，可以用同一个函数给任务组和批次配置请求参数。只修改设置时，参数用
 `ScopeStart<?>` 即可。要继续链式调用，就像下面这样返回原来的阶段类型。批次依然可以
