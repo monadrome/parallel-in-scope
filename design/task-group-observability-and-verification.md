@@ -211,9 +211,12 @@ actually claims. Token callbacks can fail before the future is cancelled. A succ
 future interrupt cannot erase an earlier failure of a wait window, abort hook or
 deadline release. Capture errors where they occur without retrying or changing
 propagation. Observe only the target of the current recovery action, using a weak
-reference to the caller. On failure, follow the existing cancellation parents to
-find that action. Include a listener or executor failure reported inline
-by the task future during the caller's recovery action. Count each
+reference to the caller. Follow the existing cancellation parents to find that
+action on failure and when a cancelled task begins listener delivery. The winner
+borrows the matching observer for that delivery and releases it on return or throw.
+Include listener and executor failures on that caller. Immediate dispatch at
+registration belongs to the registering caller, including when a different thread
+settles the task between the pending check and listener insertion. Count each
 affected scope once, including when several listeners fail. This includes a nested scope's abort when the outer caller runs
 it synchronously. Scanning only the immediate members would miss this error.
 Remove the observer when the action returns or throws.

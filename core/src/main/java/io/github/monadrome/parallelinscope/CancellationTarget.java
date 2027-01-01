@@ -19,8 +19,8 @@ abstract class CancellationTarget {
         }
     }
 
-    // Installed only for the duration of the caller's recovery action. A task never
-    // receives the admission, the metrics or a strong reference to the caller.
+    // The recovering caller owns this weak reference for the duration of the action.
+    // A task can borrow it while delivering that caller's cancellation listeners.
     private volatile @Nullable Recovery recovery;
 
     /** The existing cancellation edge. Submission signals have no owning token. */
@@ -72,14 +72,21 @@ abstract class CancellationTarget {
         }
     }
 
-    /** Only an error walks the chain. Listeners may log it before the outer cancel returns. */
-    final void rememberCancellationFailure() {
+    /** The closest recovery action that the current caller owns on this cancellation path. */
+    final @Nullable Recovery currentRecovery() {
         for (CancellationTarget target = this; target != null; target = target.cancellationParent()) {
             Recovery caller = target.recovery;
             if (caller != null && caller.get() == Thread.currentThread()) {
-                caller.failed = true;
-                return;
+                return caller;
             }
+        }
+        return null;
+    }
+
+    final void rememberCancellationFailure() {
+        Recovery caller = currentRecovery();
+        if (caller != null) {
+            caller.failed = true;
         }
     }
 }
