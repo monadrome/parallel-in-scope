@@ -207,21 +207,25 @@ actual models, shared families and commit range each reviewed. A second
 invocation of one model cannot supply an independent opinion.
 Preserve reviewer count, strength and coverage. Block failed, timed-out,
 unverified or unreadable reviews.
-Classify confirmed findings before planning another fix and again before
-delivery. Fix blockers in follow-up commits and re-review. At the review
-limit, follow [blocked delivery](#blocked-delivery) for any remaining blocker.
+Assess every finding before planning another fix and again before delivery.
+At any round, [report all unresolved findings](#blocked-delivery) and block
+delivery unless each one qualifies for the tooling exception below. Fix
+blockers in follow-up commits and re-review.
 
 ### Which findings may wait? <a id="finding-severity"></a>
 
 **Always block** defects and unresolved risks affecting core correctness,
-data safety or verification integrity. This includes a possible false pass, lost or weakened required evidence,
-unsafe writes, disclosure, and violations of library or authorization contracts.
+data safety or verification integrity. This includes a possible false pass,
+lost or weakened required evidence, unsafe writes, disclosure, and violations
+of library or authorization contracts.
 Rarity, a low severity label or exhausted rounds cannot lower these requirements.
 
 A confirmed issue may remain open at delivery only if **all** conditions hold.
 
 1. It affects only contributor tooling. The impact is low, the trigger is rare
    and the outcome is recoverable. Explain the evidence for each judgment.
+   Include reproduction evidence for reproducible defects as required by the
+   [scope gates](#scope-gates).
 2. The failure is visible and a verified safe recovery or workaround exists.
    Required checks, review coverage and the requested outcome remain intact.
    For example, an optional status display that stops with a clear error may
@@ -237,8 +241,8 @@ revision and when new evidence arrives. Update the durable record with the
 revision, evidence and verified recovery from that reassessment before delivery.
 If a condition fails or remains uncertain, block delivery. A deferral cannot
 waive a gate, turn a failure into a pass, reset the retry budget or override
-a stricter instruction. This keeps routine delivery
-from waiting on rare presentation errors without relying on severity labels alone.
+a stricter instruction. This keeps routine delivery from waiting on rare
+presentation errors without relying on severity labels alone.
 
 ## Delivery Records <a id="delivery-records"></a>
 
