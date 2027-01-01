@@ -330,16 +330,24 @@ change. Give the independent reviewers the same boundary before generation.
 Keep a single count across worktrees, handoffs, promotions and interrupted sessions.
 
 Allow **two automatic generation cycles per delivery**. This gives a new
-finding one follow-up without letting a run repeatedly trigger itself. Charge a cycle before
-launching a fresh generator, including a replacement after a failed launch.
+finding one follow-up without letting a run repeatedly trigger itself.
+Before each fresh launch, including a replacement after failure, reserve
+one cycle exclusively in the shared delivery record. Check the current count,
+authority and remaining budget and persist the charge in one atomic operation.
+Only the successful claimant may launch, once for that reservation. If ownership
+or launch status is uncertain, reconcile the record before proceeding.
+Never reuse a charge for another launch.
+
 Resuming the same sealed candidates, qualifying tests, repeating execution and
-reviewing the resulting commit consume no new cycle. Before starting a second
-cycle, name the changed requirement, implementation, weakened evidence or concrete
-coverage gap or unresolved skip objection it will address. Follow the
-skip and corrected-wording rules below when a reviewer objects. At the limit, stop before another launch. Report the unresolved trigger,
+reviewing the resulting commit consume no new cycle. Before a second launch,
+identify the changed requirement or implementation, weakened evidence, concrete
+coverage gap, failed generation or unresolved skip objection it will address.
+Follow the skip and corrected-wording rules below when a reviewer objects.
+At the limit, stop before another launch. Report the unresolved trigger,
 evidence and next check. Only explicit maintainer authorization for that next
-cycle extends the budget. Exhaustion never grants a pass or a skip. Apply [blocked delivery](#blocked-delivery)
-to every remaining finding and failed check. A required run cannot be deferred.
+cycle extends the budget. Exhaustion never grants a pass or a skip. Apply
+[blocked delivery](#blocked-delivery) to every remaining finding and failed
+check. A required run cannot be deferred.
 
 When a run is required, a fresh context writes candidate tests using only the frozen contract
 and public API. Run them against the real implementation. The contributor's workflow supplies
@@ -349,8 +357,9 @@ the procedure. Eligible regressions are promoted into `verification/contract-tes
 ### Finish the current run
 
 If no candidate qualifies, record every disposition and verify the unchanged
-input. A passing report can close the run only when all required checks pass
-and no unresolved trigger remains. An empty candidate set alone proves nothing.
+input. Record that input commit as the verified output for later report reuse.
+Close the run only with a verified passing report, all required checks passed
+and no unresolved gap or objection. An empty candidate set alone proves nothing.
 
 Treat a promotion commit as output of the current run **only** when all of these hold.
 
@@ -370,9 +379,9 @@ Treat a promotion commit as output of the current run **only** when all of these
    verified output tree in a separate independent record. Keep restricted
    evidence isolated.
 
-With these conditions satisfied, no unresolved trigger and a passing verified
-report, **stop**. Recording
-the promoted tests in Git alone cannot trigger another generation. This is part
+With these conditions satisfied, no unresolved gap or objection and a verified
+passing report, **stop**. Recording the promoted tests in Git alone cannot
+trigger another generation. This is part
 of the required run and needs no separate skip. If qualification is disputed,
 resolve it against the frozen contract before committing. Recheck revised outputs.
 A missing check blocks finalization. A genuine semantic change or unresolved
