@@ -333,16 +333,20 @@ Keep a single count across worktrees, handoffs, promotions and interrupted sessi
 Allow **two automatic generation cycles per delivery**. This gives a new
 finding one follow-up without letting a run repeatedly trigger itself.
 Before each fresh launch, including a replacement after failure, reserve
-one cycle exclusively in the shared delivery record. Check the current count,
-authority and remaining budget and persist the charge in one atomic operation.
-Only the successful claimant may launch, once for that reservation. If ownership
-or launch status is uncertain, reconcile the record before proceeding.
-Never reuse a charge for another launch.
+one cycle exclusively in the shared delivery record. In one atomic operation,
+check the latest cycle status, frozen input, trigger, authority, count and
+remaining budget against these rules and persist the charge. Only the successful
+claimant may launch, once for that reservation. Reconcile uncertain ownership
+or status before proceeding. Never reuse a charge for another launch.
 
-Resuming the same sealed candidates, qualifying tests, repeating execution and
-reviewing the resulting commit consume no new cycle. Before a second launch,
-identify the changed requirement or implementation, weakened evidence, concrete
-coverage gap, failed generation or unresolved skip objection it will address.
+Keep only one active cycle per delivery, from reservation through qualification
+and verification. Resume it on handoff. Resuming sealed candidates, qualifying
+tests, repeating execution and reviewing the resulting commit cost no new cycle.
+Before any follow-up, record the prior cycle’s completion, failure or confirmed
+cancellation. Require new evidence that it cannot cover the current need.
+Identify the changed requirement or implementation, weakened evidence, failed
+generation, gap left after qualification or unresolved reviewer objection.
+A duplicate request for the same input and trigger is insufficient.
 Follow the skip and corrected-wording rules below when a reviewer objects.
 At the limit, stop before another launch. Report the unresolved trigger,
 evidence and next check. Only explicit maintainer authorization for that next
