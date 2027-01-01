@@ -86,10 +86,10 @@ For the hidden job follow [hidden recovery](#hidden-contract-recovery).
 
 ### Gates at every scope <a id="scope-gates"></a>
 
-- Reproduce a reproducible defect first. Only [eligible tooling findings](#finding-severity)
-  may defer the fix and regression until follow-up. When fixing a defect, address the
-  cause and add a regression.
+- For a reproducible defect, reproduce it first, fix the cause and add a regression.
   Temporarily revert only the fix, verify the regression fails, restore the fix and verify it passes.
+  Only [eligible tooling findings](#finding-severity) may defer the fix and regression
+  to follow-up after reproduction.
 - For concurrency changes, state invariants and interleavings and test each affected race
   with shared fixtures. Add or update tests for cancellation, context propagation, executor
   binding and queue changes.
@@ -213,8 +213,8 @@ limit, follow [blocked delivery](#blocked-delivery) for any remaining blocker.
 
 ### Which findings may wait? <a id="finding-severity"></a>
 
-**Always block** defects affecting core correctness, data safety or verification
-integrity. This includes a possible false pass, lost or weakened required evidence,
+**Always block** defects and unresolved risks affecting core correctness,
+data safety or verification integrity. This includes a possible false pass, lost or weakened required evidence,
 unsafe writes, disclosure, and violations of library or authorization contracts.
 Rarity, a low severity label or exhausted rounds cannot lower these requirements.
 
@@ -236,8 +236,8 @@ Mark these items **deferred** and keep their history. Reassess them on the final
 revision and when new evidence arrives. Update the durable record with the
 revision, evidence and verified recovery from that reassessment before delivery.
 If a condition fails or remains uncertain, block delivery. A deferral cannot
-waive a gate, turn a failure into a pass, reset
-the retry budget or override a stricter instruction. This keeps routine delivery
+waive a gate, turn a failure into a pass, reset the retry budget or override
+a stricter instruction. This keeps routine delivery
 from waiting on rare presentation errors without relying on severity labels alone.
 
 ## Delivery Records <a id="delivery-records"></a>
@@ -264,11 +264,12 @@ for historical analysis.
 
 ### Blocked delivery <a id="blocked-delivery"></a>
 
-At the round limit, stop further attempts. Report [deferred tooling
-issues](#finding-severity) separately. If blockers remain, stop delivery and record
-the affected revision, remaining risk, evidence and next action for each blocker.
-Keep the change out of direct delivery, PR readiness and merge until all required
-gates pass or have a valid skip. Where the delivery path permits a draft,
+At the round limit, stop further attempts. Report every unresolved finding with
+the affected revision, remaining risk, evidence and next action. List [eligible
+tooling follow-ups](#finding-severity) separately. Treat all other unresolved
+findings, including uncertain risks, as blockers. Keep the change out of direct
+delivery, PR readiness and merge until blockers are resolved and required gates
+pass or have a valid skip. Where the delivery path permits a draft,
 report unresolved gates there. Respect all stops on pushing.
 
 **Verification failures** block all pushes, including drafts. This covers
