@@ -300,10 +300,64 @@ PR readiness or merge.
 For the [applicable routes](#scope-gates), classify the complete diff by its semantic
 effect. File, line and method counts cannot determine the classification.
 
+### Plan the run before generating tests
+
+Record the base, committed input, requirements, generation count and intended
+output in the delivery evidence. Decide the threshold below on the complete
+change. Give the independent reviewers the same boundary before generation.
+Keep a single count across worktrees, handoffs, promotions and interrupted sessions.
+
+Allow **two automatic generation cycles per delivery**. This gives a new
+finding one follow-up without letting a run repeatedly trigger itself. Charge a cycle before
+launching a fresh generator, including a replacement after a failed launch.
+Resuming the same sealed candidates, qualifying tests, repeating execution and
+reviewing the resulting commit consume no new cycle. Before starting a second
+cycle, name the changed requirement, implementation, weakened evidence or concrete
+coverage gap or unresolved skip objection it will address. Follow the
+skip and corrected-wording rules below when a reviewer objects. At the limit, stop before another launch. Report the unresolved trigger,
+evidence and next check. Only explicit maintainer authorization for that next
+cycle extends the budget. Exhaustion never grants a pass or a skip. Apply [blocked delivery](#blocked-delivery)
+to every remaining finding and failed check. A required run cannot be deferred.
+
 When a run is required, a fresh context writes candidate tests using only the frozen contract
 and public API. Run them against the real implementation. The contributor's workflow supplies
 the procedure. Eligible regressions are promoted into `verification/contract-tests/` under its
 `AGENTS.md` and the [hidden suite access rules](#hidden-contract-recovery).
+
+### Finish the current run
+
+If no candidate qualifies, record every disposition and verify the unchanged
+input. A passing report can close the run only when all required checks pass
+and no unresolved trigger remains. An empty candidate set alone proves nothing.
+
+Treat a promotion commit as output of the current run **only** when all of these hold.
+
+1. The frozen input is its ancestor. The entire intervening range contains only
+   qualified additions from this run and the required registration metadata.
+   Match each output to the sealed candidate and approved adaptation. Preserve
+   production, requirements, fixtures, selection and all prior evidence.
+2. Before committing candidates, adjudicate them together. Each adds distinct
+   coverage, has an observable outcome required by the public contract, passes on
+   the real implementation and rejects the intended reversal with exact restoration.
+   Check stability under legal schedules. Record exclusions. An invalid candidate
+   cannot hide a product failure or an uncovered requirement.
+3. Verify the exact committed output, including clean execution, metadata,
+   formatting, retention, execution evidence and independent review of the complete
+   change. Record the frozen input, final SHA, reviewer confirmations and verified
+   report. Keep the frozen manifest unchanged. Bind its digest, cycle and
+   verified output tree in a separate independent record. Keep restricted
+   evidence isolated.
+
+With these conditions satisfied, no unresolved trigger and a passing verified
+report, **stop**. Recording
+the promoted tests in Git alone cannot trigger another generation. This is part
+of the required run and needs no separate skip. If qualification is disputed,
+resolve it against the frozen contract before committing. Recheck revised outputs.
+A missing check blocks finalization. A genuine semantic change or unresolved
+coverage gap goes through the threshold and budget again. Apply the reuse rule
+below to changes outside this verified output.
+
+### Decide whether generation is required
 
 **Run required** when any condition holds:
 
@@ -346,10 +400,11 @@ A required run has no waiver. It runs after the initial commit, so its frozen sc
 If an external blocker persists after one retry, record the exact cause within the applicable
 access rules, list it for the maintainer and follow [blocked delivery](#blocked-delivery).
 Fix any failure caused by the change before handoff. A run passes only on its own final pass
-verdict. A failed, blocked, inconclusive or missing result does not pass. An earlier
-run remains valid after later commits only when its frozen scope still covers the semantic diff
-and every later change is independently confirmed skip-eligible; otherwise rerun it, and never
-rewrite its frozen inputs to make an old result cover a new head.
+verdict. A failed, blocked, inconclusive or missing result does not pass. For commits
+after the verified output, reuse the report only when the frozen scope still
+covers the semantic diff and independent reviewers confirm each later change
+is skip-eligible. Otherwise apply the generation budget and rerun. Never rewrite
+frozen inputs to make an old result cover a new head.
 
 Running this verification for every mechanical API or documentation edit was rejected because
 its cost buys no new behavioral evidence. Letting diff size or the implementer alone waive the
