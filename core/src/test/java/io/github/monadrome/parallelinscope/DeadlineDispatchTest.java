@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.alibaba.ttl.threadpool.TtlExecutors;
+import com.alibaba.ttl.threadpool.agent.TtlAgent;
 import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -359,24 +360,33 @@ class DeadlineDispatchTest {
                     .adopt(TaskKey.<String>named("ready"), Futures.immediateFuture("ready"))
                     .runAll()
                     .orThrow();
+            // An agent can replay the submitting thread's TTL even on a prestarted worker.
+            ttl.remove();
+            assertThat(deadlineContext(runtime, request, ttl)).isEqualTo("null/null");
             request.set("second");
             ttl.set("second");
-            var observed = new CompletableFuture<String>();
-            runtime.timeoutScheduler()
-                    .schedule(
-                            () -> {
-                                observed.complete(request.get() + "/" + ttl.get());
-                            },
-                            0,
-                            NANOSECONDS)
-                    .get(5, SECONDS);
-            assertThat(observed.get(5, SECONDS)).isEqualTo("null/null");
+            assertThat(deadlineContext(runtime, request, ttl))
+                    .isEqualTo(TtlAgent.isTtlAgentLoaded() ? "null/second" : "null/null");
             assertThat(request.get()).isEqualTo("second");
             assertThat(ttl.get()).isEqualTo("second");
         } finally {
             request.remove();
             ttl.remove();
         }
+    }
+
+    private static String deadlineContext(ParRuntime runtime, ThreadLocal<String> request, ThreadLocal<String> ttl)
+            throws Exception {
+        var observed = new CompletableFuture<String>();
+        runtime.timeoutScheduler()
+                .schedule(
+                        () -> {
+                            observed.complete(request.get() + "/" + ttl.get());
+                        },
+                        0,
+                        NANOSECONDS)
+                .get(5, SECONDS);
+        return observed.get(5, SECONDS);
     }
 
     @Test
