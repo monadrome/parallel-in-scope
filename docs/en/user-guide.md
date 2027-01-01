@@ -72,9 +72,10 @@ For overloads, defaults and exceptions, use the Javadoc for your installed versi
 
 Build one [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java) at startup. Inject a `Par` for each downstream service. Two names on the same pool still compete for the same workers. [Choose a pool and rejection policy](reference/diagnostics.md#executor-registration) before setting per-request limits.
 
-By default, the runtime starts a diagnostic thread at construction. It starts
-the timer when it first schedules a deadline and creates action workers on
-demand. The timer stays alive until shutdown. Idle workers can retire.
+By default, the runtime tries to start a diagnostic thread at construction.
+If that fails, it drops asynchronous announcements. It starts the timer on
+the first deadline registration and creates action workers on demand.
+The timer stays alive until shutdown. Idle workers can retire.
 
 - Use `prestartDeadlineThreads(true)` on the builder to start the timer
   and one action worker during `build()`. If either start fails, construction
@@ -94,9 +95,9 @@ Returning `null` when creating the timer fails the call with
 `IllegalStateException`. If the factory throws `RejectedExecutionException`
 during lazy startup, the usual scheduler rejection rules apply. A nested
 scope can try its own runtime after an inherited scheduler rejects the
-alarm. If no scheduler accepts it, the rejection reaches the caller unless
-cancellation already covers the work. In that case the scope can return a
-cancelled result.
+alarm. If the deadline has passed by then, the scope can time out without
+scheduling another alarm. If scheduling still fails with a rejection, the
+caller sees it unless cancellation already covers the work.
 
 Build outside requests. Service threads can inherit thread-local data
 from the thread creating them, including the first request. Keep inheritance

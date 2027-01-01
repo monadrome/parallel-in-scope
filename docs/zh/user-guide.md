@@ -71,7 +71,8 @@ try {
 
 启动时创建一个 [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java)，按下游服务注入 `Par`。同一线程池即使注册两个名字，仍然共用工作线程。先[选择线程池和拒绝策略](reference/diagnostics.md#executor-registration)，再设置单次请求的并发上限。
 
-默认在构建运行时时尝试启动一个诊断线程。首次设置截止时间时启动定时线程，按需创建超时动作线程。
+默认在构建运行时时尝试启动一个诊断线程。启动失败后，该运行时会丢弃异步诊断消息。
+首次设置截止时间时启动定时线程，按需创建超时动作线程。
 定时线程常驻到运行时关闭，动作线程空闲后可以退出。
 
 - 在构建器上设置 `prestartDeadlineThreads(true)`，可在 `build()` 时启动定时线程和一个动作线程。
@@ -86,7 +87,8 @@ try {
 创建定时线程时，工厂返回 `null` 会使调用抛出 `IllegalStateException`。
 按需启动时，如果工厂抛出 `RejectedExecutionException`，则沿用调度器拒绝任务时的处理规则。
 继承的调度器拒绝任务后，嵌套作用域可以改用自身运行时的调度器。
-如果最终没有调度器接收任务，调用者会收到拒绝异常。此时若取消已覆盖相关任务，作用域可以直接返回取消结果。
+如果此时已经到期，作用域可以直接超时，无需再安排定时任务。
+最终仍被拒绝时，除非取消已覆盖相关任务，否则调用者会收到拒绝异常。
 
 请在处理请求前构建运行时。内部线程可能继承创建者的线程局部变量，包括首次请求携带的数据。
 请保证继承回调安全且及时返回。PIS 不保证隔离这些值，也不会主动向内部线程传递业务 TTL。
