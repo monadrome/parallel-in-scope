@@ -205,8 +205,36 @@ actual models, shared families and commit range each reviewed. A second
 invocation of one model cannot supply an independent opinion.
 Preserve reviewer count, strength and coverage. Block failed, timed-out,
 unverified or unreadable reviews.
-Fix confirmed findings in follow-up commits and re-review. At the review
+Classify confirmed findings before planning another fix and again before
+delivery. Fix blockers in follow-up commits and re-review. At the review
 limit, follow [blocked delivery](#blocked-delivery) for any remaining blocker.
+
+### Which findings may wait? <a id="finding-severity"></a>
+
+**Always block** defects affecting core correctness, data safety or verification
+integrity. This includes a possible false pass, lost or weakened required evidence,
+unsafe writes, disclosure, and violations of library or authorization contracts.
+Rarity, a low severity label or exhausted rounds cannot lower these requirements.
+
+A confirmed issue may remain open at delivery only if **all** conditions hold.
+
+1. It affects only contributor tooling. The impact is low, the trigger is rare
+   and the outcome is recoverable. Explain the evidence for each judgment.
+2. The failure is visible and a verified safe recovery or workaround exists.
+   Required checks, review coverage and the requested outcome remain intact.
+   For example, an optional status display that stops with a clear error may
+   qualify if the same result can be checked independently. Reporting a failed
+   check as successful always blocks.
+3. Record a durable follow-up before delivery. Identify the revision, affected
+   tool, trigger, impact, evidence, recovery and next action. Include it in the
+   delivery report and any authorized PR description. Keep restricted details
+   isolated. This rule grants no authority to open an issue or post a comment.
+
+Mark these items **deferred** and keep their history. Reassess them on the final
+revision and when new evidence arrives. If a condition fails or remains uncertain,
+block delivery. A deferral cannot waive a gate, turn a failure into a pass, reset
+the retry budget or override a stricter instruction. This keeps routine delivery
+from waiting on rare presentation errors without relying on severity labels alone.
 
 ## Delivery Records <a id="delivery-records"></a>
 
@@ -232,9 +260,9 @@ for historical analysis.
 
 ### Blocked delivery <a id="blocked-delivery"></a>
 
-When a review reaches its round limit, stop and report the open findings. Record the
-affected revision, remaining risk, evidence and next action for each unresolved
-blocker. Keep the change out of direct delivery, PR readiness and merge until all
+At the round limit, stop further attempts. Report [deferred tooling
+issues](#finding-severity) separately. If blockers remain, stop delivery and record
+the affected revision, remaining risk, evidence and next action for each blocker. Keep the change out of direct delivery, PR readiness and merge until all
 required gates pass or have a valid skip. Where the delivery path permits a draft,
 report unresolved gates there. Respect all stops on pushing.
 
