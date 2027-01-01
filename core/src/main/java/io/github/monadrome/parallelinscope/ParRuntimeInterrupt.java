@@ -37,6 +37,17 @@ final class ParRuntimeInterrupt {
         }
     }
 
+    /** A signal can arrive after build entry but before a factory calls application code. */
+    void beforeCopy() {
+        interrupted |= Thread.currentThread().isInterrupted();
+    }
+
+    /** A contended JDK pool lock can call interrupt() before its unlock guard is in place. */
+    void beforeShutdown() {
+        // Always consume the pending flag, even when we already owe the caller a restore.
+        interrupted |= Thread.interrupted();
+    }
+
     /** Defer restoring an interrupt consumed by a wait until all retries have finished. */
     void record() {
         interrupted = true;

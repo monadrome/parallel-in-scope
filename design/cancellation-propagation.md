@@ -369,8 +369,16 @@ Moving the thread to an ancestor would escape application ownership.
 The timer stays alive while idle. The initial action worker can service
 later alarms and ages out with the cached pool. The builder MUST preserve
 interruption across thread creation and the worker wait. Use one record
-for diagnostic and deadline startup. Restoring between them lets a second
-copy consume the same flag and demand another restoration. Record interruptions
+for diagnostic and deadline startup. Sample the flag again before each
+factory can copy context. Registration checks between the two copies can
+receive an interrupt that the next copy clears. Restoring between copies
+lets the second copy consume the same flag and demand another restoration.
+Before each startup shutdown attempt, save and clear any pending flag.
+A contended JDK queue lock can restore it after acquisition but before
+entering its unlock guard. A throwing override there could strand the lock.
+No flag snapshot can detect a signal that arrives and is consumed entirely
+inside an application callback. Thread overrides must still support the
+JDK's own locking protocol for concurrent interrupts. Record interruptions
 consumed by the wait and restore the flag once on exit, including when a
 context copy consumed the entry flag. If a custom thread refuses restoration,
 the flag can stay clear. The refusal MUST NOT replace success, a startup

@@ -66,6 +66,7 @@ final class Announcements implements AutoCloseable {
         Announcements announcements = new Announcements(channel);
         try {
             ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
+            caller.beforeCopy();
             workers.newThread(channel::run).start();
         } catch (Throwable refused) {
             if (refused instanceof InterruptedException) {
