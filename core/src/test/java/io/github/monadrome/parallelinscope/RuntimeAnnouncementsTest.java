@@ -654,15 +654,19 @@ class RuntimeAnnouncementsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void ordinaryInheritanceCanConsumeASignalReceivedDuringTtlClear(boolean diagnostic) throws Exception {
+    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    void startupObservesBothSidesOfOrdinaryInheritance(boolean diagnostic, boolean duringCopy) throws Exception {
         var owner = Thread.currentThread();
         var consumed = new AtomicBoolean();
         var local = new InheritableThreadLocal<String>() {
             @Override
             protected String childValue(String value) {
-                if (Thread.currentThread() == owner && Thread.interrupted()) {
-                    consumed.set(true);
+                if (Thread.currentThread() == owner) {
+                    if (duringCopy) {
+                        owner.interrupt();
+                    } else {
+                        consumed.set(Thread.interrupted());
+                    }
                 }
                 return value;
             }
@@ -680,14 +684,18 @@ class RuntimeAnnouncementsTest {
 
             @Override
             public Integer clear() {
-                if (Thread.currentThread() == owner) {
+                if (!duringCopy && Thread.currentThread() == owner) {
                     owner.interrupt();
                 }
                 return 0;
             }
 
             @Override
-            public void restore(Integer value) {}
+            public void restore(Integer value) {
+                if (duringCopy && Thread.currentThread() == owner) {
+                    consumed.set(Thread.interrupted());
+                }
+            }
         };
         local.set("startup");
         Transmitter.registerTransmittee(source);

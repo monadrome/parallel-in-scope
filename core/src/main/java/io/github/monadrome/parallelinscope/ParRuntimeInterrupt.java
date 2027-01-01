@@ -1,6 +1,8 @@
 package io.github.monadrome.parallelinscope;
 
+import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** Saves caller interruption across synchronous thread creation, context copying, startup waits and shutdown. */
@@ -14,7 +16,7 @@ final class ParRuntimeInterrupt {
      */
     static <T extends @Nullable Object> T preserve(Function<ParRuntimeInterrupt, T> action) {
         ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
-        caller.beforeCopy();
+        caller.observe();
         try {
             return action.apply(caller);
         } catch (Throwable failure) {
@@ -24,6 +26,29 @@ final class ParRuntimeInterrupt {
         } finally {
             caller.restore();
         }
+    }
+
+    /** Queue installation and removal are uninterruptible. Restore only outside the JDK queue lock. */
+    static <T extends @Nullable Object> T withDeferredInterrupt(Supplier<T> operation) {
+        ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
+        caller.deferPending();
+        try {
+            return operation.get();
+        } finally {
+            caller.restore();
+        }
+    }
+
+    /** Observe both handoffs between TTL clearing, ordinary inheritance and TTL restoration. */
+    ThreadFactory observingCopies(ThreadFactory factory) {
+        return command -> {
+            observe();
+            try {
+                return factory.newThread(command);
+            } finally {
+                observe();
+            }
+        };
     }
 
     /** Restore outside pool and quiescence locks, even when the shutdown owner is a listener. */
@@ -41,13 +66,17 @@ final class ParRuntimeInterrupt {
         }
     }
 
-    /** A signal can arrive after build entry but before a factory calls application code. */
-    void beforeCopy() {
-        interrupted |= Thread.currentThread().isInterrupted();
+    /** A synchronous callback can receive a signal that the next callback consumes. */
+    void observe() {
+        try {
+            interrupted |= Thread.currentThread().isInterrupted();
+        } catch (Throwable refused) {
+            // A failing status query must not replace an exception from the factory.
+        }
     }
 
     /** A contended JDK pool lock can call interrupt() before its unlock guard is in place. */
-    void beforeShutdown() {
+    void deferPending() {
         // Always consume the pending flag, even when we already owe the caller a restore.
         interrupted |= Thread.interrupted();
     }

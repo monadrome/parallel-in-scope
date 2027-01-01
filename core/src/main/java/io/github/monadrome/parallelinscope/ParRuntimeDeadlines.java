@@ -102,7 +102,7 @@ final class ParRuntimeDeadlines {
 
     private static @Nullable Throwable stopAfterFailedStart(ExecutorService service, ParRuntimeInterrupt caller) {
         try {
-            caller.beforeShutdown();
+            caller.deferPending();
             service.shutdown();
             return null;
         } catch (Throwable failure) {
@@ -112,13 +112,11 @@ final class ParRuntimeDeadlines {
 
     private static ThreadFactory timerFactory(
             ThreadFactory factory, FutureTask<?> startup, Stopwatch budget, ParRuntimeInterrupt caller) {
+        ThreadFactory initial = caller.observingCopies(factory);
         ThreadFactory timers = command -> {
-            // TTL clearing can itself receive a signal before ordinary inheritance starts.
-            // Only the builder constructs a timer before the probe completes.
-            if (!startup.isDone()) {
-                caller.beforeCopy();
-            }
-            return factory.newThread(() -> {
+            // A replacement sees a completed probe and must leave the builder's record alone.
+            ThreadFactory delegate = startup.isDone() ? factory : initial;
+            return delegate.newThread(() -> {
                 startup.run();
                 command.run();
             });
@@ -168,7 +166,7 @@ final class ParRuntimeDeadlines {
             ParRuntimeInterrupt caller) {
         // Lazy creation can fail after the alarm is queued but before the caller gets its handle.
         // The timer-to-worker copy can fail independently. Probe it before any alarm can retry.
-        caller.beforeCopy();
+        caller.observe();
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
         Throwable cause;
         try {

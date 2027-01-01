@@ -81,8 +81,8 @@ Interrupting the builder leaves that budget in place. It saves the flag
 before each service copies context and defers pending interrupts during
 startup cleanup. It restores the flag once on exit. If a custom thread refuses to set the flag,
 `build()` still returns the runtime or reports the original startup failure.
-The thread that shuts down the runtime also defers pending interrupts
-until it releases the service locks. A refusal to restore can leave the
+Installing or removing a deadline and shutting down the runtime also
+defer pending interrupts until the internal locks are released. A refusal to restore can leave the
 flag clear. On older JDKs a security manager must allow `modifyThread` so the
 runtime can stop its pools. Registered executors remain yours to close.
 

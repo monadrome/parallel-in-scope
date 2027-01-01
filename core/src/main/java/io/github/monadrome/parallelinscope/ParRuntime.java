@@ -619,14 +619,14 @@ public final class ParRuntime implements AutoCloseable {
             boolean deadlinesStopped = false;
             ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
             try {
-                caller.beforeShutdown();
+                caller.deferPending();
                 deadlines.shutdownTimer();
                 timerStopped = true;
-                caller.beforeShutdown();
+                caller.deferPending();
                 deadlines.shutdownActions();
                 deadlinesStopped = true;
                 announcements.close();
-                caller.beforeShutdown();
+                caller.deferPending();
                 quiescenceMonitor.enter();
                 try {
                     servicesShutdown = true;
@@ -635,7 +635,7 @@ public final class ParRuntime implements AutoCloseable {
                 }
             } catch (Throwable failure) {
                 if (!timerStopped) {
-                    caller.beforeShutdown();
+                    caller.deferPending();
                 }
                 if (fromListener && !deadlinesStopped) {
                     warnShutdownFailure(
