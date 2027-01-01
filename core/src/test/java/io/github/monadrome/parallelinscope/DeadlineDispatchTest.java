@@ -198,9 +198,13 @@ class DeadlineDispatchTest {
                     if (result == Startup.INHERITANCE_FAILURE) {
                         checkInterruptedInheritance(this::signal);
                     } else {
-                        checkInterruptedWait(result, this::signal);
+                        checkInterruptedWait(result, this::signal, () -> {
+                            assertThat(restores).isOne();
+                            assertThat(isInterrupted()).isEqualTo(!refuse);
+                        });
                     }
-                    assertThat(restores).isOne();
+                    // A successful close independently defers a pending flag through service locks.
+                    assertThat(restores).isEqualTo(result == Startup.SUCCESS && !refuse ? 2 : 1);
                     assertThat(isInterrupted()).isEqualTo(!refuse);
                     finished.complete(null);
                 } catch (Throwable failure) {
@@ -233,7 +237,7 @@ class DeadlineDispatchTest {
         }
     }
 
-    private static void checkInterruptedWait(Startup result, Runnable signal) throws Exception {
+    private static void checkInterruptedWait(Startup result, Runnable signal, Runnable checkBuild) throws Exception {
         var failure = new IllegalStateException("worker refused");
         var clock = new ManualClock();
         var budget = Stopwatch.createStarted(clock.ticker());
@@ -274,6 +278,7 @@ class DeadlineDispatchTest {
                     .announcements(Runnable::run);
             if (result == Startup.SUCCESS) {
                 try (var runtime = builder.build()) {
+                    checkBuild.run();
                     assertThat(runtime.timeoutScheduler().isShutdown()).isFalse();
                 }
             } else {

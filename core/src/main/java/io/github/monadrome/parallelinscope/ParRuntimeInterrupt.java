@@ -3,11 +3,9 @@ package io.github.monadrome.parallelinscope;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
-/** Saves caller interruption across synchronous thread creation, context copying and startup waits. */
+/** Saves caller interruption across synchronous thread creation, context copying, startup waits and shutdown. */
 final class ParRuntimeInterrupt {
-    private boolean interrupted = Thread.currentThread().isInterrupted();
-
-    private ParRuntimeInterrupt() {}
+    private boolean interrupted;
 
     /**
      * Run on the caller. On exit, restore its entry flag, any recorded interrupt or an
@@ -16,6 +14,7 @@ final class ParRuntimeInterrupt {
      */
     static <T extends @Nullable Object> T preserve(Function<ParRuntimeInterrupt, T> action) {
         ParRuntimeInterrupt caller = new ParRuntimeInterrupt();
+        caller.beforeCopy();
         try {
             return action.apply(caller);
         } catch (Throwable failure) {
@@ -23,16 +22,21 @@ final class ParRuntimeInterrupt {
             caller.interrupted |= failure instanceof InterruptedException;
             throw failure;
         } finally {
-            // Earlier restoration can interrupt the next retry before the probe returns.
-            if (caller.interrupted) {
-                try {
-                    Thread thread = Thread.currentThread();
-                    if (!thread.isInterrupted()) {
-                        thread.interrupt();
-                    }
-                } catch (Throwable refused) {
-                    // A custom thread can refuse its own interrupt. Preserve the action's result.
+            caller.restore();
+        }
+    }
+
+    /** Restore outside pool and quiescence locks, even when the shutdown owner is a listener. */
+    void restore() {
+        // Earlier restoration can interrupt the next retry before the probe returns.
+        if (interrupted) {
+            try {
+                Thread thread = Thread.currentThread();
+                if (!thread.isInterrupted()) {
+                    thread.interrupt();
                 }
+            } catch (Throwable refused) {
+                // A custom thread can refuse its own interrupt. Preserve the action's result.
             }
         }
     }
