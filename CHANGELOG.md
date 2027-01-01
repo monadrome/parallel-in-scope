@@ -160,6 +160,9 @@
   class. Capture messages and stack traces in application code. A late
   failure can stay at `DEBUG` even when Java attaches a `close()` failure.
   Record each close failure at the resource boundary if you need that detail.
+  Route synchronous task listener exceptions through the `FailurePreservingFuture`
+  logger. For uncaught failures on runtime-owned service threads, use the
+  `ParRuntime` logger in place of the JVM default uncaught exception handler.
 - If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
   and method references, then recompile. Names make missing inputs identifiable.
   `find()` lets a caller read an optional value once, avoiding a separate presence

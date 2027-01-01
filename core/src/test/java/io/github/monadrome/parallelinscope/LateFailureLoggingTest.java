@@ -320,7 +320,7 @@ class LateFailureLoggingTest {
             return acknowledgement;
         }),
         USER_LEAN_CANCELLATION(true, () -> new LeanCancellationException("user")),
-        USER_CANCELLATION(true, () -> new java.util.concurrent.CancellationException("user")),
+        USER_CANCELLATION(true, () -> new java.util.concurrent.CancellationException("private cancellation details")),
         WRAPPED_ACKNOWLEDGEMENT(
                 true,
                 () -> new IllegalStateException(
@@ -361,7 +361,9 @@ class LateFailureLoggingTest {
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(shape.warns ? Level.WARNING : Level.FINE);
         assertThat(record.getThrown()).isNull();
-        assertThat(record.getMessage()).endsWith(" with " + thrown.getClass().getName());
+        assertThat(record.getMessage())
+                .isEqualTo("task '<untracked>' failed after cancellation with "
+                        + thrown.getClass().getName());
     }
 
     @Test

@@ -107,6 +107,8 @@ public final class ParRuntime implements AutoCloseable {
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
+                .setUncaughtExceptionHandler((worker, failure) ->
+                        CancellationTarget.warnFailure(LOGGER, "Runtime service worker failed with", failure))
                 .setDaemon(true)
                 .build();
         ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, factory);
@@ -490,7 +492,7 @@ public final class ParRuntime implements AutoCloseable {
             }
             if (cancellationRecovery == null) {
                 try {
-                    cancellationRecovery = new Recovery();
+                    cancellationRecovery = Recovery.captureCaller();
                 } catch (Throwable ignored) {
                     // Capturing the caller must never prevent the actual cancellation.
                     action.run();
@@ -584,11 +586,7 @@ public final class ParRuntime implements AutoCloseable {
         if (attempt != null) {
             attempt.recoveryFailed = true;
         }
-        try {
-            LOGGER.warn("Scope cleanup failed with {}", failure.getClass().getName());
-        } catch (Throwable ignored) {
-            // Preserve the original failure and continue with the next action.
-        }
+        CancellationTarget.warnFailure(LOGGER, "Scope cleanup failed with", failure);
     }
 
     /** Capture only the wait outcomes so a queued log cannot retain the run or its results. */
@@ -640,9 +638,12 @@ public final class ParRuntime implements AutoCloseable {
             }
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
+            boolean timerStopped = false;
             boolean deadlinesStopped = false;
             try {
-                shutdownDeadlineServices(attempt);
+                timerService.shutdown();
+                timerStopped = true;
+                timeoutActionPool.shutdown();
                 deadlinesStopped = true;
                 announcements.close();
                 quiescenceMonitor.enter();
@@ -652,6 +653,14 @@ public final class ParRuntime implements AutoCloseable {
                     quiescenceMonitor.leave();
                 }
             } catch (Throwable failure) {
+                if (fromListener && !deadlinesStopped) {
+                    warnShutdownFailure(failure, timerStopped ? null : shutdownActionsAfterTimerFailure());
+                    announcements.close();
+                    return;
+                }
+                if (!timerStopped) {
+                    cleanupAfterFailure(timeoutActionPool::shutdown, attempt);
+                }
                 if (attempt != null && undelivered == null) {
                     attempt.recoveryFailed = true;
                 }
@@ -661,32 +670,35 @@ public final class ParRuntime implements AutoCloseable {
                     cleanupAfterFailure(undelivered, attempt);
                 }
                 if (!deadlinesStopped) {
-                    if (fromListener) {
-                        warnShutdownFailure(failure);
-                    }
                     cleanupAfterFailure(announcements::close, attempt);
-                    if (fromListener) {
-                        return;
-                    }
                 }
                 throw failure;
             }
         }
     }
 
-    private void shutdownDeadlineServices(@Nullable Attempt attempt) {
+    /** A completion listener can hand off only the type of a second failure. */
+    private @Nullable String shutdownActionsAfterTimerFailure() {
         try {
-            timerService.shutdown();
-        } catch (Throwable failure) {
-            cleanupAfterFailure(timeoutActionPool::shutdown, attempt);
-            throw failure;
+            timeoutActionPool.shutdown();
+            return null;
+        } catch (Throwable secondary) {
+            return secondary.getClass().getName();
         }
-        timeoutActionPool.shutdown();
     }
 
-    private void warnShutdownFailure(Throwable failure) {
+    private void warnShutdownFailure(Throwable failure, @Nullable String actionFailureType) {
         String type = failure.getClass().getName();
-        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed with {}", type));
+        // Both warnings share the last available slot. A separate offer could lose the second.
+        announcements.deliver(() -> {
+            try {
+                LOGGER.warn("Runtime service shutdown failed with {}", type);
+            } finally {
+                if (actionFailureType != null) {
+                    LOGGER.warn("Timeout action pool shutdown failed with {}", actionFailureType);
+                }
+            }
+        });
     }
 
     /**
@@ -724,7 +736,7 @@ public final class ParRuntime implements AutoCloseable {
                         shutdownServicesWhenAdmissionsComplete(true, null, null);
                     } catch (Throwable failure) {
                         // An Error escaping a direct listener would skip later completion listeners.
-                        warnShutdownFailure(failure);
+                        warnShutdownFailure(failure, null);
                     }
                 },
                 MoreExecutors.directExecutor());

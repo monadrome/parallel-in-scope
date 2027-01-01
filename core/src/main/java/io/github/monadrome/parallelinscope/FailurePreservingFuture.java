@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
@@ -17,6 +18,9 @@ import org.slf4j.LoggerFactory;
 /** A task, adopted mirror or submission signal that preserves the exact failure without rendering it. */
 abstract class FailurePreservingFuture<V> extends CancellationTarget implements ListenableFuture<V> {
     private static final Logger LOGGER = LoggerFactory.getLogger(FailurePreservingFuture.class);
+    /** Keeps scope decisions inline and reports callback exceptions by type. */
+    static final Executor DIRECT_LISTENER = listenerExecutor(directExecutor());
+
     private final Completion completion = new Completion();
 
     /*
@@ -160,7 +164,23 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
 
     @Override
     public final void addListener(Runnable action, Executor executor) {
-        completion.addListener(action, executor);
+        checkNotNull(action, "listener cannot be null");
+        checkNotNull(executor, "executor cannot be null");
+        completion.addListener(
+                action, directExecutor().equals(executor) ? DIRECT_LISTENER : listenerExecutor(executor));
+    }
+
+    /** Preserve Guava's dispatch boundary for executor refusals and inline listeners. */
+    private static Executor listenerExecutor(Executor executor) {
+        return action -> {
+            try {
+                executor.execute(action);
+            } catch (Exception failure) {
+                // Guava would log the original exception here, including undeclared checked
+                // exceptions. Keep Errors visible to the caller that delivered the listener.
+                warnFailure(LOGGER, "Future listener dispatch failed with", failure);
+            }
+        };
     }
 
     @Override

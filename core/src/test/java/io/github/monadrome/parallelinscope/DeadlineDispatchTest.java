@@ -23,13 +23,51 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineDispatchTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFailedDeadlineWorkerExitsWhileTheApplicationOwnsTheExceptionMonitor(boolean fallback) throws Exception {
+        var refusal = new AssertionError("interrupt denied");
+        try (var runtime = ParRuntime.builder().build();
+                var workers = new PreparedStates.RefusingWorkers(refusal);
+                var log = new FailureLog(ParRuntime.class)) {
+            workers.start();
+            if (fallback) {
+                ((ThreadPoolExecutor) runtime.releases()).shutdown();
+            }
+            var task = workers.tasks.get(0);
+            var started = new CompletableFuture<Thread>();
+            var worker = CancellationFailureProbe.whileLocked(refusal, () -> {
+                runtime.timeoutScheduler()
+                        .schedule(
+                                () -> {
+                                    started.complete(Thread.currentThread());
+                                    task.cancel(true);
+                                },
+                                0,
+                                NANOSECONDS)
+                        .get(5, SECONDS);
+                var thread = started.get(5, SECONDS);
+                thread.join(1000);
+                assertThat(thread.isAlive()).isFalse();
+                return thread;
+            });
+            assertThat(task).isCancelled();
+            assertThat(log.messages()).containsExactly("Runtime service worker failed with java.lang.AssertionError");
+            var report = log.records().get(0);
+            assertThat(report.getLevel()).isEqualTo(Level.WARNING);
+            assertThat(report.getThreadID()).isEqualTo((int) worker.getId());
+        }
+    }
+
     @Test
     void aFailedHandleInstallationReleasesTheQueuedTimer() throws Exception {
         try (var runtime = ParRuntime.builder().build()) {

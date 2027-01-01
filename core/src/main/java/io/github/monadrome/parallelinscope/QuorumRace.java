@@ -1,7 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM_REACHED;
 
@@ -62,7 +61,8 @@ final class QuorumRace extends ScopeJoin.Aggregate<Object> {
             int position = index;
             ListenableFuture<? extends TaskTermination<?>> settled =
                     candidates.get(index).terminationFuture();
-            settled.addListener(() -> accept(position, settledSuccessfully(settled)), directExecutor());
+            settled.addListener(
+                    () -> accept(position, settledSuccessfully(settled)), FailurePreservingFuture.DIRECT_LISTENER);
         }
     }
 

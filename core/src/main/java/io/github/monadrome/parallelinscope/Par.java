@@ -7,7 +7,6 @@ import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.errorprone.annotations.CheckReturnValue;
 import java.time.Duration;
@@ -444,7 +443,7 @@ public final class Par {
          * would delay the last mapper's bind listener, letting a late cancellation undo success.
          */
         void listen(ImmutableList<Task<R>> views) {
-            ScopeJoin.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());
+            ScopeJoin.allSettled(views).addListener(this::elementsSettled, FailurePreservingFuture.DIRECT_LISTENER);
         }
 
         private void elementsSettled() {

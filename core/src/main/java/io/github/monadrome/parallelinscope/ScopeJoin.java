@@ -235,7 +235,7 @@ final class ScopeJoin {
                         }
                     }
                 },
-                directExecutor());
+                FailurePreservingFuture.DIRECT_LISTENER);
         return businessOutcome;
     }
 }

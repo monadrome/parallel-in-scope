@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -308,6 +309,33 @@ class TaskGroupStartupFailureTest {
                 throw retry;
             }
         };
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cleanupWarningPreservesTheCallersInterruptWhenAHandlerConsumesIt(boolean handlerFails) {
+        Logger logger = Logger.getLogger(ParRuntime.class.getName());
+        var previous = logger.getFilter();
+        var called = new AtomicBoolean();
+        try (var ignored = new FailureLog(ParRuntime.class)) {
+            logger.setFilter(record -> {
+                called.set(true);
+                Thread.interrupted();
+                if (handlerFails) {
+                    throw new AssertionError("handler failed");
+                }
+                return true;
+            });
+            Thread.currentThread().interrupt();
+            ParRuntime.cleanupAfterFailure(() -> {
+                throw new IllegalStateException("cleanup failed");
+            });
+            assertThat(Thread.interrupted()).isTrue();
+            assertThat(called).isTrue();
+        } finally {
+            Thread.interrupted();
+            logger.setFilter(previous);
+        }
     }
 
     enum Registration {

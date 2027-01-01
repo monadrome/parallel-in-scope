@@ -61,8 +61,9 @@ check. Each observation establishes readiness only at the instant of the check.
 
 For both normal and exceptional return, send the budget warning through
 the [announcements executor](task-group-api-and-options.md#logging) only
-after revocation. The handoff MUST keep the submitting thread's
-inheritable thread locals on that thread.
+after revocation. The handoff MUST transfer only the warning data. The
+submitting thread retains exclusive ownership of its inheritable thread
+locals throughout the handoff.
 Offer the record once and continue immediately. The worker alone invokes
 the handler.
 
