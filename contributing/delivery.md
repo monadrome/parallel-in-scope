@@ -231,10 +231,12 @@ A confirmed issue may remain open at delivery only if **all** conditions hold.
    For example, an optional status display that stops with a clear error may
    qualify if the same result can be checked independently. Reporting a failed
    check as successful always blocks.
-3. Record a durable follow-up before delivery. Identify the revision, affected
-   tool, trigger, impact, evidence, recovery and next action. Include it in the
-   delivery report and any authorized PR description. Keep restricted details
-   isolated. This rule grants no authority to open an issue or post a comment.
+3. Record a durable follow-up before delivery in the retained delivery report
+   or review ledger. Identify the revision, affected tool, trigger, impact,
+   evidence, recovery and next action. Include it in the delivery report and
+   any authorized PR description. Follow [issue tracking](operations.md#issue-tracking).
+   Keep restricted details isolated. This rule grants no authority to open an
+   issue or post a comment.
 
 Mark these items **deferred** and keep their history. Reassess them on the final
 revision and when new evidence arrives. Update the durable record with the

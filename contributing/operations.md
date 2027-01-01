@@ -105,6 +105,9 @@ git diff --exit-code refs/remotes/origin/main "refs/remotes/origin/$line" -- \
   Breaking changes must name the migration path in their changelog entry; PRs
   missing this rationale are not mergeable.
 - Open issues for public input, downstream discoverability, or deferred work.
+  For [eligible tooling follow-ups](delivery.md#finding-severity), a retained
+  delivery report or review ledger satisfies the deferred-work requirement,
+  including for direct delivery. Other issue requirements still apply.
   Use `.github/ISSUE_TEMPLATE/`: `design_proposal.yml` for capabilities/contracts,
   `bug_report.yml` for defects, `documentation.yml` for guides/Javadoc.
 - External contributors file an issue first except for the trivial changes
