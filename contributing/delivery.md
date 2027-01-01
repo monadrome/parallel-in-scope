@@ -272,8 +272,12 @@ Always disclose non-passes, fallbacks and decisions made for the maintainer
 outside collapsed sections. Summarize passing checks once in the final report
 and link to the full record for routine detail.
 
-Retry external failures once and report any remaining blocker
-with its cause. Include decisions made for maintainers in the delivery report.
+Retry external failures once and report any remaining blocker with its cause.
+A retry requiring fresh generation follows the [launch budget](#contract-derived-verification).
+If no slot remains, record the pending retry and block delivery until the maintainer
+authorizes the next launch and the retry runs. A pending retry cannot satisfy
+the [environment exception](#blocked-delivery). Authorization adds no extra retry.
+Include decisions made for maintainers in the delivery report.
 
 Record significant decisions and review findings in the relevant commit messages and any
 PR description. Explain what changed in response, how it was verified and what remains
