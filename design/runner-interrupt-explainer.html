@@ -228,14 +228,15 @@ nothing.</p>
     <tr><td>Any failure after this execution's resource abort ran</td><td><code>debug</code></td></tr>
     <tr><td><code>CheckpointCancellation</code> (constructed only by <code>Checkpoints</code> after it reads a committed token)</td><td><code>debug</code></td></tr>
     <tr><td><code>InterruptedException</code> on this run, with <code>cancellationInterruptDelivered</code> set and the thread's interrupt flag clear</td><td><code>debug</code></td></tr>
-    <tr><td>Everything else, including a wrapped cancellation exception and an <code>InterruptedException</code> without this run's delivery</td><td><code>warn</code></td></tr>
+    <tr><td>All other failures, including a wrapped cancellation exception and an <code>InterruptedException</code> with <code>cancellationInterruptDelivered</code> set to <code>false</code></td><td><code>warn</code></td></tr>
   </tbody>
 </table>
-<p>The diagnostic includes the exception class name. Reading suppressed exceptions
-or formatting a stack trace could block the worker on the exception's monitor.
-A future runs at most once, so the marker describes that one run and can never be read by a
-later task on the same thread. The marker only selects the log level; it never changes results
-or attribution. The user-facing rule is in the
+<p>The worker uses only the exception class name in the diagnostic, so
+the application can hold the exception's monitor while the worker finishes.
+Each future runs at most once. Its delivery marker belongs to that run
+alone, even when the same thread runs other tasks later. The marker
+selects only the log level. The settled result and its attribution stay
+fixed. See the
 <a href="synchronous-scope-exit.md">synchronous exit contract</a> §4.</p>
 
 <h2 id="borrowed">5. Borrowed-thread entry restore</h2>

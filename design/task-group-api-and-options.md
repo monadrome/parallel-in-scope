@@ -322,20 +322,20 @@ so applications can route failures, warnings and debug output independently.
   request. Retire the channel on failed registration and during
   [shutdown](task-group-lifecycle.md#runtime-quiescence).
 - Diagnostics for task handoff, cancellation, result and observation
-  publication, cleanup and shutdown MUST leave each exception intact.
-  The framework MUST NOT read or write the suppressed list, render the
-  exception, or pass it to a logger. Report the operation and exception
-  class name. Even printing a stack trace can acquire an exception's
-  monitor while its owner waits for the operation to finish. This costs
-  the message and stack trace in these logs. The caller keeps the original
-  primary failure and any exceptions the application attached.
+  publication, cleanup and shutdown MUST preserve each exception intact.
+  The framework MUST use only the exception's class name as failure
+  information and pass only that name and operation details to the logger.
+  The application owns the exception, including all reads and writes of its
+  suppressed list. Reading that list or printing a stack trace can acquire
+  the exception's monitor while its owner waits for the operation to finish.
+  Capture messages and stack traces in application code when needed.
 - Log late failures, hook failures, handoff errors and secondary cleanup
-  failures on the catching thread. Settle affected elements before logging a handoff
-  `Error`. Use `{}` arguments and guard expensive construction by log level.
-  Isolate backend exceptions. A blocking provider can still delay the logging
-  thread. Request a diagnostic for each secondary failure that reaches a
-  cancellation or cleanup handler, even if application code throws the
-  same object repeatedly. Records can still be lost.
+  failures on the catching thread. Settle affected elements before logging a
+  handoff `Error`. Use `{}` arguments and guard expensive construction by log
+  level. Isolate backend exceptions. A blocking provider can still delay
+  the logging thread. Request a diagnostic for each secondary failure that
+  reaches a cancellation or cleanup handler, including repeated throws of
+  the same object. Delivery is best effort.
 - The application selects, configures and aligns the provider. A missing or
   incompatible provider can discard logs. Provider initialization failure can
   prevent class initialization. Core MUST NOT configure a backend or switch to a

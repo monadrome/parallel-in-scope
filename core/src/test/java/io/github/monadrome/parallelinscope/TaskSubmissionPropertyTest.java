@@ -297,7 +297,7 @@ class TaskSubmissionPropertyTest {
     }
 
     @Test
-    @DisplayName("Recovery visits every task and reports each refusal without changing the startup error")
+    @DisplayName("Recovery visits every task, reports each refusal and preserves the startup error")
     void recoveryVisitsEveryTaskAndSuppressesEachDistinctCauseOnce() {
         try (ParRuntime runtime = ParRuntime.builder().build()) {
             for (int word = 0; word < 125; word++) {

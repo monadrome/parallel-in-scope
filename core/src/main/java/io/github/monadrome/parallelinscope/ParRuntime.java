@@ -587,7 +587,7 @@ public final class ParRuntime implements AutoCloseable {
         try {
             LOGGER.warn("Scope cleanup failed with {}", failure.getClass().getName());
         } catch (Throwable ignored) {
-            // A diagnostic cannot replace the original failure or skip the next action.
+            // Preserve the original failure and continue with the next action.
         }
     }
 

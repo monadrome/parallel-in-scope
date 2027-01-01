@@ -261,7 +261,7 @@ class TaskGroupStartupFailureTest {
 
     /** Two adopted sources can use the same dependency and rethrow the same error. */
     @Test
-    @DisplayName("Repeated cleanup errors are reported per attempt without changing the startup error")
+    @DisplayName("Each cleanup attempt reports its failure and preserves the startup error")
     void repeatedCleanupErrorsAreSuppressedOnlyOnceAcrossSources() throws Exception {
         RefusingFuture signal = new RefusingFuture();
         AssertionError shared = new AssertionError("unavailable");

@@ -145,12 +145,11 @@ register the request or bind the deadline MUST terminate that token, sever the
 request and parent links, cancel every prepared task and the submission signal,
 and release its own deadline registration. Cancellation includes the deferred
 combine and any positions outside the window. Other scopes keep their coverage.
-A signal can retain a listener before throwing, and a
-cancelled token can still have pending work after a callback interrupted the
-cascade. Attempt each cleanup separately. [Diagnose cleanup failures
-by type](task-group-api-and-options.md#logging) and rethrow the original exception.
-Failing registration starts no mapper. The request source
-remains caller-owned.
+A signal can retain a listener before throwing, and a cancelled token can
+still have pending work after a callback interrupted the cascade. Attempt
+each cleanup separately. [Diagnose cleanup failures by type](task-group-api-and-options.md#logging)
+and rethrow the original exception. Mapper execution requires successful
+registration. The caller retains ownership of the request source.
 
 ### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>
 

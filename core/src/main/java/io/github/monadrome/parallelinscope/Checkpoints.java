@@ -57,14 +57,14 @@ import org.jspecify.annotations.Nullable;
  *
  * <p><b>Cancellation acknowledgement.</b> An exception thrown after this class reads the current
  * token as committed, including the deadline backstop above, is the execution's acknowledgement of
- * that cancellation. The task's outcome is attributed from the token, never from the exception.
- * When the task's future has already settled as cancelled, the execution engine records an
- * acknowledgement at debug level. It logs the exception type without inspecting suppressed
- * exceptions. Report resource close failures at their source if they need separate attention.
- * Only this class can produce an acknowledgement: a {@link
- * LeanCancellationException} constructed or wrapped by user code is reported like any other late
- * failure. An interrupt translated while the token is not committed is not an acknowledgement:
- * the exception has the same type and cause, and the task's outcome stays a user failure.
+ * that cancellation. The token determines the task's outcome. Once its future has settled as
+ * cancelled, the engine reports the task name and acknowledgement type at debug level.
+ * The application retains control of any suppressed exceptions. Report resource close failures
+ * where they occur if they need separate attention.
+ *
+ * <p>Only this class can produce an acknowledgement. A {@link LeanCancellationException}
+ * constructed or wrapped by user code follows the ordinary late failure rules. An interrupt
+ * translated while the token is running retains its cause and counts as a user failure.
  *
  * <p>Blocking adapters restore the interrupt flag and translate {@link InterruptedException} into
  * {@link LeanCancellationException}, retaining the interruption as the cause.
@@ -129,11 +129,11 @@ public final class Checkpoints {
      *   <li>{@code abort} must leave the resource unusable, as {@code close()} does. A one-shot
      *       abort that only stops a call already in progress does nothing if the cancellation
      *       arrives before the call starts, and the call then blocks for its own timeout.
-     *   <li>An exception thrown by {@code abort} is logged at debug level and never changes the task's result.
+     *   <li>If {@code abort} throws, the task keeps its result and the engine logs the exception type at debug level.
      *   <li>The registration ends when it is closed or when the task's execution ends, whichever
      *       comes first; an abort that has already started may still be finishing then.
-     *   <li>After an abort has run, an exception the task's execution then exits with is logged at debug
-     *       level without inspecting any suppressed exceptions.
+     *   <li>After an abort runs, the engine logs the type of any late execution failure at debug level.
+     *       The abort itself supplies the evidence for that level.
      *   <li>Outside any scoped task this method registers nothing and returns a registration whose
      *       {@code close()} does nothing.
      * </ul>

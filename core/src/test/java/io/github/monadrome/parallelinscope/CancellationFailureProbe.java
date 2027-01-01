@@ -6,7 +6,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Test cancellation reports without inspecting the contents of a failure. */
+/** Verify cancellation reports by operation and exception class. */
 final class CancellationFailureProbe {
     private CancellationFailureProbe() {}
 
