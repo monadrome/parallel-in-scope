@@ -78,16 +78,25 @@ demand. The timer stays alive until shutdown. Idle workers can retire.
 
 - Use `prestartDeadlineThreads(true)` on the builder to start the timer
   and one action worker during `build()`. If either start fails, construction
-  fails. With lazy startup a timer failure reaches the scheduling caller and
-  the next request can try again. An accepted alarm retries worker creation
-  until handoff or cancellation.
+  fails. With lazy startup, a failed first timer start leaves the next request
+  free to retry. An accepted alarm retries worker creation until handoff or
+  cancellation.
 - Use `serviceThreadFactory(factory)` to create the diagnostic, timer and
   action threads, including those needed for accepted alarms after close.
   The factory must be thread-safe and promptly return a fresh, unstarted
-  thread. Its settings apply, including daemon status. The default creates
-  named daemon threads in the builder's non-daemon thread group. On older
+  thread. Avoid waiting for a group inside the factory. Its timer may need
+  that very thread to start. The factory controls daemon status. The default
+  creates named daemon threads in the builder's non-daemon thread group. On older
   JDKs a security manager must allow `modifyThread`. Registered executors
   keep their own factories and remain yours to close.
+
+Returning `null` when creating the timer fails the call with
+`IllegalStateException`. If the factory throws `RejectedExecutionException`
+during lazy startup, the usual scheduler rejection rules apply. A nested
+scope can try its own runtime after an inherited scheduler rejects the
+alarm. If no scheduler accepts it, the rejection reaches the caller unless
+cancellation already covers the work. In that case the scope can return a
+cancelled result.
 
 Build outside requests. Service threads can inherit thread-local data
 from the thread creating them, including the first request. Keep inheritance
