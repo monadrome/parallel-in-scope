@@ -377,7 +377,12 @@ scheduler can enqueue an alarm and then fail to create a thread before
 returning its handle. A second caller can also see the reservation for
 the pending start and enqueue behind it. Memoize successful startup so
 concurrent calls share that first attempt and a failed creation leaves the
-next caller free to retry. Deduct the elapsed startup time from the delay.
+next caller free to retry. A reentrant call can see the reserved worker
+before creation finishes. A refusal must throw inside the initializer so
+it cannot cache a failed result. Leave null replacement handling to the JDK
+action pool. Throwing from a factory wrapper during replacement could
+hide the original action failure from the thread's uncaught exception handler.
+Deduct the elapsed startup time from the delay.
 An already closed scheduler rejects work so another live runtime can arm
 the deadline. The diagnostic worker has its own
 [startup and loss policy](task-group-api-and-options.md#logging).

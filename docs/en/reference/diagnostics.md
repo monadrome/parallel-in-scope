@@ -121,10 +121,12 @@ on the thread cancelling or completing a task.
 
 The `FailurePreservingFuture` logger reports exceptions during synchronous
 listener dispatch on task futures, values and observation views, including
-executor refusals. The `ParRuntime` logger reports checked failures during
-deadline delivery and uncaught failures as runtime service threads exit.
-Route these warnings through your logging provider. Application-owned
-signals and executors control their own exception handling.
+executor refusals. The `ParRuntime` logger reports checked failures in
+pooled deadline actions. The default thread factory also uses this logger
+for uncaught failures on timer, action and fallback threads. With a custom
+`serviceThreadFactory`, the thread's uncaught exception handler controls
+that reporting. Application-owned signals and executors keep their own
+exception handling.
 
 The library uses `org.slf4j:slf4j-api`. Choose a provider such as Logback, Log4j2's
 SLF4J binding or `slf4j-simple` on the same API line (1.7 or 2.x). An absent provider

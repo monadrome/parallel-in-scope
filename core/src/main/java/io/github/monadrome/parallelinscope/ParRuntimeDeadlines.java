@@ -2,11 +2,13 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
@@ -38,14 +40,9 @@ final class ParRuntimeDeadlines {
             Announcements announcements,
             @Nullable ThreadFactory custom,
             boolean prestart) {
-        ThreadFactory factory = custom == null
-                ? defaultFactory()
-                : command -> {
-                    Thread worker = custom.newThread(command);
-                    // ThreadPoolExecutor can silently leave work queued if its factory returns null.
-                    checkState(worker != null, "service thread factory refused to create a thread");
-                    return worker;
-                };
+        // Let the JDK handle a null replacement. Throwing from the pool's worker-exit
+        // path would mask the original action failure before the uncaught handler sees it.
+        ThreadFactory factory = custom == null ? defaultFactory() : custom;
         // A cached pool with one prestartable worker. All idle workers can retire.
         ThreadPoolExecutor actions =
                 new ThreadPoolExecutor(1, Integer.MAX_VALUE, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), factory);
@@ -68,7 +65,7 @@ final class ParRuntimeDeadlines {
         }
         try {
             dispatcher.startTimer();
-            checkState(actions.prestartCoreThread(), "deadline worker did not start");
+            checkState(actions.prestartCoreThread(), "service thread factory refused the deadline worker");
         } catch (Throwable failure) {
             rollbackFailedStart(announcements);
             throw failure;
@@ -157,7 +154,7 @@ final class ParRuntimeDeadlines {
     private static final class DispatchingScheduledExecutorService extends AbstractExecutorService
             implements ScheduledExecutorService {
         private final ScheduledExecutorService timer;
-        private final Supplier<Boolean> memoizedTimerStartup;
+        private final Supplier<ScheduledExecutorService> memoizedTimerStartup;
         private final ExecutorService actions;
         private final ThreadFactory workers;
         private final Announcements announcements;
@@ -170,20 +167,26 @@ final class ParRuntimeDeadlines {
             this.timer = timer;
             // JDK scheduling enqueues before creating a worker. Serialize only the first
             // start so a concurrent caller cannot enqueue behind a failing factory.
-            // A failed supplier is retried by the next caller. The timer never idles out.
-            this.memoizedTimerStartup = Suppliers.memoize(() -> timer.prestartCoreThread() || timer.getPoolSize() > 0);
+            // A reentrant start can see a reserved worker before the factory returns.
+            // Throw inside the supplier so only successful startup is cached.
+            this.memoizedTimerStartup = Suppliers.memoize(() -> {
+                if (!timer.prestartCoreThread() && timer.getPoolSize() == 0) {
+                    if (timer.isShutdown()) {
+                        throw new RejectedExecutionException("timer scheduler is shut down");
+                    }
+                    throw new IllegalStateException("service thread factory could not start the deadline timer");
+                }
+                return timer;
+            });
             this.actions = actions;
             this.workers = workers;
             this.announcements = announcements;
         }
 
-        private void startTimer() {
-            if (!Boolean.TRUE.equals(memoizedTimerStartup.get())) {
-                if (timer.isShutdown()) {
-                    throw new RejectedExecutionException("timer scheduler is shut down");
-                }
-                throw new IllegalStateException("deadline timer did not start");
-            }
+        /** Eager construction starts the timer without submitting an alarm. */
+        @CanIgnoreReturnValue
+        private ScheduledExecutorService startTimer() {
+            return verifyNotNull(memoizedTimerStartup.get());
         }
 
         @Override
@@ -191,11 +194,11 @@ final class ParRuntimeDeadlines {
             checkNotNull(command, "deadline action cannot be null");
             long delayNanos = unit.toNanos(Math.max(0L, delay));
             long start = System.nanoTime();
-            startTimer();
+            ScheduledExecutorService ready = startTimer();
             // The first use may have spent part of the deadline creating the timer.
             long remaining = delayNanos - (System.nanoTime() - start);
             return DeadlineDispatch.schedule(
-                    timer, () -> dispatch(command), announcements, remaining, TimeUnit.NANOSECONDS);
+                    ready, () -> dispatch(command), announcements, remaining, TimeUnit.NANOSECONDS);
         }
 
         private void dispatch(Runnable alarm) {
@@ -207,7 +210,9 @@ final class ParRuntimeDeadlines {
                 }
                 // Shutdown preserves accepted timers. A nested scope on another runtime can
                 // outlive this pool, and a blocking abort must never occupy the timer thread.
-                workers.newThread(alarm).start();
+                Thread worker = workers.newThread(alarm);
+                checkState(worker != null, "service thread factory refused the fallback worker");
+                worker.start();
             }
         }
 
