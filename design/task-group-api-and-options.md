@@ -355,8 +355,13 @@ so applications can route failures, warnings and debug output independently.
   The JVM default handler can lock
   the error stream while waiting for the exception's monitor. Application
   executors retain their own handlers.
-- Log late failures, hook failures, handoff errors and secondary cleanup
-  failures on the catching thread. Settle affected elements before logging a
+- On failed runtime construction, attempt shutdown of both deadline
+  services before reporting either shutdown failure. The builder MUST
+  offer their failure types together through the diagnostic channel
+  before retirement. Calling a handler inline can hold up rollback
+  and prevent the original startup failure from reaching the caller.
+- Log late failures, hook failures, handoff errors and other secondary
+  cleanup failures on the catching thread. Settle affected elements before logging a
   handoff `Error`. Use `{}` arguments and guard expensive construction by log
   level. Isolate backend exceptions. A blocking provider can still delay
   the logging thread. Request a diagnostic for each secondary failure that

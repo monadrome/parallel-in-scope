@@ -22,7 +22,10 @@ final class Announcements implements AutoCloseable {
     /** An injected executor keeps ownership of its own lifecycle. */
     Announcements(Executor delivery) {
         checkNotNull(delivery, "delivery cannot be null");
-        this.delivery = command -> ParRuntimeInterrupt.preserve(ignored -> delivery.execute(command));
+        this.delivery = command -> ParRuntimeInterrupt.preserve(ignored -> {
+            delivery.execute(command);
+            return null;
+        });
         this.retire = () -> {};
     }
 
@@ -32,6 +35,11 @@ final class Announcements implements AutoCloseable {
     }
 
     static Announcements isolated() {
+        return ParRuntimeInterrupt.preserve(Announcements::isolated);
+    }
+
+    /** Share the builder's interrupt record with the next service started on this thread. */
+    static Announcements isolated(ParRuntimeInterrupt caller) {
         ThreadGroup group = Thread.currentThread().getThreadGroup();
         // On older JDKs a failing childValue can strand a reservation in a disposable group.
         if (group.isDaemon()) {
@@ -39,22 +47,30 @@ final class Announcements implements AutoCloseable {
             disabled.close();
             return new Announcements(disabled);
         }
-        return isolated(command -> {
-            Thread worker = new Thread(group, command, "ParRuntime-announcements");
-            worker.setDaemon(true);
-            return worker;
-        });
+        return isolated(
+                command -> {
+                    Thread worker = new Thread(group, command, "ParRuntime-announcements");
+                    worker.setDaemon(true);
+                    return worker;
+                },
+                caller);
     }
 
     /** Start at the composition root. A refused start disables delivery for this runtime. */
     static Announcements isolated(ThreadFactory daemons) {
+        return ParRuntimeInterrupt.preserve(caller -> isolated(daemons, caller));
+    }
+
+    private static Announcements isolated(ThreadFactory daemons, ParRuntimeInterrupt caller) {
         Channel channel = new Channel();
         Announcements announcements = new Announcements(channel);
         try {
             ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
-            ParRuntimeInterrupt.preserve(
-                    ignored -> workers.newThread(channel::run).start());
+            workers.newThread(channel::run).start();
         } catch (Throwable refused) {
+            if (refused instanceof InterruptedException) {
+                caller.record();
+            }
             channel.close();
         }
         return announcements;

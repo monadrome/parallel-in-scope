@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.verify;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.SettableFuture;
@@ -25,6 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +40,7 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Exercise actual runtime workers, including the application code that thread creation can run. */
@@ -490,6 +494,146 @@ class RuntimeAnnouncementsTest {
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isEqualTo(!fail);
             worker.join(2000);
             assertThat(worker.isAlive()).isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void startupSharesOneInterruptAcrossBothServiceCopies(boolean fail) throws Exception {
+        var finished = new CompletableFuture<Void>();
+        var caller = new PreparedStates.StartupCaller(false) {
+            @Override
+            public void run() {
+                var owner = Thread.currentThread();
+                var copies = new AtomicInteger();
+                var consumed = new AtomicInteger();
+                var refusal = new IllegalStateException("timer refused");
+                var local = new InheritableThreadLocal<String>() {
+                    @Override
+                    protected String childValue(String value) {
+                        if (Thread.currentThread() == owner) {
+                            if (Thread.interrupted()) {
+                                consumed.incrementAndGet();
+                            }
+                            if (copies.incrementAndGet() == 2 && fail) {
+                                throw refusal;
+                            }
+                        }
+                        return value;
+                    }
+                };
+                try {
+                    var builder = ParRuntime.builder();
+                    local.set("startup");
+                    signal();
+                    ParRuntime runtime = null;
+                    IllegalStateException thrown = null;
+                    try {
+                        runtime = builder.build();
+                    } catch (IllegalStateException failure) {
+                        thrown = failure;
+                    }
+                    // The JDK queue lock can restore an interrupt independently during close.
+                    int attempts = restores;
+                    boolean interrupted = Thread.interrupted();
+                    try (var owned = runtime) {
+                        assertThat(thrown).isSameAs(fail ? refusal : null);
+                        assertThat(owned != null).isEqualTo(!fail);
+                        assertThat(copies).hasValue(2);
+                        assertThat(consumed).hasValue(1);
+                        assertThat(attempts).isOne();
+                        assertThat(interrupted).isTrue();
+                    }
+                    finished.complete(null);
+                } catch (Throwable failure) {
+                    finished.completeExceptionally(failure);
+                } finally {
+                    local.remove();
+                }
+            }
+        };
+        caller.start();
+        caller.join(15000);
+        assertThat(caller.isAlive()).isFalse();
+        finished.get(1, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void anInterruptedDiagnosticStartDisablesDeliveryAndRestoresTheFlag() {
+        var ran = new AtomicBoolean();
+        try (var delivery = Announcements.isolated(command -> {
+            PreparedStates.throwUnchecked(new InterruptedException("factory interrupted"));
+            throw new AssertionError();
+        })) {
+            assertThat(Thread.interrupted()).isTrue();
+            delivery.deliver(() -> ran.set(true));
+            assertThat(ran).isFalse();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true"})
+    void startupRollbackFinishesWhileItsWarningIsBlocked(boolean failTimer, boolean failActions) throws Exception {
+        var original = new IllegalStateException("timer start refused");
+        var release = new CountDownLatch(1);
+        var worker = new CompletableFuture<Thread>();
+        var handler = mock(Handler.class);
+        var stalled = new AtomicBoolean();
+        doAnswer(call -> {
+                    worker.complete(Thread.currentThread());
+                    if (!Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS)) {
+                        stalled.set(true);
+                    }
+                    return null;
+                })
+                .when(handler)
+                .publish(any());
+        var owner = Executors.newSingleThreadExecutor();
+        LOG.addHandler(handler);
+        try (var log = new FailureLog(ParRuntime.class)) {
+            var finished = owner.submit(() -> {
+                try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (timer, context) -> {
+                            doThrow(original).when(timer).prestartCoreThread();
+                            if (failTimer) {
+                                doThrow(new SecurityException("timer"))
+                                        .when(timer)
+                                        .shutdown();
+                            }
+                        });
+                        var actions = mockConstruction(ThreadPoolExecutor.class, (pool, context) -> {
+                            if (failActions) {
+                                doThrow(new AssertionError("actions"))
+                                        .when(pool)
+                                        .shutdown();
+                            }
+                        })) {
+                    assertThatThrownBy(() -> ParRuntime.builder().build().close())
+                            .isSameAs(original);
+                    verify(timers.constructed().get(0)).shutdown();
+                    verify(actions.constructed().get(0)).shutdown();
+                    return Thread.currentThread();
+                }
+            });
+            Thread announcer = worker.get(5, TimeUnit.SECONDS);
+            assertThat(finished.get(3, TimeUnit.SECONDS)).isNotSameAs(announcer);
+            assertThat(stalled).isFalse();
+            release.countDown();
+            announcer.join(3000);
+            assertThat(announcer.isAlive()).isFalse();
+            String firstType = failTimer ? "java.lang.SecurityException" : "java.lang.AssertionError";
+            var expected = new ArrayList<String>();
+            expected.add("Runtime service shutdown failed with " + firstType);
+            if (failTimer && failActions) {
+                expected.add("Timeout action pool shutdown failed with java.lang.AssertionError");
+            }
+            assertThat(log.messages()).containsExactlyElementsOf(expected);
+        } finally {
+            release.countDown();
+            LOG.removeHandler(handler);
+            owner.shutdownNow();
+            assertThat(owner.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         }
     }
 

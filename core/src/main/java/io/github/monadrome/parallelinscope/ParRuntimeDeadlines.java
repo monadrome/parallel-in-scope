@@ -40,7 +40,8 @@ final class ParRuntimeDeadlines {
      * Starts the timer and its first worker. On failure, attempt both shutdowns and propagate
      * the startup failure. An injected clock stays borrowed and needs no runtime timer thread.
      */
-    ParRuntimeDeadlines(@Nullable ScheduledExecutorService injected, Announcements announcements) {
+    ParRuntimeDeadlines(
+            @Nullable ScheduledExecutorService injected, Announcements announcements, ParRuntimeInterrupt caller) {
         // Bind both services to the group checked below, including on older JDKs where
         // the default factory can select a different group through a security manager.
         ThreadGroup group = Thread.currentThread().getThreadGroup();
@@ -72,12 +73,38 @@ final class ParRuntimeDeadlines {
             scheduler = new DispatchingScheduledExecutorService(timer, timeoutActionPool, factory, announcements);
             // A failed Thread constructor can strand a reservation in a disposable group.
             checkState(!group.isDaemon(), "build the runtime outside a daemon thread group");
-            ParRuntimeInterrupt.preserve(caller -> start(timer, startup, budget, caller));
+            start(timer, startup, budget, caller);
         } catch (Throwable failure) {
             // Interrupting a copy in progress can run a blocking channel close on the builder.
-            ParRuntime.cleanupAfterFailure(timerService::shutdown);
-            ParRuntime.cleanupAfterFailure(timeoutActionPool::shutdown);
+            Throwable timerFailure = stopAfterFailedStart(timerService);
+            Throwable actionFailure = stopAfterFailedStart(timeoutActionPool);
+            if (timerFailure != null) {
+                ParRuntime.warnShutdownFailure(
+                        announcements,
+                        timerFailure,
+                        actionFailure == null ? null : actionFailure.getClass().getName());
+            } else if (actionFailure != null) {
+                ParRuntime.warnShutdownFailure(announcements, actionFailure, null);
+            }
             throw failure;
+        }
+    }
+
+    /** Reject a stable denial before starting any owned service, including diagnostic delivery. */
+    static void checkShutdownPermission() {
+        // Older JDKs check this permission on shutdown, even in the caller's own group.
+        SecurityManager manager = System.getSecurityManager();
+        if (manager != null) {
+            manager.checkPermission(new RuntimePermission("modifyThread"));
+        }
+    }
+
+    private static @Nullable Throwable stopAfterFailedStart(ExecutorService service) {
+        try {
+            service.shutdown();
+            return null;
+        } catch (Throwable failure) {
+            return failure;
         }
     }
 
@@ -129,11 +156,6 @@ final class ParRuntimeDeadlines {
             FutureTask<@Nullable Throwable> startup,
             Stopwatch budget,
             ParRuntimeInterrupt caller) {
-        // Older JDKs check this permission on shutdown, even in the caller's own group.
-        SecurityManager manager = System.getSecurityManager();
-        if (manager != null) {
-            manager.checkPermission(new RuntimePermission("modifyThread"));
-        }
         // Lazy creation can fail after the alarm is queued but before the caller gets its handle.
         // The timer-to-worker copy can fail independently. Probe it before any alarm can retry.
         checkState(timer.prestartCoreThread(), "deadline timer did not start");
