@@ -11,9 +11,12 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** A task, adopted mirror or submission signal that preserves the exact failure without rendering it. */
 abstract class FailurePreservingFuture<V> extends CancellationTarget implements ListenableFuture<V> {
+    private static final Logger LOGGER = LoggerFactory.getLogger(FailurePreservingFuture.class);
     private final Completion completion = new Completion();
 
     /*
@@ -46,7 +49,7 @@ abstract class FailurePreservingFuture<V> extends CancellationTarget implements 
                 if (interruptFailure == null) {
                     throw failure;
                 }
-                ParRuntime.suppressCleanupFailure(interruptFailure, failure);
+                warnFailure(LOGGER, "Task settlement failed after interrupt refusal with", failure);
             }
             Throwable refused = interruptFailure;
             if (refused != null) {

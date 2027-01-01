@@ -62,9 +62,8 @@ class AdoptedSourceTest {
         AdoptedSource adopted = new AdoptedSource("adopted", source);
         adopted.attach(prepared(tracker));
 
-        IllegalStateException failure = new IllegalStateException("admission failed");
-        new TaskGroupPreparation.RunBindings(new Callable<?>[1], new AdoptedSource[] {adopted}, null).discard(failure);
-        assertThat(failure.getSuppressed()).isEmpty();
+        assertThat(tracker.isDone()).isFalse();
+        new TaskGroupPreparation.RunBindings(new Callable<?>[1], new AdoptedSource[] {adopted}, null).discard();
 
         assertThat(source.isCancelled()).isTrue();
         assertThat(adopted.mirror().isCancelled()).isTrue();
@@ -102,7 +101,6 @@ class AdoptedSourceTest {
             var counts = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.GROUP);
             var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
             var admission = new ParRuntime.Admission(attempt);
-            var primary = new IllegalStateException("startup");
             admission.observeCancellation(adopted.mirror(), () -> {
                 resume.complete(null);
                 try {
@@ -110,7 +108,7 @@ class AdoptedSourceTest {
                 } catch (Exception failure) {
                     throw new AssertionError(failure);
                 }
-                admission.recover(primary, () -> adopted.mirror().cancel(true));
+                admission.recover(() -> adopted.mirror().cancel(true));
             });
             attempt.finish(false);
             assertThat(counts.cleanupAttempts()).isOne();
@@ -126,7 +124,7 @@ class AdoptedSourceTest {
     void abandoningAnUnattachedSourceCancelsOnceAndPrecludesConnection() {
         SettableFuture<Integer> source = SettableFuture.create();
         AdoptedSource adopted = new AdoptedSource("input", source);
-        adopted.abandon(new IllegalStateException("startup"));
+        adopted.abandon();
         assertThat(source.isCancelled()).isTrue();
         assertThat(adopted.mirror().isCancelled()).isTrue();
         assertThatThrownBy(adopted::connect)
@@ -162,7 +160,7 @@ class AdoptedSourceTest {
         adopted.attach(prepared(tracker));
         adopted.connect();
 
-        adopted.abandon(new IllegalStateException("startup"));
+        adopted.abandon();
 
         assertThat(source.isCancelled()).isFalse();
         assertThat(tracker.isDone()).isFalse();

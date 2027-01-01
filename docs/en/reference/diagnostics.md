@@ -114,6 +114,13 @@ at application startup, outside requests. A custom handler should restore
 the thread locals it changes before returning because it shares the
 worker with later announcements.
 
+For failures during task submission, cancellation, result publication,
+cleanup and shutdown, the library logs the operation and exception class.
+Formatting the exception could make the thread wait for a lock held by
+the application. Capture any message or stack trace you need in your own
+code. Keep log handlers quick because they can run on the thread cancelling
+or completing a task.
+
 The library uses `org.slf4j:slf4j-api`. Choose a provider such as Logback, Log4j2's
 SLF4J binding or `slf4j-simple` on the same API line (1.7 or 2.x). An absent provider
 or a 1.7 binding under 2.x can leave only a startup warning on stderr.

@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -296,41 +297,58 @@ class TaskSubmissionPropertyTest {
     }
 
     @Test
-    @SuppressWarnings("ReferenceEquality") // Self-suppression is an identity check.
+    @DisplayName("Recovery visits every task and reports each refusal without changing the startup error")
     void recoveryVisitsEveryTaskAndSuppressesEachDistinctCauseOnce() {
-        for (int word = 0; word < 125; word++) {
-            var original = new IllegalStateException("startup");
-            var previous = new IllegalStateException("previous");
-            original.addSuppressed(previous);
-            Throwable[] failures = {
-                null, original, previous, new IllegalStateException("previous"), new AssertionError("error")
-            };
-            List<Throwable> expected = new ArrayList<>(List.of(previous));
-            List<Integer> visits = new ArrayList<>();
-            List<FailurePreservingFuture<?>> tasks = new ArrayList<>();
-            int digits = word;
-            for (int i = 0; i < 3; i++) {
-                Throwable error = failures[digits % 5];
-                digits /= 5;
-                if (error != null && error != original && !expected.contains(error)) expected.add(error);
-                int index = i;
-                tasks.add(new FailurePreservingFuture<Integer>() {
-                    @Override
-                    protected String pendingToString() {
-                        return "item";
-                    }
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            for (int word = 0; word < 125; word++) {
+                var original = new IllegalStateException("startup");
+                var previous = new IllegalStateException("previous");
+                original.addSuppressed(previous);
+                Throwable[] failures = {
+                    null, original, previous, new IllegalStateException("previous"), new AssertionError("error")
+                };
+                List<String> expected = new ArrayList<>();
+                List<Integer> visits = new ArrayList<>();
+                List<FailurePreservingFuture<?>> tasks = new ArrayList<>();
+                int digits = word;
+                for (int i = 0; i < 3; i++) {
+                    Throwable error = failures[digits % 5];
+                    digits /= 5;
+                    if (error != null)
+                        expected.add(
+                                "Scope cleanup failed with " + error.getClass().getName());
+                    int index = i;
+                    tasks.add(new FailurePreservingFuture<Integer>() {
+                        @Override
+                        protected String pendingToString() {
+                            return "item";
+                        }
 
+                        @Override
+                        protected void interruptTask() {
+                            visits.add(index);
+                            if (error != null) PreparedStates.throwUnchecked(error);
+                        }
+                    });
+                }
+                var scope = new AbstractScope<Void, Void>(runtime, "prefix", ParRuntimeStats.Kind.GROUP) {
                     @Override
-                    protected void interruptTask() {
-                        visits.add(index);
-                        if (error != null) PreparedStates.throwUnchecked(error);
+                    ScopeExit<Void, Void> start(ParRuntime.Admission admission) {
+                        admission.afterFailure(() -> admission.cancelPrepared(tasks));
+                        throw original;
                     }
-                });
+                };
+                try (var log = new FailureLog(ParRuntime.class)) {
+                    assertSame(
+                            original,
+                            assertThrows(IllegalStateException.class, () -> scope.run((counts, result, timing) -> {})));
+                    assertThat(log.messages()).as("word=%s", word).containsExactlyElementsOf(expected);
+                }
+                assertThat(visits).as("word=%s", word).containsExactly(0, 1, 2);
+                assertThat(tasks)
+                        .allSatisfy(task -> assertThat(task.isCancelled()).isTrue());
+                assertThat(original.getSuppressed()).as("word=%s", word).containsExactly(previous);
             }
-            new ParRuntime.Admission().cancelPrepared(tasks, original);
-            assertThat(visits).as("word=%s", word).containsExactly(0, 1, 2);
-            assertThat(tasks).allSatisfy(task -> assertThat(task.isCancelled()).isTrue());
-            assertThat(original.getSuppressed()).as("word=%s", word).containsExactlyElementsOf(expected);
         }
     }
 

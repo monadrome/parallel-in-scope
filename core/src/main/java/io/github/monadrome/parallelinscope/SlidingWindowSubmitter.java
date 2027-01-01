@@ -178,7 +178,9 @@ final class SlidingWindowSubmitter<V> {
         if (failure != null) {
             try {
                 LOGGER.error(
-                        "completion listener failed while settling rejected tasks in batch '{}'", unit.name(), failure);
+                        "completion listener failed while settling rejected tasks in batch '{}' with {}",
+                        unit.name(),
+                        failure.getClass().getName());
             } catch (Throwable ignored) {
             }
         }
@@ -214,11 +216,11 @@ final class SlidingWindowSubmitter<V> {
             try {
                 LOGGER.error(
                         "executor handoff threw an Error in batch '{}' at element {} during {}; the affected"
-                                + " elements are failed as submission failures",
+                                + " elements are failed as submission failures of type {}",
                         unit.name(),
                         index,
                         phase,
-                        failure);
+                        failure.getClass().getName());
             } catch (Throwable ignored) {
             }
         }

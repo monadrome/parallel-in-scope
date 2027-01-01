@@ -249,8 +249,11 @@ class ParRuntimeAdmissionRaceTest {
                 AutoCloseable timerCleanup = PreparedStates.replaceRuntimeService(runtime, "timerService", timer);
                 AutoCloseable actionsCleanup =
                         PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
-            assertThatThrownBy(runtime::close).isSameAs(first);
-            assertThat(first.getSuppressed()).containsExactly(second);
+            try (var log = new FailureLog(ParRuntime.class)) {
+                assertThatThrownBy(runtime::close).isSameAs(first);
+                assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.SecurityException");
+            }
+            assertThat(first.getSuppressed()).isEmpty();
             runtime.close();
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
             verify(timer).shutdown();

@@ -301,7 +301,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <code>executionExitConfirmed()</code> is a frozen fact at return: gate the release of shared resources on it, and
       keep task-local resources inside the execution (try-with-resources). A
       <a href="reference/cooperative-cancellation/#logging-after-cancellation">late exception</a>
-      cannot change the result. A suppressed exception always raises the log level to <code>WARN</code>.</li>
+      cannot change the result. The log identifies the task and exception class.</li>
     </ul>
   </details>
   <p class="docs">Docs: <a href="user-guide/#batch">Execute a batch</a> · <a href="user-guide/#join-policy">Let every element finish</a> ·

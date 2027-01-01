@@ -697,18 +697,19 @@ class SynchronousExecutionTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName(
+            "User cleanup preserves the suppressed exception and the late log exposes only its primary type")
     void closeFailureAfterCancellationIsDiagnosedWithOriginalSuppressedCause() throws Exception {
         java.util.logging.Logger logger = java.util.logging.Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
         CountDownLatch diagnosed = new CountDownLatch(1);
         Exception closeFailure = new Exception("late close failure");
-        AtomicReference<Throwable> logged = new AtomicReference<>();
-        AtomicReference<java.util.logging.Level> level = new AtomicReference<>();
+        var original = new AtomicReference<InterruptedException>();
+        AtomicReference<java.util.logging.LogRecord> logged = new AtomicReference<>();
         java.util.logging.Handler handler = new java.util.logging.Handler() {
             @Override
             public void publish(java.util.logging.LogRecord record) {
                 if (record.getMessage().contains("'resource' failed after cancellation")) {
-                    level.set(record.getLevel());
-                    logged.set(record.getThrown());
+                    logged.set(record);
                     diagnosed.countDown();
                     throw new AssertionError("broken handler");
                 }
@@ -720,6 +721,8 @@ class SynchronousExecutionTest {
             @Override
             public void close() {}
         };
+        var previous = logger.getLevel();
+        logger.setLevel(java.util.logging.Level.ALL);
         logger.addHandler(handler);
         try {
             TaskGroupResult<Void> result = runtime.group("late-close", Duration.ofMillis(150))
@@ -730,6 +733,9 @@ class SynchronousExecutionTest {
                         }) {
                             new CountDownLatch(1).await();
                             return 1;
+                        } catch (InterruptedException failure) {
+                            original.set(failure);
+                            throw failure;
                         }
                     })
                     .runAll();
@@ -737,12 +743,17 @@ class SynchronousExecutionTest {
             TerminationAssertions.assertCancelled(
                     result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(diagnosed.await(2, TimeUnit.SECONDS)).isTrue();
-            assertThat(Verify.verifyNotNull(logged.get())).isInstanceOf(InterruptedException.class);
-            assertThat(Verify.verifyNotNull(logged.get()).getSuppressed()).containsExactly(closeFailure);
-            assertThat(level.get()).isEqualTo(java.util.logging.Level.WARNING);
+            var record = Verify.verifyNotNull(logged.get());
+            assertThat(record.getThrown()).isNull();
+            assertThat(record.getMessage())
+                    .endsWith(InterruptedException.class.getName())
+                    .doesNotContain("late close failure");
+            assertThat(record.getLevel()).isEqualTo(java.util.logging.Level.FINE);
+            assertThat(Verify.verifyNotNull(original.get()).getSuppressed()).containsExactly(closeFailure);
             assertThat(result.executionExitConfirmed()).isTrue();
         } finally {
             logger.removeHandler(handler);
+            logger.setLevel(previous);
         }
     }
 
@@ -754,14 +765,12 @@ class SynchronousExecutionTest {
         Throwable closeFailure = interruptedFailure
                 ? new InterruptedException("resource close did not finish")
                 : new java.util.concurrent.CancellationException("resource close did not finish");
-        AtomicReference<Throwable> logged = new AtomicReference<>();
-        AtomicReference<java.util.logging.Level> level = new AtomicReference<>();
+        AtomicReference<java.util.logging.LogRecord> logged = new AtomicReference<>();
         java.util.logging.Handler handler = new java.util.logging.Handler() {
             @Override
             public void publish(java.util.logging.LogRecord record) {
                 if (record.getMessage().contains("'resource' failed after cancellation")) {
-                    level.set(record.getLevel());
-                    logged.set(record.getThrown());
+                    logged.set(record);
                     diagnosed.countDown();
                 }
             }
@@ -772,6 +781,8 @@ class SynchronousExecutionTest {
             @Override
             public void close() {}
         };
+        var previous = logger.getLevel();
+        logger.setLevel(java.util.logging.Level.ALL);
         logger.addHandler(handler);
         try {
             TaskGroupResult<Void> result = runtime.group("cancel-shaped-close", Duration.ofMillis(150))
@@ -795,10 +806,13 @@ class SynchronousExecutionTest {
             TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(result.executionExitConfirmed()).isTrue();
             assertThat(diagnosed.await(2, TimeUnit.SECONDS)).isTrue();
-            assertThat(logged.get()).isSameAs(closeFailure);
-            assertThat(level.get()).isEqualTo(java.util.logging.Level.WARNING);
+            var record = Verify.verifyNotNull(logged.get());
+            assertThat(record.getThrown()).isNull();
+            assertThat(record.getMessage()).endsWith(closeFailure.getClass().getName());
+            assertThat(record.getLevel()).isEqualTo(java.util.logging.Level.WARNING);
         } finally {
             logger.removeHandler(handler);
+            logger.setLevel(previous);
         }
     }
 }

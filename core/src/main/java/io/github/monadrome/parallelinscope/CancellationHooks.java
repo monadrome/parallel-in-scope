@@ -139,7 +139,10 @@ final class CancellationHooks implements Consumer<CancellationToken.State> {
             } catch (Throwable failure) {
                 token.rememberCancellationFailure();
                 try {
-                    LOGGER.warn("cancellation hook of task '{}' failed", taskName, failure);
+                    LOGGER.warn(
+                            "cancellation hook of task '{}' failed with {}",
+                            taskName,
+                            failure.getClass().getName());
                 } catch (Throwable ignored) {
                 }
             }
@@ -192,7 +195,10 @@ final class CancellationHooks implements Consumer<CancellationToken.State> {
                     token.rememberCancellationFailure();
                 }
                 try {
-                    LOGGER.debug("cancellation abort of task '{}' failed", taskName, failure);
+                    LOGGER.debug(
+                            "cancellation abort of task '{}' failed with {}",
+                            taskName,
+                            failure.getClass().getName());
                 } catch (Throwable ignored) {
                 }
             }

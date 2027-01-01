@@ -191,9 +191,9 @@ class GroupDraftLifecycleTest {
         // A never-consumed carrier is cleared wholesale, so a rejected submission retains nothing.
         TaskGroupPreparation.RunBindings discarded =
                 new TaskGroupPreparation.RunBindings(new Callable<?>[] {member}, new AdoptedSource[1], combine);
-        IllegalStateException failure = new IllegalStateException("admission failed");
-        discarded.discard(failure);
-        assertThat(failure.getSuppressed()).isEmpty();
+        assertThat(discarded.taskSlotCleared(0)).isFalse();
+        assertThat(discarded.combineSlotCleared()).isFalse();
+        discarded.discard();
         assertThat(discarded.taskSlotCleared(0)).isTrue();
         assertThat(discarded.combineSlotCleared()).isTrue();
     }

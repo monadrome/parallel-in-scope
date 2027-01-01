@@ -362,7 +362,10 @@ class BatchSettleAttributionTest {
             assertThat(logged)
                     .extracting(LogRecord::getMessage)
                     .containsExactly(
-                            "an observation listener failed", "a task observation snapshot could not be built");
+                            "an observation listener failed with java.lang.AssertionError",
+                            "a task observation snapshot could not be built with java.lang.StackOverflowError");
+            assertThat(logged)
+                    .allSatisfy(record -> assertThat(record.getThrown()).isNull());
             assertThat(logged)
                     .allSatisfy(record -> assertThat(record.getLevel()).isEqualTo(Level.SEVERE));
         } finally {

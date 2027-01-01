@@ -875,7 +875,7 @@ par.batch("fetch", timeout)
 
 <section class="feat" id="f22" data-feature="F22">
   <h3><span class="fid">F22</span>执行退出、有界清理与资源安全</h3>
-  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消后的迟到异常只记日志，不改变结果。带有 suppressed 异常时一律记为 <code>WARN</code>。其他情况参见<a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消后的日志级别</a>。</p>
+  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。任务结算为取消后，迟到异常不改变结果。日志记录任务名和异常类名。参见<a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消后的日志级别</a>。</p>
   <table>
     <thead><tr><th>事实</th><th>读取方式</th><th>回答的问题</th></tr></thead>
     <tbody>

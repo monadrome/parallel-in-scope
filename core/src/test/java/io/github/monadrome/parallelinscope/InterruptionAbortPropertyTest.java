@@ -139,8 +139,7 @@ class InterruptionAbortPropertyTest {
         Handler capture = new Handler() {
             @Override
             public void publish(LogRecord record) {
-                if (record.getThrown() instanceof AbortFailure || record.getThrown() instanceof AbortError)
-                    records.add(record);
+                records.add(record);
             }
 
             @Override
@@ -180,11 +179,14 @@ class InterruptionAbortPropertyTest {
                     assertEquals(expected, calls, input);
                     assertEquals(State.FAIL_FAST, unit.cancellationToken().state(), input);
                     assertEquals(expected.stream().filter(i -> i != 2).count(), records.size(), input);
-                    for (LogRecord record : records) assertEquals(Level.FINE, record.getLevel(), input);
+                    for (LogRecord record : records) {
+                        assertEquals(Level.FINE, record.getLevel(), input);
+                        org.junit.jupiter.api.Assertions.assertNull(record.getThrown(), input);
+                    }
                     for (int id : List.of(0, 1)) {
                         Class<?> kind = id == 0 ? AbortFailure.class : AbortError.class;
                         long logged = records.stream()
-                                .filter(r -> kind.isInstance(r.getThrown()))
+                                .filter(r -> r.getMessage().endsWith(" with " + kind.getName()))
                                 .count();
                         assertEquals(id == closed ? 0 : 1, logged, input + " failure=" + kind.getSimpleName());
                     }

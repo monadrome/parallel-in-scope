@@ -224,11 +224,10 @@ class ScopeLifecycleMetricsTest {
                 ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
             Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
             var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
-            var primary = new IllegalStateException("startup");
-            new ParRuntime.Admission(attempt).retireStartup(token, primary);
+            new ParRuntime.Admission(attempt).retireStartup(token);
             attempt.finish(false);
             assertThat(calls).hasValue(1);
-            assertThat(primary).hasNoSuppressedExceptions();
+            assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
             assertThat(counts.cleanupAttempts()).isOne();
             assertThat(counts.cleanupFailures()).isOne();
         }
@@ -512,9 +511,12 @@ class ScopeLifecycleMetricsTest {
                             Function.identity());
                 }
             };
-            assertThatThrownBy(() -> scope.run((counts, value, timing) -> {}))
-                    .isSameAs(first)
-                    .hasSuppressedException(second);
+            try (var log = new FailureLog(ParRuntime.class)) {
+                assertThatThrownBy(() -> scope.run((counts, value, timing) -> {}))
+                        .isSameAs(first)
+                        .hasNoSuppressedExceptions();
+                assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.SecurityException");
+            }
             Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.GROUP);
             assertStage(counts, Stage.STARTUP);
             assertThat(counts.cleanupAttempts()).isOne();
@@ -540,13 +542,16 @@ class ScopeLifecycleMetricsTest {
                     throw primary;
                 }
             };
-            assertThatThrownBy(() -> runtime.par(IO)
-                            .batch("last", LIMIT)
-                            .cancelOn(request)
-                            .map(List.of(1), i -> i)
-                            .runAll())
-                    .isSameAs(primary)
-                    .hasSuppressedException(shutdown);
+            try (var log = new FailureLog(ParRuntime.class)) {
+                assertThatThrownBy(() -> runtime.par(IO)
+                                .batch("last", LIMIT)
+                                .cancelOn(request)
+                                .map(List.of(1), i -> i)
+                                .runAll())
+                        .isSameAs(primary)
+                        .hasNoSuppressedExceptions();
+                assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.SecurityException");
+            }
             Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
             assertStage(counts, Stage.STARTUP);
             assertThat(counts.cleanupAttempts()).isOne();
@@ -703,7 +708,7 @@ class ScopeLifecycleMetricsTest {
             AbstractScope<Integer, Integer> scope = new AbstractScope<>(runtime, "failed", Kind.RACE) {
                 @Override
                 ScopeExit<Integer, Integer> start(ParRuntime.Admission admission) {
-                    admission.recover(primary, () -> {
+                    admission.recover(() -> {
                         throw primary;
                     });
                     admission.afterFailure(() -> {
@@ -712,7 +717,14 @@ class ScopeLifecycleMetricsTest {
                     throw primary;
                 }
             };
-            assertThatThrownBy(() -> scope.run((counts, value, time) -> {})).isSameAs(primary);
+            try (var log = new FailureLog(ParRuntime.class)) {
+                assertThatThrownBy(() -> scope.run((counts, value, time) -> {})).isSameAs(primary);
+                assertThat(log.messages())
+                        .containsExactly(
+                                "Scope cleanup failed with "
+                                        + primary.getClass().getName(),
+                                "Scope cleanup failed with java.lang.AssertionError");
+            }
             Counts counts = runtime.scopeLifecycleMetrics().scope(Kind.RACE);
             assertStage(counts, Stage.STARTUP);
             assertThat(primary.getSuppressed()).isEmpty();

@@ -67,10 +67,10 @@
 
 ### Fixed
 
-- When independent actions in one cancellation broadcast threw errors,
-  attaching a later error could block the remaining work on the first
-  error's monitor. The broadcast now defers that attachment until it has
-  attempted the remaining work.
+- When several cancellation or cleanup actions failed, reading or updating
+  the first exception could block on a lock held by the application.
+  The library now preserves the original failure without acquiring its
+  monitor, including when reporting subsequent failures.
 - A temporary failure to start a timeout worker could leave siblings
   running and the caller waiting after a checkpoint confirmed expiry.
   Timeout delivery now retries, including for alarms accepted before
@@ -94,8 +94,8 @@
   now reaches the task's completion listeners, other workers and pending
   submissions even if several workers refuse interruption. A runtime
   refusal from one worker no longer hides a checked exception or error
-  from another worker. A later settlement failure on the same task remains
-  suppressed on its original refusal.
+  from another worker. If a settlement listener then throws on the same
+  task, the original refusal still determines what reaches the caller.
 - Nested batches and groups now share one timer for an inherited deadline.
   A checkpoint that detects expiry first lets the enclosing scopes recognize
   the timeout before the task responds. A late notification for a finished
@@ -155,6 +155,14 @@
 
 ### Breaking changes
 
+- Cancellation and cleanup keep the first failure that would escape each
+  operation. Later failures have separate diagnostics. Stop looking for
+  these failures in `getSuppressed()`. For failures during task handoff,
+  cancellation, result publication, cleanup and shutdown, update log
+  filters to use the operation and exception class. These records omit
+  exception messages and stack traces. A late failure can now stay at
+  `DEBUG` even when Java attaches a failing `close()` to it. Capture
+  details at the resource boundary if every close failure matters.
 - If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
   and method references, then recompile. Names make missing inputs identifiable.
   `find()` lets a caller read an optional value once, avoiding a separate presence

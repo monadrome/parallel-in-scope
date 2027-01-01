@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,28 +56,44 @@ class TaskGroupValuesFutureTest {
                             directExecutor());
             AssertionError publication = new AssertionError("values unavailable");
             AssertionError listener = new AssertionError("values listener failed");
+            AtomicBoolean listenerRan = new AtomicBoolean();
             if (listenerFails) {
                 group.valuesFuture()
                         .addListener(
                                 () -> {
+                                    listenerRan.set(true);
                                     throw listener;
                                 },
                                 directExecutor());
             }
 
-            // Settle on this thread so the fault is confined to constructing this group's values.
-            try (MockedStatic<GroupValues> factory = mockStatic(GroupValues.class)) {
-                factory.when(() -> GroupValues.of(any(), any(), any())).thenThrow(publication);
-                assertThat(source.set(7)).isTrue();
+            try (var log = new FailureLog(TaskGroup.class)) {
+                boolean settled = CancellationFailureProbe.whileLocked(publication, () -> {
+                    // Install the mock on the settling thread. thenThrow would lock the error to fill its stack.
+                    try (MockedStatic<GroupValues> factory = mockStatic(GroupValues.class)) {
+                        factory.when(() -> GroupValues.of(any(), any(), any())).thenAnswer(call -> {
+                            throw publication;
+                        });
+                        return source.set(7);
+                    }
+                });
+                assertThat(settled).isTrue();
+                String failed = "TaskGroup 'values' could not publish its values due to java.lang.AssertionError";
+                if (listenerFails) {
+                    assertThat(log.messages())
+                            .containsExactly(
+                                    "TaskGroup 'values' values cancellation failed with java.lang.AssertionError",
+                                    failed);
+                } else {
+                    assertThat(log.messages()).containsExactly(failed);
+                }
+                assertThat(log.records()).allMatch(record -> record.getLevel().equals(Level.SEVERE));
             }
             assertThat(group.valuesFuture().isCancelled()).isTrue();
             assertThat(group.convergenceFuture().isDone()).isTrue();
             assertThat(cancelledAtConvergence).isTrue();
-            if (listenerFails) {
-                assertThat(publication.getSuppressed()).containsExactly(listener);
-            } else {
-                assertThat(publication.getSuppressed()).isEmpty();
-            }
+            assertThat(listenerRan.get()).isEqualTo(listenerFails);
+            assertThat(publication.getSuppressed()).isEmpty();
             TerminationAssertions.assertScopeSucceeded(
                     group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {

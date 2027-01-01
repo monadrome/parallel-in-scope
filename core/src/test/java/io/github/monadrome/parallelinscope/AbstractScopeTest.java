@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -71,36 +72,44 @@ class AbstractScopeTest {
     }
 
     @Test
-    void startupFailureRetiresTheAdmittedPrefixBeforeDiscardingInputs() {
+    void startupFailureRetiresTheAdmittedPrefixBeforeDiscardingInputs() throws Exception {
         List<String> calls = new ArrayList<>();
         IllegalStateException startup = new IllegalStateException("start");
+        AssertionError previous = new AssertionError("caller-owned failure");
+        startup.addSuppressed(previous);
         AssertionError cleanup = new AssertionError("cleanup");
-        AssertionError discard = new AssertionError("discard");
-        try (ParRuntime runtime = ParRuntime.builder().recordStats().build()) {
+        UnsupportedOperationException discard = new UnsupportedOperationException("discard");
+        try (ParRuntime runtime = ParRuntime.builder().recordStats().build();
+                var log = new FailureLog(ParRuntime.class)) {
             AbstractScope<Void, Void> scope =
                     new AbstractScope<Void, Void>(runtime, "test", ParRuntimeStats.Kind.GROUP) {
                         @Override
                         ScopeExit<Void, Void> start(ParRuntime.Admission admission) {
                             admission.afterFailure(() -> {
-                                calls.add("prefix");
-                                assertThat(runtime.snapshot().activeAdmissions())
-                                        .isZero();
+                                calls.add("prefix " + runtime.snapshot().activeAdmissions());
                                 throw cleanup;
                             });
                             throw startup;
                         }
 
                         @Override
-                        void abort(Throwable failure, ParRuntime.Admission admission) {
+                        void abort(ParRuntime.Admission admission) {
                             calls.add("inputs");
-                            assertThat(failure).isSameAs(startup);
                             throw discard;
                         }
                     };
-            assertThatThrownBy(() -> scope.run((counts, result, timing) -> calls.add("record")))
-                    .isSameAs(startup);
-            assertThat(calls).containsExactly("prefix", "inputs");
-            assertThat(startup.getSuppressed()).containsExactly(cleanup, discard);
+            var thrown = CancellationFailureProbe.whileLocked(
+                    startup,
+                    () -> assertThrows(
+                            IllegalStateException.class,
+                            () -> scope.run((counts, result, timing) -> calls.add("record"))));
+            assertThat(thrown).isSameAs(startup);
+            assertThat(calls).containsExactly("prefix 0", "inputs");
+            assertThat(startup.getSuppressed()).containsExactly(previous);
+            assertThat(log.messages())
+                    .containsExactly(
+                            "Scope cleanup failed with java.lang.AssertionError",
+                            "Scope cleanup failed with java.lang.UnsupportedOperationException");
         }
     }
 
@@ -124,9 +133,12 @@ class AbstractScopeTest {
                 decision -> {
                     throw new AssertionError("unexpected freeze");
                 });
-        assertThatThrownBy(() -> exit.finish(null)).isSameAs(decisionFailure);
+        try (var log = new FailureLog(ParRuntime.class)) {
+            assertThatThrownBy(() -> exit.finish(null)).isSameAs(decisionFailure);
+            assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.AssertionError");
+        }
         assertThat(bindings.closed()).isTrue();
-        assertThat(decisionFailure.getSuppressed()).containsExactly(releaseFailure);
+        assertThat(decisionFailure.getSuppressed()).isEmpty();
     }
 
     @Test

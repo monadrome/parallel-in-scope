@@ -104,11 +104,11 @@ final class AdoptedSource {
     }
 
     /** Release an unconnected source and retire its execution slot on settlement. */
-    void abandon(Throwable startup) {
-        abandon(startup, new ParRuntime.Admission());
+    void abandon() {
+        abandon(new ParRuntime.Admission());
     }
 
-    void abandon(Throwable startup, ParRuntime.Admission admission) {
+    void abandon(ParRuntime.Admission admission) {
         if (!claimed.compareAndSet(false, true)) {
             return;
         }
@@ -125,10 +125,8 @@ final class AdoptedSource {
             } catch (Throwable failure) {
                 // As in connect(), give a still-pending source one exit-only retry. Either
                 // registration may have retained the callback. Only one can release the slot.
-                // Attach both failures to the original. A shared callback may throw startup
-                // again on the retry, which must never create a suppression cycle.
-                admission.recoveryFailed(startup, failure);
-                admission.recover(startup, () -> releaseWhenSettled(record::exited));
+                admission.recoveryFailed(failure);
+                admission.recover(() -> releaseWhenSettled(record::exited));
             }
         }
     }
@@ -190,7 +188,7 @@ final class AdoptedSource {
     /** A failing logging backend must never interrupt cancellation or the remaining submissions. */
     private void warn(String message, Throwable failure) {
         try {
-            LOGGER.warn(message, name, failure);
+            LOGGER.warn(message + " with {}", name, failure.getClass().getName());
         } catch (Throwable ignored) {
         }
     }

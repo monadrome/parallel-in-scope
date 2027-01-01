@@ -2,8 +2,11 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.settlement;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.whileLocked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
@@ -17,9 +20,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class FailurePreservingFutureTest {
     @Test
-    void aLaterListenerErrorCannotReplaceARefusedInterrupt() {
+    void aLaterListenerErrorCannotReplaceARefusedInterrupt() throws Exception {
         AssertionError first = new AssertionError("interrupt");
-        AssertionError second = new AssertionError("settlement");
+        Error second = new Error("settlement");
         var task = new FailurePreservingFuture<Void>() {
             @Override
             protected void interruptTask() {
@@ -31,19 +34,25 @@ class FailurePreservingFutureTest {
                 return "test";
             }
         };
-        var recovery = new CancellationTarget.Recovery();
         var observedBeforeListenerFailure = new AtomicReference<Boolean>();
-        task.addListener(
-                () -> {
-                    observedBeforeListenerFailure.set(recovery.failed);
-                    throw second;
-                },
-                Runnable::run);
-
-        assertThatThrownBy(() -> task.observeCancellation(recovery, () -> task.cancel(true)))
-                .isSameAs(first);
-        assertThat(observedBeforeListenerFailure).hasValue(true);
-        assertThat(first.getSuppressed()).containsExactly(second);
+        try (var log = new FailureLog(FailurePreservingFuture.class)) {
+            var thrown = whileLocked(first, () -> {
+                var recovery = new CancellationTarget.Recovery();
+                task.addListener(
+                        () -> {
+                            observedBeforeListenerFailure.set(recovery.failed);
+                            throw second;
+                        },
+                        Runnable::run);
+                return assertThrows(
+                        AssertionError.class, () -> task.observeCancellation(recovery, () -> task.cancel(true)));
+            });
+            assertThat(thrown).isSameAs(first);
+            assertThat(observedBeforeListenerFailure).hasValue(true);
+            assertThat(first.getSuppressed()).isEmpty();
+            assertThat(task.isCancelled()).isTrue();
+            assertThat(log.messages()).containsExactly(settlement(second));
+        }
         assertThat(task.cancel(true)).isFalse();
     }
 

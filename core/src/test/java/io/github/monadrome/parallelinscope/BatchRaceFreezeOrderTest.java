@@ -71,7 +71,8 @@ class BatchRaceFreezeOrderTest {
         var token = CancellationToken.create();
         var first = new AssertionError("first candidate");
         var second = new AssertionError("second candidate");
-        try (var workers = new PreparedStates.RefusingWorkers(first, second)) {
+        try (var workers = new PreparedStates.RefusingWorkers(first, second);
+                var log = new FailureLog(CancellationToken.class)) {
             var batch = PreparedStates.batchOver(token, workers.tasks);
             var race = PreparedStates.raceOver(token, batch, 1, timer);
             workers.start();
@@ -79,7 +80,9 @@ class BatchRaceFreezeOrderTest {
             var thrown = assertThrows(AssertionError.class, () -> race.cancel(true));
 
             assertThat(thrown).isSameAs(first);
-            assertThat(thrown.getSuppressed()).containsExactly(second);
+            assertThat(thrown.getSuppressed()).isEmpty();
+            assertThat(workers.tasks).allMatch(task -> task.isCancelled());
+            assertThat(log.messages()).containsExactly(CancellationFailureProbe.additional(second));
             assertThat(race.isCancelled()).isTrue();
             assertThat(race.cancel(true)).isFalse();
         }

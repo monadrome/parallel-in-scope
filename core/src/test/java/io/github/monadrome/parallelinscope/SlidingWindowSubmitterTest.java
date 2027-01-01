@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -759,7 +760,7 @@ class SlidingWindowSubmitterTest {
      * otherwise escape {@code submitAll} with the logging failure instead of returning the batch.
      * The terminal publication must not depend on diagnostic success (extension contract L7). The
      * clean handler is the control: identical result path, and the SEVERE diagnostic is still
-     * published with the original {@code Error} attached.
+     * published with the class of the handoff {@code Error}.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -789,7 +790,8 @@ class SlidingWindowSubmitterTest {
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
-                assertThat(record.getThrown()).isInstanceOf(AssertionError.class);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage()).endsWith(AssertionError.class.getName());
                 assertThat(record.getMessage()).contains("the initial window");
             });
         } finally {
@@ -861,7 +863,7 @@ class SlidingWindowSubmitterTest {
      * abandoned elements are settled, on the completing thread. A JUL handler that throws
      * must not strand those elements or replace the submission future's cause with the logging
      * failure; the batch must converge exactly as with a clean handler, and the SEVERE diagnostic
-     * is still attempted with the original {@code Error} attached.
+     * still identifies the class of the handoff {@code Error}.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -922,7 +924,8 @@ class SlidingWindowSubmitterTest {
                     .hasCauseInstanceOf(AssertionError.class);
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
-                assertThat(record.getThrown()).isInstanceOf(AssertionError.class);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage()).endsWith(AssertionError.class.getName());
                 assertThat(record.getMessage()).contains("the sliding-window refill");
             });
         } finally {
@@ -951,13 +954,13 @@ class SlidingWindowSubmitterTest {
             }
         });
         Logger submitterLogger = Logger.getLogger(SlidingWindowSubmitter.class.getName());
-        CountDownLatch logging = new CountDownLatch(1);
+        CompletableFuture<LogRecord> logging = new CompletableFuture<>();
         CountDownLatch releaseLogging = new CountDownLatch(1);
         Handler blocking = new Handler() {
             @Override
             public void publish(LogRecord record) {
                 if (record.getMessage() != null && record.getMessage().contains("executor handoff threw an Error")) {
-                    logging.countDown();
+                    logging.complete(record);
                     com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly(releaseLogging);
                 }
             }
@@ -979,7 +982,10 @@ class SlidingWindowSubmitterTest {
             submitting = new Thread(() -> executor.submitAll(tasks, views));
             submitting.setDaemon(true);
             submitting.start();
-            assertThat(logging.await(5, TimeUnit.SECONDS)).isTrue();
+            LogRecord diagnostic = logging.get(5, TimeUnit.SECONDS);
+            assertThat(diagnostic.getLevel()).isEqualTo(Level.SEVERE);
+            assertThat(diagnostic.getThrown()).isNull();
+            assertThat(diagnostic.getMessage()).endsWith(AssertionError.class.getName());
             Task<Integer> failed = views.get(inRefill ? 1 : 0);
             assertThatThrownBy(() -> failed.get(2, TimeUnit.SECONDS))
                     .as("the element settles while the diagnostic is still being logged")
@@ -1157,7 +1163,10 @@ class SlidingWindowSubmitterTest {
             }
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
-                assertThat(record.getThrown()).isSameAs(listenerError);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage())
+                        .contains("completion listener failed")
+                        .endsWith(listenerError.getClass().getName());
             });
             queued.get(0).run();
             assertThat(queued).hasSize(1);
@@ -1198,13 +1207,13 @@ class SlidingWindowSubmitterTest {
             @Nullable
             ListenableFuture<?> signal;
 
-            int reports;
+            final List<LogRecord> reports = new ArrayList<>();
             boolean allSettled;
 
             @Override
             public void publish(LogRecord record) {
-                if (record.getThrown() == listenerError && record.getLevel() == Level.SEVERE) {
-                    reports++;
+                if (record.getMessage().contains("completion listener failed")) {
+                    reports.add(record);
                     allSettled = tasks.stream().allMatch(ListenableFuture::isDone)
                             && (accepted == 0 || (signal != null && signal.isDone()));
                     throw new AssertionError("logging failed");
@@ -1250,7 +1259,12 @@ class SlidingWindowSubmitterTest {
                         .hasRootCause(rejection);
             }
             assertThat(tasks).allMatch(ExecutionPhaseHintFuture::callableReleased);
-            assertThat(handler.reports).isOne();
+            assertThat(handler.reports).singleElement().satisfies(record -> {
+                assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage())
+                        .endsWith(listenerError.getClass().getName());
+            });
             assertThat(handler.allSettled).isTrue();
         } finally {
             logger.removeHandler(handler);

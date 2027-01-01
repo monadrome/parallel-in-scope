@@ -135,7 +135,7 @@ public final class ParRuntime implements AutoCloseable {
             this.pars = builtPars.build();
             this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
         } catch (Throwable failure) {
-            cleanupAfterFailure(failure, announcements::close);
+            cleanupAfterFailure(announcements::close);
             throw failure;
         }
     }
@@ -469,20 +469,17 @@ public final class ParRuntime implements AutoCloseable {
             this.attempt = attempt;
         }
 
-        /** Run an actual recovery action, preserving the primary failure and suppression order. */
-        void recover(Throwable failure, Runnable action) {
+        /** Isolate each recovery failure so later cleanup still runs. */
+        void recover(Runnable action) {
             if (attempt != null) {
                 attempt.recovering = true;
             }
-            cleanupAfterFailure(failure, action, attempt);
+            cleanupAfterFailure(action, attempt);
         }
 
-        /** Record an already caught secondary error before attempting suppression. */
-        void recoveryFailed(Throwable failure, Throwable secondary) {
-            if (attempt != null) {
-                attempt.recoveryFailed = true;
-            }
-            suppressCleanupFailure(failure, secondary);
+        /** An adopted source can refuse its first exit listener and still need a retry. */
+        void recoveryFailed(Throwable failure) {
+            reportCleanupFailure(failure, attempt);
         }
 
         /** Observe only this action, including synchronous calls on descendant tokens. */
@@ -510,25 +507,25 @@ public final class ParRuntime implements AutoCloseable {
             }
         }
 
-        void recover(Throwable failure, CancellationTarget target, Runnable action) {
-            recover(failure, () -> observeCancellation(target, action));
+        void recover(CancellationTarget target, Runnable action) {
+            recover(() -> observeCancellation(target, action));
         }
 
         /** Retire the timer even if terminating the failed admission throws. */
-        void retireStartup(CancellationToken token, Throwable failure) {
-            recover(failure, token, token::cancelForStartupFailure);
-            recover(failure, token, token::releaseDeadline);
+        void retireStartup(CancellationToken token) {
+            recover(token, token::cancelForStartupFailure);
+            recover(token, token::releaseDeadline);
         }
 
-        /** Cancel the prefix in order and preserve each independent failure on the startup error. */
-        void cancelPrepared(Iterable<? extends FailurePreservingFuture<?>> tasks, Throwable failure) {
+        /** Attempt each cancellation in prefix order, including after a refusal. */
+        void cancelPrepared(Iterable<? extends FailurePreservingFuture<?>> tasks) {
             for (FailurePreservingFuture<?> task : tasks) {
-                cancelPrepared(task, failure);
+                cancelPrepared(task);
             }
         }
 
-        void cancelPrepared(FailurePreservingFuture<?> task, Throwable failure) {
-            recover(failure, task, () -> task.cancel(true));
+        void cancelPrepared(FailurePreservingFuture<?> task) {
+            recover(task, () -> task.cancel(true));
         }
 
         void afterFailure(Runnable cleanup) {
@@ -553,11 +550,10 @@ public final class ParRuntime implements AutoCloseable {
         } catch (Throwable failure) {
             boolean last = activeAdmissions.decrementAndGet() == 0;
             if (admission.cleanup != null) {
-                admission.recover(failure, admission.cleanup);
+                admission.recover(admission.cleanup);
             }
             if (last) {
                 cleanupAfterFailure(
-                        failure,
                         () -> shutdownServicesWhenAdmissionsComplete(false, null, admission.attempt),
                         admission.attempt);
             }
@@ -571,33 +567,28 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /** Run all cleanup steps even when an earlier one failed. Preserve the first throwable. */
-    static void cleanupAfterFailure(Throwable failure, Runnable cleanup) {
-        cleanupAfterFailure(failure, cleanup, null);
+    static void cleanupAfterFailure(Runnable cleanup) {
+        cleanupAfterFailure(cleanup, null);
     }
 
-    private static void cleanupAfterFailure(Throwable failure, Runnable cleanup, @Nullable Attempt attempt) {
+    private static void cleanupAfterFailure(Runnable cleanup, @Nullable Attempt attempt) {
         try {
             cleanup.run();
         } catch (Throwable secondary) {
-            if (attempt != null) {
-                attempt.recoveryFailed = true;
-            }
-            suppressCleanupFailure(failure, secondary);
+            reportCleanupFailure(secondary, attempt);
         }
     }
 
-    /** One admitting thread collects cleanup failures in first-seen order across all members. */
-    @SuppressWarnings("ReferenceEquality")
-    static void suppressCleanupFailure(Throwable failure, Throwable secondary) {
-        if (failure == secondary) {
-            return;
+    /** A logging backend may inspect the exception synchronously. Give it only the type. */
+    private static void reportCleanupFailure(Throwable failure, @Nullable Attempt attempt) {
+        if (attempt != null) {
+            attempt.recoveryFailed = true;
         }
-        for (Throwable recorded : failure.getSuppressed()) {
-            if (recorded == secondary) {
-                return;
-            }
+        try {
+            LOGGER.warn("Scope cleanup failed with {}", failure.getClass().getName());
+        } catch (Throwable ignored) {
+            // A diagnostic cannot replace the original failure or skip the next action.
         }
-        failure.addSuppressed(secondary);
     }
 
     /** Capture only the wait outcomes so a queued log cannot retain the run or its results. */
@@ -667,13 +658,13 @@ public final class ParRuntime implements AutoCloseable {
                 // The last admission has no result to deliver. Give its cleanup warning a
                 // chance to reach the worker before retiring the diagnostic service.
                 if (undelivered != null) {
-                    cleanupAfterFailure(failure, undelivered, attempt);
+                    cleanupAfterFailure(undelivered, attempt);
                 }
                 if (!deadlinesStopped) {
                     if (fromListener) {
                         warnShutdownFailure(failure);
                     }
-                    cleanupAfterFailure(failure, announcements::close, attempt);
+                    cleanupAfterFailure(announcements::close, attempt);
                     if (fromListener) {
                         return;
                     }
@@ -687,14 +678,15 @@ public final class ParRuntime implements AutoCloseable {
         try {
             timerService.shutdown();
         } catch (Throwable failure) {
-            cleanupAfterFailure(failure, timeoutActionPool::shutdown, attempt);
+            cleanupAfterFailure(timeoutActionPool::shutdown, attempt);
             throw failure;
         }
         timeoutActionPool.shutdown();
     }
 
     private void warnShutdownFailure(Throwable failure) {
-        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed", failure));
+        String type = failure.getClass().getName();
+        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed with {}", type));
     }
 
     /**

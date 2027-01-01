@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
@@ -123,13 +124,15 @@ class RuntimeAnnouncementsTest {
                 .when(service)
                 .shutdown();
         SettableFuture<Void> last = SettableFuture.create();
-        CompletableFuture<Throwable> seen = new CompletableFuture<>();
+        Thread caller = Thread.currentThread();
+        AtomicBoolean loggedOnCaller = new AtomicBoolean();
+        CompletableFuture<LogRecord> seen = new CompletableFuture<>();
         Handler handler = mock(Handler.class);
         doAnswer(call -> {
                     LogRecord record = call.getArgument(0);
-                    if (record.getMessage().contains("Runtime service shutdown failed")
-                            && record.getThrown() == failure) {
-                        seen.complete(record.getThrown());
+                    if (record.getMessage().contains("Runtime service shutdown failed")) {
+                        loggedOnCaller.set(Thread.currentThread() == caller);
+                        seen.complete(record);
                     }
                     return null;
                 })
@@ -146,7 +149,13 @@ class RuntimeAnnouncementsTest {
             runtime.close();
             assertThat(last.set(null)).isTrue();
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
-            assertThat(seen.get(3, TimeUnit.SECONDS)).isSameAs(failure);
+            LogRecord report = seen.get(3, TimeUnit.SECONDS);
+            assertThat(loggedOnCaller).isFalse();
+            assertThat(report.getLevel()).isEqualTo(Level.WARNING);
+            assertThat(report.getThrown()).isNull();
+            assertThat(report.getMessage())
+                    .isEqualTo("Runtime service shutdown failed with "
+                            + failure.getClass().getName());
         } finally {
             LOG.removeHandler(handler);
         }

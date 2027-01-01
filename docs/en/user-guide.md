@@ -407,17 +407,16 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 If registering the signal throws, the call releases its prepared work and rethrows the original exception. The library leaves the signal under your control.
 
-If a custom worker throws `SecurityException` from `interrupt()`, check the
-cancellation log even when completing the signal returns normally. An error
-thrown by a direct listener as that same task settles is recorded as a
-suppressed exception on the refusal. The scope handles failures from other
-workers separately.
+If a custom worker throws `SecurityException` from `interrupt()`, completing
+the signal can still return normally. Check the [cancellation logs](reference/diagnostics.md#library-logging).
+If an `Error` escapes a direct listener as the same task settles, look for
+a separate record for the listener. The scope handles failures from other
+workers independently.
 
-When errors escape from separate actions in one cancellation broadcast,
-the scope attempts the remaining actions before attaching later errors to
-the first one. Holding the first error's monitor can still delay the
-return from cancellation. This deferral does not cover logging or the
-two failures within one task described above.
+The scope attempts the remaining cancellations before rethrowing the first
+`Error` or checked exception that escapes delivery. It leaves that exception
+unchanged. A signal implementation can catch an exception thrown by its
+listener, so the caller completing the signal may never see it.
 
 If nested work runs inline, cancellation attempts its active resource aborts
 before interrupting the shared worker through an enclosing wait. This order

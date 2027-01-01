@@ -110,7 +110,8 @@ class LateFailureLoggingTest {
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
-        assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(" with " + CheckpointCancellation.class.getName());
     }
 
     @Test
@@ -137,9 +138,8 @@ class LateFailureLoggingTest {
         TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
-        assertThat(record.getThrown())
-                .isInstanceOf(CheckpointCancellation.class)
-                .hasCauseInstanceOf(InterruptedException.class);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(CheckpointCancellation.class.getName());
     }
 
     @Test
@@ -194,7 +194,8 @@ class LateFailureLoggingTest {
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.WARNING);
-        assertThat(record.getThrown()).isSameAs(business);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(" with " + business.getClass().getName());
     }
 
     @ParameterizedTest
@@ -228,7 +229,8 @@ class LateFailureLoggingTest {
             if (alarmFirst) {
                 LogRecord record = singleRecord();
                 assertThat(record.getLevel()).isEqualTo(Level.FINE);
-                assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage()).endsWith(" with " + CheckpointCancellation.class.getName());
             } else {
                 assertThat(records).isEmpty();
                 clock.advance(Duration.ZERO);
@@ -239,6 +241,8 @@ class LateFailureLoggingTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName(
+            "A close failure attached to a cancellation acknowledgement leaves the diagnostic at debug")
     void acknowledgementCarryingACloseFailureStaysAWarning() throws Exception {
         Exception closeFailure = new Exception("late close failure");
         TaskGroupResult<Void> result = runtime.group("ack-close", Duration.ofMillis(100))
@@ -259,9 +263,10 @@ class LateFailureLoggingTest {
         TerminationAssertions.assertCancelled(
                 result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
-        assertThat(record.getLevel()).isEqualTo(Level.WARNING);
-        assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
-        assertThat(Verify.verifyNotNull(record.getThrown()).getSuppressed()).containsExactly(closeFailure);
+        assertThat(record.getLevel()).isEqualTo(Level.FINE);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(" with " + CheckpointCancellation.class.getName());
+        assertThat(record.getMessage()).doesNotContain("late close failure");
     }
 
     @Test
@@ -278,7 +283,8 @@ class LateFailureLoggingTest {
                 result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
-        assertThat(record.getThrown()).isInstanceOf(InterruptedException.class);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(" with " + InterruptedException.class.getName());
     }
 
     @Test
@@ -308,7 +314,7 @@ class LateFailureLoggingTest {
     /** Late failures thrown by an execution released only after an explicit {@code cancel(false)}. */
     enum LateFailure {
         ACKNOWLEDGEMENT(false, () -> CheckpointCancellation.acknowledge("cancel during running", null)),
-        ACKNOWLEDGEMENT_WITH_SUPPRESSED(true, () -> {
+        ACKNOWLEDGEMENT_WITH_SUPPRESSED(false, () -> {
             CheckpointCancellation acknowledgement = CheckpointCancellation.acknowledge("cancel during running", null);
             acknowledgement.addSuppressed(new IllegalStateException("close"));
             return acknowledgement;
@@ -345,18 +351,23 @@ class LateFailureLoggingTest {
         worker.start();
         assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(future.cancel(false)).isTrue();
-        release.countDown();
-        worker.join(TimeUnit.SECONDS.toMillis(5));
+        CancellationFailureProbe.whileLocked(thrown, () -> {
+            release.countDown();
+            worker.join();
+            return null;
+        });
+        assertThat(worker.isAlive()).isFalse();
 
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(shape.warns ? Level.WARNING : Level.FINE);
-        assertThat(record.getThrown()).isSameAs(thrown);
+        assertThat(record.getThrown()).isNull();
+        assertThat(record.getMessage()).endsWith(" with " + thrown.getClass().getName());
     }
 
     @Test
     void interruptedExceptionAfterTheExecutionRestoredTheKernelInterruptStaysAWarning() throws Exception {
         InterruptedException independent = new InterruptedException("close did not finish");
-        Throwable logged = runDeliveredThenThrow(() -> {
+        LogRecord logged = runDeliveredThenThrow(() -> {
             try {
                 new CountDownLatch(1).await();
             } catch (InterruptedException kernel) {
@@ -364,7 +375,8 @@ class LateFailureLoggingTest {
             }
             throw independent;
         });
-        assertThat(logged).isSameAs(independent);
+        assertThat(logged.getThrown()).isNull();
+        assertThat(logged.getMessage()).endsWith(InterruptedException.class.getName());
         assertThat(singleRecord().getLevel()).isEqualTo(Level.WARNING);
     }
 
@@ -408,7 +420,9 @@ class LateFailureLoggingTest {
                 assertThat(secondLogged.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThat(secondThread.get()).isSameAs(firstThread.get());
                 LogRecord record = singleRecord();
-                assertThat(record.getThrown()).isSameAs(independent);
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage())
+                        .endsWith(" with " + independent.getClass().getName());
                 assertThat(record.getLevel()).isEqualTo(Level.WARNING);
             } finally {
                 logger.removeHandler(secondHandler);
@@ -448,7 +462,9 @@ class LateFailureLoggingTest {
             assertThat(future.isCancelled()).isTrue();
             release.countDown();
             LogRecord record = singleRecord();
-            assertThat(record.getThrown()).isSameAs(independent);
+            assertThat(record.getThrown()).isNull();
+            assertThat(record.getMessage())
+                    .endsWith(" with " + independent.getClass().getName());
             assertThat(record.getLevel()).isEqualTo(Level.WARNING);
         } finally {
             release.countDown();
@@ -505,7 +521,8 @@ class LateFailureLoggingTest {
                     .isTrue();
             releaseDelivery.countDown();
             LogRecord record = singleRecord();
-            assertThat(record.getThrown()).isInstanceOf(InterruptedException.class);
+            assertThat(record.getThrown()).isNull();
+            assertThat(record.getMessage()).endsWith(" with " + InterruptedException.class.getName());
             assertThat(record.getLevel()).isEqualTo(Level.FINE);
         } finally {
             releaseDelivery.countDown();
@@ -525,7 +542,7 @@ class LateFailureLoggingTest {
     }
 
     /** Runs {@code taskCode} on a worker, cancels it with interrupt once entered, returns the logged failure. */
-    private Throwable runDeliveredThenThrow(java.util.concurrent.Callable<Void> taskCode) throws Exception {
+    private LogRecord runDeliveredThenThrow(java.util.concurrent.Callable<Void> taskCode) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(() -> {
             entered.countDown();
@@ -536,7 +553,7 @@ class LateFailureLoggingTest {
         assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(future.cancel(true)).isTrue();
         worker.join(TimeUnit.SECONDS.toMillis(5));
-        return Verify.verifyNotNull(singleRecord().getThrown());
+        return singleRecord();
     }
 
     private LogRecord singleRecord() throws InterruptedException {

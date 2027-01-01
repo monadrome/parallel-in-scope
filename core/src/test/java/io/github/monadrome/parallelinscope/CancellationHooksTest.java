@@ -271,7 +271,10 @@ class CancellationHooksTest {
         }
         assertThat(records).hasSize(1);
         assertThat(records.get(0).getLevel()).isEqualTo(Level.FINE);
-        assertThat(records.get(0).getThrown()).hasMessage("socket already closed");
+        assertThat(records.get(0).getThrown()).isNull();
+        assertThat(records.get(0).getMessage())
+                .endsWith(IllegalStateException.class.getName())
+                .doesNotContain("socket already closed");
     }
 
     @Test
@@ -353,7 +356,10 @@ class CancellationHooksTest {
                     batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             await().atMost(5, TimeUnit.SECONDS).until(() -> !records.isEmpty());
             assertThat(records.get(0).getLevel()).isEqualTo(Level.FINE);
-            assertThat(records.get(0).getThrown()).hasMessage("stream closed");
+            assertThat(records.get(0).getThrown()).isNull();
+            assertThat(records.get(0).getMessage())
+                    .endsWith(IllegalStateException.class.getName())
+                    .doesNotContain("stream closed");
         } finally {
             runtime.close();
             executor.shutdownNow();

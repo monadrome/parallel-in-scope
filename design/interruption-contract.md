@@ -201,27 +201,22 @@ outer `finally` — a reference for completion notification being independent of
 A refused interrupt MUST allow the task's settlement listeners to run. Guava
 calls the interrupt hook before those listeners. Letting the refusal escape
 there can leave a batch waiting for attribution even after the worker exits.
-The winning cancellation call defers the refusal through completion, then
-rethrows it with any later escaping cleanup failure suppressed. A repeated
-cancellation MUST NOT consume that failure or deliver the interrupt again.
-This includes a checked exception thrown by a custom worker through a JVM
-method that declares none. Preserve its identity and type across the deferred
-rethrow. Wrapping it would change the failure observed by the caller.
+The winning cancellation call MUST defer the refusal through completion, then
+rethrow the same object. A repeated cancellation MUST NOT consume that failure
+or deliver the interrupt again. This includes a checked exception thrown by a
+custom worker through a JVM method that declares none. Wrapping the failure
+would change its identity and the type the caller can catch.
 
-A task MUST report its refusal and any later escaping failure from its own
-settlement as one failure, even when a scope initiated the cancellation.
-For example, if the worker throws `SecurityException` and a direct settlement
-listener throws `AssertionError`, the task reports the original
-`SecurityException` with the error suppressed. A [scope
-broadcast](cancellation-propagation.md#token-commit) logs that runtime
-exception. The error stays with it and does not escape separately.
-
-The scope MUST NOT promote suppressed exceptions into separate refusals.
-A worker can supply exceptions that already carry suppressed failures.
-Walking that list could report unrelated errors as cancellation failures.
-Reporting the listener error independently would require carrying its origin
-through the task and the aggregate. Keeping one failure per task preserves
-the direct cancellation result without that extra state.
+If a settlement listener also throws on that task, the task MUST keep the
+refusal as its primary failure and report the later failure through a
+[separate diagnostic](task-group-api-and-options.md#logging). For example, a
+worker can throw `SecurityException` and a direct listener can then throw
+`AssertionError`. Direct cancellation still throws the original
+`SecurityException`. A [scope broadcast](cancellation-propagation.md#token-commit)
+isolates that runtime refusal. The listener error does not escape separately.
+This preserves the same cancellation result for the task without asking the
+scope to reconstruct the source of failures from a user-supplied exception.
+A refusal from a different task still receives independent treatment.
 
 ### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
 

@@ -377,8 +377,7 @@ class TaskGroupTest {
      * escape {@code runAll()} with the wrong failure and skip the frozen result. Contract L7: any handoff {@code Throwable} must terminate the prepared future with
      * the original cause, and the group submission contract keeps post-admission submission failure
      * in the returned results rather than a synchronous throw. The clean handler is the control:
-     * identical result path, and the SEVERE diagnostic is still published with the original {@code
-     * Error} attached.
+     * identical result path, and the SEVERE diagnostic still identifies the handoff error class.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -405,8 +404,8 @@ class TaskGroupTest {
             assertThat(global.inFlight()).isZero();
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
-                assertThat(record.getThrown()).isInstanceOf(AssertionError.class);
-                assertThat(record.getMessage()).contains("failed");
+                assertThat(record.getThrown()).isNull();
+                assertThat(record.getMessage()).contains("task 'failed'").endsWith(AssertionError.class.getName());
             });
         } finally {
             kernelLogger.removeHandler(handler);
