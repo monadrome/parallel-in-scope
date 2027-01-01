@@ -199,26 +199,21 @@ through Guava and cancels the individual signals itself. It uses the same
 [deferred failure rule](interruption-contract.md#cancel-interrupt-delivery)
 as a task to finish notifying listeners before reporting a refusal.
 A direct call to cancel the work handle receives the first refusal, including
-a runtime exception, with later distinct failures suppressed in order. During
-a token broadcast, ordinary joins and races MUST apply the listener policy
-separately to the primary failure from each input. Record runtime exceptions
-for admission recovery and log them. Keep primary checked exceptions and
-errors for the [delivering caller](#token-commit). A runtime refusal from
-one worker MUST NOT hide an error from another worker.
+a runtime exception. During a token broadcast, ordinary joins and races MUST
+apply the listener policy separately to the primary failure from each input.
+Record runtime exceptions for admission recovery and diagnose them by type.
+Keep the first checked exception or `Error` for the [delivering caller](#token-commit).
+A runtime refusal from one worker MUST NOT hide an error from another worker.
 
-A bound race reports into the same list of failures as the children
-already visited by the broadcast. Cancelling through the Guava bridge alone
-would group the candidate failures under the first candidate. Instead, the
-broadcaster cancels the race with its own collector before cancelling the
-bridge and remaining work. Each later candidate failure is suppressed
-directly on the first escaping failure. Existing suppressed lists stay
-with the task that produced them.
+After visiting the children, the broadcaster cancels a bound race before
+cancelling the bridge and remaining work. It applies the policy to each
+candidate's refusal. Forwarding only the first refusal through the bridge
+could hide another candidate's error before the scope applies its policy.
 
-Within one task, a settlement listener can throw after its worker refuses
-interruption. The [task notification rule](interruption-contract.md#cancel-interrupt-delivery)
-keeps that later failure suppressed on the refusal. The scope handles the
-pair once. If the refusal is a runtime exception, the signal caller can
-return normally even though the log contains the listener error.
+The [task notification rule](interruption-contract.md#cancel-interrupt-delivery)
+selects one primary failure per task. A listener that throws after its own
+worker refuses interruption produces a separate diagnostic. If the refusal
+is a runtime exception, the signal caller can still return normally.
 An application signal may itself catch exceptions after the callback throws.
 For example, Guava logs checked exceptions from a direct listener.
 
@@ -602,29 +597,26 @@ When another thread owns notification, help only the individually claimed
 aborts. Never repeat an ordinary listener or wait for a claimed callback to
 return. Waiting could block cancellation behind an arbitrary callback.
 
-An escaping `Error` or checked exception from one cancellation handle MUST NOT skip the other handle,
-a completed child's pending submission, another branch or the final check
-for releasing a settled registration. The delivering thread MUST rethrow
-the first escaping failure after these attempts and suppress later distinct
-failures on it. A deciding join MUST still drain its own work after a descendant
-refuses interruption. A deciding race MUST publish before that drain, even
-on the error path. Deferring errors only between tokens leaves the callback
-that won the decision unable to finish its obligations. A failed interrupt also has its own
-[task notification rule](interruption-contract.md#cancel-interrupt-delivery).
+An escaping `Error` or checked exception from one cancellation handle MUST NOT
+skip the other handle, a completed child's pending submission, another branch
+or the final check for releasing a settled registration. A deciding join MUST
+still drain its own work after a descendant refuses interruption. A deciding
+race MUST publish before that drain, even on the error path.
 
-The broadcast MUST collect escaping failures by reference. It MUST NOT read
-or modify their suppressed exceptions until it has attempted all the work
-above, including pending submissions on expiry. A completed child's handoff
-and a deciding callback's descendant pass share the enclosing collection.
-Cancelling a business bridge can invoke the same token's fail-fast callback
-inline. This callback MUST keep using the broadcaster's collection through
-its own drain. A callback on a different thread MUST report its own errors
-even if the bridge is still being cancelled. A shared flag alone cannot
-distinguish the two. Attaching failures at an inner boundary could block the remaining work
-on an exception monitor held by application code. Final attachment preserves
-encounter order and skips duplicates by identity. It can delay the return
-to the caller. This rule covers aggregation across independent actions in
-one broadcast. The task notification rule above still applies within a task.
+The delivering thread MUST preserve the first escaping failure by identity
+and rethrow it after these attempts, including pending submissions on expiry.
+This rule spans a completed child's handoff and any deciding callback invoked
+inline by cancellation of the business bridge. A competing decision on a
+different thread MUST report its own failures. A later failure can occur in
+an independent branch. Encounter order determines which failure escapes
+without establishing a causal relationship between the failures.
+
+Use [separate diagnostics](task-group-api-and-options.md#logging) for later
+failures. The broadcast MUST NOT read or change suppressed exceptions, even
+after the last action. Application code can hold the first failure's monitor
+while waiting for cancellation to return. Attaching failures at the end would
+still allow that deadlock. Reusing one exception in two scopes would also
+expose the first scope's failures to the second.
 
 A group and a member with a tighter deadline both bind the member's
 future. If the group wins a competing cancellation after the member has

@@ -315,6 +315,9 @@ and publishes `CLOSED` once, without further mutual exclusion. Member callbacks 
 the group bind callback, so the group token may still be `RUNNING`. Even if the deciding
 event is already known, the internal completion must wait for every frozen task future
 to settle. Publish the aggregate values future before the immutable convergence report.
+If values publication throws, cancel the values future if still pending. Even if
+a cancellation listener also throws, the group MUST publish the report.
+[Diagnose both failures separately](task-group-api-and-options.md#logging).
 Each member records its classification before incrementing the success count.
 The callback observing all successes publishes those writes to the prepared
 combine through executor submission. The convergence barrier separately makes
@@ -371,7 +374,8 @@ deadline action wait for itself. A stalled service must leave bounded
 queries free to report false.
 
 If a shutdown call throws, quiescence stays unconfirmed. Keep shutdown
-one-shot, preserve the first failure and suppress later distinct failures.
+one-shot, preserve the first failure and [diagnose later failures
+separately](task-group-api-and-options.md#logging).
 A failure on the closing or admitting thread reaches that caller through
 the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
 If the last admission encounters a deadline service failure, it MUST

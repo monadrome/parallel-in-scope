@@ -168,9 +168,9 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
             try {
                 LOGGER.error(
                         "executor handoff threw an Error; task '{}' never reached a worker and is failed"
-                                + " as a submission failure",
+                                + " as a submission failure of type {}",
                         taskLabel(),
-                        failure);
+                        failure.getClass().getName());
             } catch (Throwable ignored) {
             }
         }
@@ -303,9 +303,15 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
     private void logLateFailure(Throwable failure) {
         try {
             if (acknowledgesCancellation(failure)) {
-                LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
+                LOGGER.debug(
+                        "task '{}' failed after cancellation with {}",
+                        taskLabel(),
+                        failure.getClass().getName());
             } else {
-                LOGGER.warn("task '{}' failed after cancellation", taskLabel(), failure);
+                LOGGER.warn(
+                        "task '{}' failed after cancellation with {}",
+                        taskLabel(),
+                        failure.getClass().getName());
             }
         } catch (Throwable ignored) {
         }
@@ -316,13 +322,13 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
      * the execution's acknowledgement of that cancellation, logged at debug level, rather than a late
      * failure, logged at warn level.
      *
-     * <p>Returns {@code true} for exactly three shapes, all with no suppressed exceptions: a
+     * <p>Returns {@code true} for exactly three shapes: a
      * {@link CheckpointCancellation}, which only {@link Checkpoints} constructs after reading a
      * committed token; any failure of an execution whose {@link Checkpoints#onCancellation} abort
      * ran, which the abort is expected to cause; and an {@link InterruptedException} thrown on this
      * run after this future's cancellation interrupt was delivered to it, with the thread's
      * interrupt flag clear. Every other failure, including an unmarked or wrapped cancellation
-     * exception, any failure carrying a suppressed exception, and an {@code InterruptedException}
+     * exception and an {@code InterruptedException}
      * without this run's delivery, returns {@code false}. Must be called on the runner
      * thread from {@link #run()}, after the runner is withdrawn and any delivery has finished, and
      * before the thread's entry interrupt flag is restored.
@@ -331,9 +337,6 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
      * @return {@code true} for a cancellation acknowledgement, else {@code false}
      */
     private boolean acknowledgesCancellation(Throwable failure) {
-        if (failure.getSuppressed().length != 0) {
-            return false;
-        }
         if (failure instanceof CheckpointCancellation || cancellationAbortRan.getAsBoolean()) {
             return true;
         }

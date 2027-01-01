@@ -67,8 +67,7 @@ class JoinCancellationDeliveryTest {
                 ParRuntime.builder().recordScopeLifecycleMetrics().build()) {
             var counts = runtime.scopeLifecycleMetrics().scope(ParRuntimeStats.Kind.BATCH);
             var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
-            var primary = new IllegalStateException("startup failed");
-            new ParRuntime.Admission(attempt).retireStartup(token, primary);
+            new ParRuntime.Admission(attempt).retireStartup(token);
             attempt.finish(false);
 
             assertThat(completion.isDone()).isTrue();
@@ -77,7 +76,7 @@ class JoinCancellationDeliveryTest {
                     .isInstanceOf(ExecutionException.class)
                     .cause()
                     .isSameAs(secondary);
-            assertThat(primary).hasNoSuppressedExceptions();
+            assertThat(first.isCancelled()).isTrue();
             assertThat(counts.cleanupAttempts()).isOne();
             assertThat(counts.cleanupFailures()).isOne();
         }

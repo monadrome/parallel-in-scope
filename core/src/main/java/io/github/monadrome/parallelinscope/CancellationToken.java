@@ -240,7 +240,7 @@ final class CancellationToken extends CancellationTarget {
             futureToken.setFuture(outcome);
         } catch (Throwable failure) {
             // A pre-cancelled bridge immediately cancels the outcome inside setFuture.
-            ParRuntime.cleanupAfterFailure(failure, () -> drain(allFutures));
+            ParRuntime.cleanupAfterFailure(() -> drain(allFutures));
             throw failure;
         }
         // The canceller may have missed boundWork and still be returning from cancelBinding.
@@ -268,7 +268,7 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** Collect each refusal independently. Suppression before runtime isolation can hide an Error. */
+    /** Keep refusals separate until the caller has applied its runtime exception policy. */
     @Nullable
     List<Throwable> cancelAll(List<? extends ListenableFuture<?>> inputs, boolean interrupt) {
         List<Throwable> failures = null;
@@ -779,11 +779,10 @@ final class CancellationToken extends CancellationTarget {
         }
     }
 
-    /** Confined to the delivering thread. Defer errors until every independent action has run. */
+    /** Only the delivering thread selects and rethrows the first escaping failure. */
     static final class DeliveryErrors {
         private final Thread owner = Thread.currentThread();
         private @Nullable Throwable first;
-        private @Nullable List<Throwable> later;
 
         void attempt(CancellationToken token, Runnable action) {
             try {
@@ -807,21 +806,12 @@ final class CancellationToken extends CancellationTarget {
             if (first == null) {
                 first = failure;
             } else {
-                if (later == null) {
-                    later = new ArrayList<>();
-                }
-                later.add(failure);
+                warnFailure(LOGGER, "Additional cancellation failure of type", failure);
             }
         }
 
         void rethrow() {
             if (first != null) {
-                // Even reading suppressed exceptions takes the first failure's monitor.
-                if (later != null) {
-                    for (Throwable failure : later) {
-                        ParRuntime.suppressCleanupFailure(first, failure);
-                    }
-                }
                 rethrowCancellationFailure(first);
             }
         }
@@ -854,10 +844,7 @@ final class CancellationToken extends CancellationTarget {
 
     private void listenerFailed(Throwable failure) {
         rememberCancellationFailure();
-        try {
-            LOGGER.warn("CancellationToken state listener failed", failure);
-        } catch (Throwable ignored) {
-        }
+        warnFailure(LOGGER, "CancellationToken state listener failed with", failure);
     }
 
     /** Lifecycle state of a {@link CancellationToken}. */

@@ -182,10 +182,10 @@ final class TaskGroupPreparation {
                     bindingLifetime);
             group.register(env, structuralParent);
         } catch (Throwable failure) {
-            admission.retireStartup(groupToken, failure);
-            cancelPrepared(states, terminal, failure, admission);
-            payloads.discard(failure, admission);
-            admission.recover(failure, () -> trackAbandonedSources(env, states));
+            admission.retireStartup(groupToken);
+            cancelPrepared(states, terminal, admission);
+            payloads.discard(admission);
+            admission.recover(() -> trackAbandonedSources(env, states));
             bindingLifetime.close();
             throw failure;
         }
@@ -208,13 +208,10 @@ final class TaskGroupPreparation {
 
     /** Cancels every future created before a preparation failure, including a prepared terminal. */
     private static void cancelPrepared(
-            Map<String, MemberState> states,
-            @Nullable MemberState terminal,
-            Throwable failure,
-            ParRuntime.Admission admission) {
-        admission.cancelPrepared(Iterables.transform(states.values(), member -> member.future), failure);
+            Map<String, MemberState> states, @Nullable MemberState terminal, ParRuntime.Admission admission) {
+        admission.cancelPrepared(Iterables.transform(states.values(), member -> member.future));
         if (terminal != null) {
-            admission.recover(failure, () -> terminal.future.cancel(true));
+            admission.recover(() -> terminal.future.cancel(true));
         }
     }
 
@@ -239,7 +236,7 @@ final class TaskGroupPreparation {
 
         /**
          * The adopted source of one member. Unlike an execution it stays in this carrier, so {@link
-         * #discard(Throwable)} can still abandon it if admission fails after preparation took it.
+         * #discard()} can still abandon it if admission fails after preparation took it.
          */
         AdoptedSource adoptedAt(int memberIndex) {
             return com.google.common.base.Verify.verifyNotNull(
@@ -263,16 +260,16 @@ final class TaskGroupPreparation {
         }
 
         /** Releases every remaining payload and preserves the original admission failure. */
-        void discard(Throwable failure) {
-            discard(failure, new ParRuntime.Admission());
+        void discard() {
+            discard(new ParRuntime.Admission());
         }
 
-        void discard(Throwable failure, ParRuntime.Admission admission) {
+        void discard(ParRuntime.Admission admission) {
             Arrays.fill(taskCodes, null);
             combiner = null;
             for (AdoptedSource source : adoptedSources) {
                 if (source != null) {
-                    admission.recover(failure, () -> source.abandon(failure, admission));
+                    admission.recover(() -> source.abandon(admission));
                 }
             }
         }

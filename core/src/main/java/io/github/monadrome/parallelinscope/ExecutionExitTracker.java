@@ -184,7 +184,7 @@ final class ExecutionExitTracker {
         try {
             cancel.run();
         } catch (Throwable failure) {
-            ParRuntime.cleanupAfterFailure(failure, () -> tracker.finishClose(graceNanos, bindings));
+            ParRuntime.cleanupAfterFailure(() -> tracker.finishClose(graceNanos, bindings));
             throw failure;
         }
         tracker.finishClose(graceNanos, bindings);

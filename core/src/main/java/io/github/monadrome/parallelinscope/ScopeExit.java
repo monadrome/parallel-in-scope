@@ -83,7 +83,7 @@ final class ScopeExit<D, R> {
             decision = awaitDecision.get();
         } catch (Throwable failure) {
             // Only a broken decision signal can throw here. Task failures are ordinary decisions.
-            admission.recover(failure, () -> abort(runtime, admission));
+            admission.recover(() -> abort(runtime, admission));
             throw failure;
         }
         Cleanup cleanup = null;

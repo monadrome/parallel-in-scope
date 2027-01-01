@@ -481,7 +481,7 @@ final class TaskGroup<R> implements AutoCloseable {
             if (cancellation != null) {
                 cancellation.sever();
             }
-            abandonStartup(failure, admission);
+            abandonStartup(admission);
             bindingLifetime.close();
             throw failure;
         }
@@ -499,18 +499,18 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** Retire every prepared member, including any suffix that was never submitted. */
-    private void abandonStartup(Throwable failure, ParRuntime.Admission admission) {
-        admission.retireStartup(groupToken, failure);
+    private void abandonStartup(ParRuntime.Admission admission) {
+        admission.retireStartup(groupToken);
         for (MemberState member : membersAndTerminal) {
             // One broken cancellation listener can interrupt the parent cascade. Signal the
             // task's abort hooks independently before falling back to future cancellation.
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
-            admission.retireStartup(token, failure);
-            admission.cancelPrepared(member.future, failure);
+            admission.retireStartup(token);
+            admission.cancelPrepared(member.future);
             AdoptedSource source = member.adopted;
             if (source != null) {
                 // An unconnected mirror cannot release its exit slot by cancellation alone.
-                admission.recover(failure, () -> source.abandon(failure, admission));
+                admission.recover(() -> source.abandon(admission));
             }
         }
     }
@@ -532,7 +532,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 submitTerminalOnce();
             }
         } catch (Throwable failure) {
-            abandonStartup(failure, admission);
+            abandonStartup(admission);
             admission.afterFailure(() -> exit().abort(runtime, admission));
             throw failure;
         }
@@ -685,10 +685,10 @@ final class TaskGroup<R> implements AutoCloseable {
                 try {
                     values.cancel(false);
                 } catch (Throwable listenerFailure) {
-                    ParRuntime.suppressCleanupFailure(failure, listenerFailure);
+                    logValuesFailure("values cancellation failed with", listenerFailure);
                 }
             }
-            logValuesFailure(failure);
+            logValuesFailure("could not publish its values due to", failure);
         }
         completion.set(result);
     }
@@ -698,9 +698,13 @@ final class TaskGroup<R> implements AutoCloseable {
      * the logging backend is caller-supplied configuration, and a backend that throws would otherwise
      * escape this recovery path and skip the completion publication it exists to protect.
      */
-    private void logValuesFailure(Throwable failure) {
+    private void logValuesFailure(String operation, Throwable failure) {
         try {
-            LOGGER.error("TaskGroup '{}' could not publish its values", groupName, failure);
+            LOGGER.error(
+                    "TaskGroup '{}' {} {}",
+                    groupName,
+                    operation,
+                    failure.getClass().getName());
         } catch (Throwable ignored) {
         }
     }

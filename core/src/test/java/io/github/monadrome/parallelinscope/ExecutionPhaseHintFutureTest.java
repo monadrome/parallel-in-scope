@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -28,6 +29,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -119,13 +122,13 @@ public class ExecutionPhaseHintFutureTest {
     @Test
     public void aBlockedLogBackendDoesNotHoldAHandoffErrorUnsettled() throws Exception {
         java.util.logging.Logger logger = java.util.logging.Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
-        CountDownLatch logging = new CountDownLatch(1);
+        CompletableFuture<LogRecord> logging = new CompletableFuture<>();
         CountDownLatch releaseLogging = new CountDownLatch(1);
         java.util.logging.Handler blocking = new java.util.logging.Handler() {
             @Override
             public void publish(java.util.logging.LogRecord record) {
                 if (record.getMessage() != null && record.getMessage().contains("executor handoff threw an Error")) {
-                    logging.countDown();
+                    logging.complete(record);
                     Uninterruptibles.awaitUninterruptibly(releaseLogging);
                 }
             }
@@ -144,7 +147,10 @@ public class ExecutionPhaseHintFutureTest {
         submitting.setDaemon(true);
         try {
             submitting.start();
-            assertThat(logging.await(5, TimeUnit.SECONDS)).isTrue();
+            LogRecord diagnostic = logging.get(5, TimeUnit.SECONDS);
+            assertThat(diagnostic.getLevel()).isEqualTo(Level.SEVERE);
+            assertThat(diagnostic.getThrown()).isNull();
+            assertThat(diagnostic.getMessage()).endsWith(AssertionError.class.getName());
             assertThat(future.isDone())
                     .as("the future settles while the diagnostic is still being logged")
                     .isTrue();
@@ -205,30 +211,14 @@ public class ExecutionPhaseHintFutureTest {
      */
     @Test
     public void aThrowingSettlementStillLogsTheHandoffError() throws Exception {
-        java.util.logging.Logger logger = java.util.logging.Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
-        java.util.List<java.util.logging.LogRecord> records =
-                java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        java.util.logging.Handler capture = new java.util.logging.Handler() {
-            @Override
-            public void publish(java.util.logging.LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        logger.addHandler(capture);
-        try {
+        try (FailureLog diagnostics = new FailureLog(ExecutionPhaseHintFuture.class)) {
             ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> 1);
             future.addListener(
                     () -> {
                         throw new AssertionError("listener broken");
                     },
                     MoreExecutors.directExecutor());
-            AssertionError handoff = new AssertionError("handoff broken");
+            LinkageError handoff = new LinkageError("handoff broken");
             try {
                 future.submitPrepared(command -> {
                     throw handoff;
@@ -237,12 +227,13 @@ public class ExecutionPhaseHintFutureTest {
                 // A throwing direct listener may escape the settlement; the diagnostic must not.
             }
             assertThat(future.isDone()).isTrue();
-            assertThat(records).anySatisfy(record -> {
-                assertThat(record.getLevel()).isEqualTo(java.util.logging.Level.SEVERE);
-                assertThat(record.getThrown()).isSameAs(handoff);
-            });
-        } finally {
-            logger.removeHandler(capture);
+            assertThatThrownBy(() -> future.get(1, TimeUnit.SECONDS)).hasRootCause(handoff);
+            assertThat(diagnostics.records()).extracting(LogRecord::getLevel).containsExactly(Level.SEVERE);
+            assertThat(diagnostics.messages())
+                    .singleElement()
+                    .satisfies(message -> assertThat(message)
+                            .contains("executor handoff threw an Error")
+                            .endsWith(handoff.getClass().getName()));
         }
     }
 

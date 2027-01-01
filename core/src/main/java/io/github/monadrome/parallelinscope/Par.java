@@ -167,7 +167,7 @@ public final class Par {
         try {
             terminal = batch.prepareCombine(combinePar, combiner);
         } catch (Throwable failure) {
-            discardPrepared(initialContext, batch.bindingLifetime, batch.tasks, failure, admission);
+            discardPrepared(initialContext, batch.bindingLifetime, batch.tasks, admission);
             throw failure;
         }
         return batch.start(terminal, admission).combinedExit(terminal.view);
@@ -280,7 +280,7 @@ public final class Par {
             }
             return new PreparedBatch<>(unit, options, inputs, bindingLifetime, executionExit, tasks.build());
         } catch (Throwable failure) {
-            discardPrepared(unit, bindingLifetime, tasks.build(), failure, admission);
+            discardPrepared(unit, bindingLifetime, tasks.build(), admission);
             throw failure;
         }
     }
@@ -290,10 +290,9 @@ public final class Par {
             MultiTaskContext unit,
             BindingLifetime bindings,
             Iterable<? extends FailurePreservingFuture<?>> prefix,
-            Throwable failure,
             ParRuntime.Admission admission) {
-        admission.retireStartup(unit.cancellationToken(), failure);
-        admission.cancelPrepared(prefix, failure);
+        admission.retireStartup(unit.cancellationToken());
+        admission.cancelPrepared(prefix);
         bindings.close();
     }
 
@@ -393,12 +392,12 @@ public final class Par {
                 }
                 // Token termination severs the parent link. An escaping callback
                 // may interrupt the cascade, leaving individual tasks or the submit signal pending.
-                admission.retireStartup(token, failure);
-                admission.cancelPrepared(tasks, failure);
+                admission.retireStartup(token);
+                admission.cancelPrepared(tasks);
                 if (terminal != null) {
-                    admission.cancelPrepared(terminal.future, failure);
+                    admission.cancelPrepared(terminal.future);
                 }
-                admission.recover(failure, () -> submitCanceller.cancel(true));
+                admission.recover(() -> submitCanceller.cancel(true));
                 admission.afterFailure(() -> ScopeExit.abort(
                         runtime,
                         unit.name(),

@@ -1,13 +1,15 @@
 package io.github.monadrome.parallelinscope;
 
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.additional;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.listener;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.settlement;
+import static io.github.monadrome.parallelinscope.CancellationFailureProbe.whileLocked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.AbstractFuture;
@@ -26,8 +28,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Handler;
-import java.util.logging.Logger;
+import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -122,10 +123,7 @@ class TokenBindingDeliveryTest {
         var token = new CancellationToken(null, 7, new ManualClock().ticker());
         var failure = new IllegalStateException("timer cleanup");
         var member = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), failingTimer(failure));
-        var log = Logger.getLogger(CancellationToken.class.getName());
-        var handler = mock(Handler.class);
-        log.addHandler(handler);
-        try {
+        try (var log = new FailureLog(CancellationToken.class)) {
             if (completed) {
                 assertThat(member.set("ok")).isTrue();
                 assertThat(token.state()).isEqualTo(State.COMPLETED);
@@ -133,9 +131,8 @@ class TokenBindingDeliveryTest {
                 token.cancel();
                 assertThat(member).isCancelled();
             }
-            verify(handler).publish(argThat(record -> record.getThrown() == failure));
-        } finally {
-            log.removeHandler(handler);
+            assertThat(log.messages()).containsExactly(listener(failure));
+            assertThat(log.records().get(0).getLevel()).isEqualTo(Level.WARNING);
         }
     }
 
@@ -220,16 +217,19 @@ class TokenBindingDeliveryTest {
         ManualClock clock = new ManualClock();
         CancellationToken parent = new CancellationToken(null, 7, clock.ticker());
         CancellationToken child = new CancellationToken(parent, 3);
-        AssertionError outer = new AssertionError("parent release");
+        Error outer = new Error("parent release");
         AssertionError inner = new AssertionError("child release");
         var outerTask = PreparedStates.bindSingleton(parent, Futures.immediateVoidFuture(), failingTimer(outer));
         var innerTask = PreparedStates.bindSingleton(child, Futures.immediateVoidFuture(), failingTimer(inner));
         Recovery recovery = new Recovery();
 
-        Error first = assertThrows(Error.class, () -> parent.observeCancellation(recovery, parent::cancel));
+        try (var log = new FailureLog(CancellationToken.class)) {
+            Error first = assertThrows(Error.class, () -> parent.observeCancellation(recovery, parent::cancel));
 
-        assertThat(first).isSameAs(inner);
-        assertThat(first.getSuppressed()).containsExactly(outer);
+            assertThat(first).isSameAs(inner);
+            assertThat(first.getSuppressed()).isEmpty();
+            assertThat(log.messages()).containsExactly(additional(outer));
+        }
         assertThat(recovery.failed).isTrue();
         assertThat(innerTask).isCancelled();
         assertThat(outerTask).isCancelled();
@@ -336,7 +336,7 @@ class TokenBindingDeliveryTest {
             return null;
         };
         var first = new AssertionError("first refusal");
-        var second = new AssertionError("second refusal");
+        var second = new Error("second refusal");
         var members = List.of(
                 ExecutionPhaseHintFuture.create(block),
                 ExecutionPhaseHintFuture.create(block),
@@ -348,7 +348,7 @@ class TokenBindingDeliveryTest {
         var all = ScopeJoin.bind(token, members, submission, clock.scheduler(), policy);
         var notified = new CountDownLatch(1);
         all.addListener(notified::countDown, Runnable::run);
-        try {
+        try (var log = new FailureLog(CancellationToken.class)) {
             workers.forEach(Thread::start);
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(clock.pendingHandles()).isOne();
@@ -358,7 +358,8 @@ class TokenBindingDeliveryTest {
             // Only the third worker accepts interruption. Keep the other two blocked through every check.
             assertAll(
                     () -> assertThat(failure).isSameAs(first),
-                    () -> assertThat(failure.getSuppressed()).containsExactly(second),
+                    () -> assertThat(failure.getSuppressed()).isEmpty(),
+                    () -> assertThat(log.messages()).containsExactly(additional(second)),
                     () -> assertThat(token.cancelledByCaller()).isTrue(),
                     () -> assertThat(members)
                             .allSatisfy(member -> assertThat(member).isCancelled()),
@@ -393,9 +394,8 @@ class TokenBindingDeliveryTest {
         var submission = new SettlementPromise();
         var refusal = new SecurityException("interrupt denied");
         var listenerError = new AssertionError("settlement");
-        var log = Logger.getLogger(CancellationToken.class.getName());
-        var handler = mock(Handler.class);
-        try (var workers = new PreparedStates.RefusingWorkers(refusal)) {
+        try (var workers = new PreparedStates.RefusingWorkers(refusal);
+                var log = new FailureLog(CancellationToken.class, FailurePreservingFuture.class)) {
             var work = ScopeJoin.bind(token, workers.tasks, submission, clock.scheduler(), policy);
             var member = workers.tasks.get(0);
             // Attach after binding so the same task reaches its settlement observers first.
@@ -405,15 +405,12 @@ class TokenBindingDeliveryTest {
                     },
                     Runnable::run);
             workers.start();
-            log.addHandler(handler);
-            try {
-                assertThat(request.set(null)).isTrue();
-                assertThat(member.cancel(true)).isFalse();
-                verify(handler).publish(argThat(record -> record.getThrown() == refusal));
-            } finally {
-                log.removeHandler(handler);
-            }
-            assertThat(refusal.getSuppressed()).containsExactly(listenerError);
+            assertThat(whileLocked(refusal, () -> request.set(null))).isTrue();
+            assertThat(member.cancel(true)).isFalse();
+            assertThat(log.messages()).containsExactly(settlement(listenerError), listener(refusal));
+            assertThat(log.records())
+                    .allSatisfy(record -> assertThat(record.getLevel()).isEqualTo(Level.WARNING));
+            assertThat(refusal.getSuppressed()).isEmpty();
             assertThat(token.cancelledByCaller()).isTrue();
             assertThat(member).isCancelled();
             assertThat(submission.wasInterrupted()).isTrue();
@@ -432,12 +429,13 @@ class TokenBindingDeliveryTest {
         token.cancelOn(request);
         var childError = new AssertionError("child");
         var first = new AssertionError("first candidate");
-        var second = new AssertionError("second candidate");
+        var second = new Error("second candidate");
         var existing = new AssertionError("already suppressed by the candidate");
         first.addSuppressed(existing);
         var submission = new SettlementPromise();
         try (var outer = new PreparedStates.RefusingWorkers(first, second);
-                var inner = new PreparedStates.RefusingWorkers(childError)) {
+                var inner = new PreparedStates.RefusingWorkers(childError);
+                var log = new FailureLog(CancellationToken.class)) {
             var candidates = new ArrayList<Task<Void>>();
             for (var task : outer.tasks) {
                 candidates.add(Task.of("worker-" + candidates.size(), token, task));
@@ -451,8 +449,10 @@ class TokenBindingDeliveryTest {
             var thrown = assertThrows(AssertionError.class, () -> request.set(null));
 
             assertThat(thrown).isSameAs(childError);
-            assertThat(thrown.getSuppressed()).containsExactly(first, second);
+            assertThat(thrown.getSuppressed()).isEmpty();
             assertThat(first.getSuppressed()).containsExactly(existing);
+            assertThat(log.messages()).containsExactly(additional(first), additional(second));
+            assertThat(outer.tasks).allSatisfy(task -> assertThat(task).isCancelled());
             assertThat(race.isCancelled()).isTrue();
             assertThat(submission.wasInterrupted()).isTrue();
         }
@@ -490,11 +490,12 @@ class TokenBindingDeliveryTest {
         var submission = new SettlementPromise();
         var runtime = new SecurityException("refused");
         Throwable escaping = checked ? new IOException("checked") : new AssertionError("error");
-        var later = new AssertionError("later");
+        var later = new Error("later");
         var last = new AssertionError("last");
         Throwable first = runtimeFirst ? runtime : escaping;
         Throwable second = runtimeFirst ? escaping : runtime;
-        try (var workers = new PreparedStates.RefusingWorkers(first, second, later, last)) {
+        try (var workers = new PreparedStates.RefusingWorkers(first, second, later, last);
+                var log = new FailureLog(CancellationToken.class)) {
             ListenableFuture<?> work;
             if (binding == Binding.DIRECT) {
                 work = ScopeJoin.allWork(token, workers.tasks, submission);
@@ -526,12 +527,15 @@ class TokenBindingDeliveryTest {
 
             if (binding == Binding.DIRECT) {
                 assertThat(thrown).isSameAs(first);
-                assertThat(thrown.getSuppressed()).containsExactly(second, later, last);
+                assertThat(log.messages()).containsExactly(additional(second), additional(later), additional(last));
             } else {
                 assertThat(thrown).isSameAs(escaping);
-                assertThat(thrown.getSuppressed()).containsExactly(later, last);
+                assertThat(log.messages()).containsExactly(listener(runtime), additional(later), additional(last));
                 assertThat(token.cancelledByCaller()).isTrue();
             }
+            assertThat(thrown.getSuppressed()).isEmpty();
+            assertThat(runtime.getSuppressed()).isEmpty();
+            assertThat(escaping.getSuppressed()).isEmpty();
             assertThat(workers.tasks).allSatisfy(task -> assertThat(task).isCancelled());
             assertThat(submission.wasInterrupted()).isTrue();
             assertThat(work).isCancelled();
@@ -561,12 +565,17 @@ class TokenBindingDeliveryTest {
         var members = List.of(failingCancellation(first), sibling);
         var timer = new ManualClock().scheduler();
 
-        Error failure = assertThrows(Error.class, () -> ScopeJoin.bind(token, members, submission, timer, policy));
+        try (var log = new FailureLog(ParRuntime.class)) {
+            Error failure = assertThrows(Error.class, () -> ScopeJoin.bind(token, members, submission, timer, policy));
 
-        assertThat(failure).isSameAs(first);
+            assertThat(failure).isSameAs(first);
+            assertThat(failure.getSuppressed()).isEmpty();
+            assertThat(log.messages())
+                    .containsExactly(
+                            "Scope cleanup failed with " + later.getClass().getName());
+        }
         assertThat(sibling.wasInterrupted()).isTrue();
         assertThat(submission.wasInterrupted()).isTrue();
-        assertThat(failure.getSuppressed()).containsExactly(later);
         assertThat(token).hasFieldOrPropertyWithValue("boundWork", null);
     }
 
@@ -587,19 +596,22 @@ class TokenBindingDeliveryTest {
         var members = List.of(Task.of("decision", parent, decision), Task.of("loser", parent, loser));
         var events = new ArrayList<String>();
         loser.addListener(() -> events.add("drain"), Runnable::run);
-        if (quorum == 0) {
-            ScopeJoin.bind(parent, members, submission, clock.scheduler());
-            assertThat(assertThrows(Error.class, () -> decision.setException(new IllegalStateException())))
-                    .isSameAs(refusal);
-        } else {
-            var race = new QuorumRace(parent, quorum, members);
-            race.addListener(() -> events.add("publish"), Runnable::run);
-            race.bindRace(submission, clock.scheduler());
-            if (quorum == 1) {
-                decision.set("winner");
+        try (var log = new FailureLog(CancellationToken.class)) {
+            if (quorum == 0) {
+                ScopeJoin.bind(parent, members, submission, clock.scheduler());
+                assertThat(assertThrows(Error.class, () -> decision.setException(new IllegalStateException())))
+                        .isSameAs(refusal);
             } else {
-                decision.setException(new IllegalStateException());
+                var race = new QuorumRace(parent, quorum, members);
+                race.addListener(() -> events.add("publish"), Runnable::run);
+                race.bindRace(submission, clock.scheduler());
+                if (quorum == 1) {
+                    decision.set("winner");
+                } else {
+                    decision.setException(new IllegalStateException());
+                }
             }
+            assertThat(log.messages()).containsExactly(additional(later));
         }
 
         assertThat(parent.state()).isEqualTo(quorum == 1 ? State.QUORUM_REACHED : State.FAIL_FAST);
@@ -608,7 +620,7 @@ class TokenBindingDeliveryTest {
         assertThat(events).containsExactlyElementsOf(quorum == 0 ? List.of("drain") : List.of("publish", "drain"));
         assertThat(loser.wasInterrupted()).isTrue();
         assertThat(submission.wasInterrupted()).isTrue();
-        assertThat(refusal.getSuppressed()).containsExactly(later);
+        assertThat(refusal.getSuppressed()).isEmpty();
         assertThat(clock.pendingHandles()).isZero();
     }
 
@@ -644,7 +656,11 @@ class TokenBindingDeliveryTest {
         // The mapper is cancelled without interrupting the nested execution it started.
         assertThat(mapper.cancel(false)).isTrue();
 
-        Throwable thrown = assertThrows(Throwable.class, parent::failFastCancel);
+        Throwable thrown;
+        try (var log = new FailureLog(CancellationToken.class)) {
+            thrown = assertThrows(Throwable.class, parent::failFastCancel);
+            assertThat(log.messages()).containsExactly(additional(later));
+        }
 
         assertAll(
                 () -> assertThat(thrown).isSameAs(first),
@@ -652,7 +668,7 @@ class TokenBindingDeliveryTest {
                 () -> assertThat(sibling.wasInterrupted()).as("sibling").isTrue(),
                 () -> assertThat(combine.wasInterrupted()).as("combine").isTrue(),
                 () -> assertThat(submission.wasInterrupted()).as("submission").isTrue(),
-                () -> assertThat(first.getSuppressed()).containsExactly(later),
+                () -> assertThat(first.getSuppressed()).isEmpty(),
                 () -> assertThat(parent.state()).isEqualTo(State.FAIL_FAST),
                 () -> assertThat(clock.pendingHandles()).isZero());
     }
@@ -662,15 +678,18 @@ class TokenBindingDeliveryTest {
         var token = new CancellationToken(null, 7, new ManualClock().ticker());
         var bridgeError = new AssertionError("business");
         var workError = new AssertionError("submission");
-        var timerError = new AssertionError("timer");
+        var timerError = new Error("timer");
         var business = failingCancellation(bridgeError);
         var work = failingCancellation(workError);
         var bound = token.bindOutcome(work, failingTimer(timerError), commit -> business);
 
-        Error first = assertThrows(Error.class, token::cancel);
+        try (var log = new FailureLog(CancellationToken.class)) {
+            Error first = assertThrows(Error.class, token::cancel);
 
-        assertThat(first).isSameAs(bridgeError);
-        assertThat(first.getSuppressed()).containsExactly(workError, timerError);
+            assertThat(first).isSameAs(bridgeError);
+            assertThat(first.getSuppressed()).isEmpty();
+            assertThat(log.messages()).containsExactly(additional(workError), additional(timerError));
+        }
         assertThat(business.wasInterrupted()).isTrue();
         assertThat(bound).isCancelled();
         assertThat(work.wasInterrupted()).isTrue();

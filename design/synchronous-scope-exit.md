@@ -51,16 +51,17 @@ an exit slot for the entire cleanup budget.
 
 If service shutdown fails after settlement but before the caller receives a run
 handle, the admission path owns cleanup. Both exceptional paths preserve the
-first failure, suppress distinct cleanup failures and warn on budget exhaustion.
+first failure, [diagnose cleanup failures separately](task-group-api-and-options.md#logging)
+and warn on budget exhaustion.
 No result is available to communicate unfinished executions in these paths.
 For an undelivered run, include the outstanding execution counts alongside
 both wait outcomes in the warning. Counts are sampled after cleanup and
 can be empty even when the execution wait timed out. Report what each check
 observed. A signal can become ready after the shared budget expires and
 before the next check. Neither outcome establishes a publication time.
-For both normal and exceptional return, use the
-[announcements executor](task-group-api-and-options.md#logging) only after
-revocation. Handoff MUST NOT copy the submitting thread's inheritable
+For both normal and exceptional return, send the budget warning through
+the [announcements executor](task-group-api-and-options.md#logging) only
+after revocation. Handoff MUST NOT copy the submitting thread's inheritable
 thread locals. Never wait for a handler or retry via the caller if
 delivery fails.
 
@@ -71,16 +72,16 @@ Its final `run` method owns the sequence. Only `start` runs under
 strategy-specific operations. The caller waits for a decision, calls
 `awaitExitAndObservations` with the supplied observation checks, then freezes
 a typed result from the decision. The caller keeps both wait outcomes until revocation
-and diagnostic delivery. Passing a timeout flag through every result constructor
+and the budget warning. Passing a timeout flag through every result constructor
 would give the freezer a second responsibility and still lose which wait expired.
-Revocation precedes diagnostics and statistics. The ordered calls
+Revocation precedes this warning and result statistics. The ordered calls
 need no second state machine. Concurrent decisions still use the
 [token transition](cancellation-propagation.md#bind-protocol).
 
 A failed startup retires its prepared prefix. If a started run cannot
 deliver a decision, `abort` uses the same bounded waits and binding revocation,
-skipping result construction. Cleanup failures are suppressed on the
-original failure. A task throwing in user code supplies an ordinary
+skipping result construction. The caller receives the original failure.
+A task throwing in user code supplies an ordinary
 decision and still goes through freezing. Internal cancellation on
 `close()` and interruptible exit queries have separate wait semantics.
 
@@ -361,39 +362,34 @@ Direct and CallerRuns executions on the caller's thread remain subject to borrow
 isolation. External interrupts arriving inside an inline execution can still be lost.
 Keep [binding before handoff](cancellation-propagation.md#bind-protocol) even on that path.
 
-Task-local resources use in-execution try-with-resources; the library registers no resources
-and does not discover captured/returned objects. Closing's primary exception/suppressed follow
-Java rules; a late execution/close failure arriving after cancellation settled is recorded with
-the original Throwable (including suppressed) in the shared future execution kernel, and a
-logger handler failure does not block cleanup. MUST NOT filter by exception type: a
-`close()` independently throwing `InterruptedException`/`CancellationException` is also a late
-failure, and dropping by type would hide it. The level MUST be judged by source, reading only
-the exception object, this future's own delivery marker, and its execution's abort marker, and
-MUST NOT read the token (to avoid racing the cascade):
-- A library-origin cancellation confirmation without suppressed (thrown after `Checkpoints`
-  read a committed token, see the [interruption contract](interruption-contract.md#task-code-rules)) is
-  logged `DEBUG`;
-- An `InterruptedException` without suppressed, where this future's cancellation interrupt was
-  delivered to this run ([interruption contract](interruption-contract.md#cancel-interrupt-delivery)) and the thread's interrupt flag is clear
-  at recording time, is logged `DEBUG`. A JDK blocking call clears the flag when it throws for
-  interruption; a still-set flag means this exception is not the consumption of that interrupt
-  (for example, close throwing another `InterruptedException` after the execution restored the
-  flag);
-- Any failure without suppressed from an execution whose `Checkpoints.onCancellation` abort ran
-  is logged `DEBUG`: closing the resource under a blocked call is expected to make that call throw
-  ([interruption contract](interruption-contract.md#checkpoint-waits)). The marker is written
-  once at execution exit and read by the runner afterwards. For results it makes such an
-  execution's value, or its failure when that is an `Exception`, attributed through the token as
-  the cancellation; it never supplies a reason;
-- Everything else is `WARN`: with suppressed, unmarked or wrapped cancellation exceptions,
-  user-constructed `CancellationException`, and `InterruptedException` not delivered by the
-  kernel.
+Task code owns local resources. Java try-with-resources still attaches a
+`close()` failure to a primary exception. The library does not discover
+captured or returned resources. If the execution throws after cancellation
+has settled its future, [diagnose the failure by type](task-group-api-and-options.md#logging).
+The runner MUST choose the level from local evidence after interrupt delivery
+finishes. It MUST NOT read the token again or inspect suppressed exceptions.
+A token read could race the cascade. Reading even the size of the suppressed
+list can block on a monitor held by an application waiting for this worker.
 
-Accepted residual risk: after kernel delivery, with the flag cleared, an independently thrown
-`InterruptedException` without suppressed is also logged `DEBUG`; the cancellation is already
-committed and the result settled at that point, so the downgrade hides no result. Rejected:
-filtering by type (would hide close failures); adding a `TaskTermination` for "the execution
-observed the cancellation" (see [interruption contract](interruption-contract.md#task-code-rules)). `proposal:P0034`
+Use `DEBUG` if at least one condition holds.
+
+- The exception marks a [checkpoint that observed committed cancellation](interruption-contract.md#task-code-rules).
+- This execution's [resource abort](interruption-contract.md#checkpoint-waits)
+  ran. Closing a resource can make the blocked call throw. The runner reads
+  the abort marker after execution exit. That marker supplies no cancellation reason.
+- The failure is an `InterruptedException`, this future's cancellation interrupt
+  was [delivered to this run](interruption-contract.md#cancel-interrupt-delivery),
+  and the thread's interrupt flag is clear. A JDK blocking call clears the flag
+  when it throws in response to interruption.
+
+Use `WARN` otherwise, including for an unmarked or wrapped cancellation
+exception. Filtering by exception type alone would hide independent failures.
+A separately thrown `InterruptedException` after delivery with a clear flag
+can still meet the `DEBUG` rule. A failing `close()` attached by Java also
+leaves the level unchanged. Applications that need to see every close failure
+must record it at the resource boundary. A new task outcome for this
+diagnostic would conflict with the already settled cancellation. `proposal:P0034`
+
 Late failures cannot rewrite results. A [request source](cancellation-propagation.md#explicit-request-cancellation-inputs)
 adds a cancellation input without changing the cleanup budget, synchronous return or
 exit confirmation.

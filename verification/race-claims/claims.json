@@ -213,7 +213,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
       "mutations": [
         {
-          "find": "            recover(failure, token, token::cancelForStartupFailure);",
+          "find": "            recover(token, token::cancelForStartupFailure);",
           "replace": "        // Leave the failed token linked to its parent."
         }
       ],
@@ -229,7 +229,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "                admission.recover(failure, () -> submitCanceller.cancel(true));",
+          "find": "                admission.recover(() -> submitCanceller.cancel(true));",
           "replace": "                // Leave the submission signal pending after the failed handoff."
         },
         {
@@ -266,8 +266,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "            admission.retireStartup(token, failure);",
-          "replace": "            admission.recover(failure, token, token::cancelForStartupFailure);"
+          "find": "            admission.retireStartup(token);",
+          "replace": "            admission.recover(token, token::cancelForStartupFailure);"
         }
       ],
       "tests": "TaskGroupRollbackRaceTest#failedHandoffRetiresATighterDeadlineWhileParentCancellationIsInAnAbortHook",
@@ -1201,8 +1201,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
       "mutations": [
         {
-          "find": "recover(failure, token, token::cancelForStartupFailure);",
-          "replace": "recover(failure, token, token::cancel);"
+          "find": "recover(token, token::cancelForStartupFailure);",
+          "replace": "recover(token, token::cancel);"
         }
       ],
       "tests": "BatchStartupFailureTest#rollbackDeliversTheCheckpointTimeoutBeforeRetiringItsAlarm,GroupRecoveryDeliveryTest#failedHandoffDeliversAnAlreadyConfirmedTimeoutBeforeInterruptingTheWorker",
@@ -1516,12 +1516,12 @@
     {
       "id": "refusal-keeps-listener-error",
       "protocol": "FailurePreservingFuture.Completion.cancel",
-      "claim": "When a worker refuses interruption before a settlement listener throws, scope delivery isolates the runtime refusal with that same task's later error suppressed.",
+      "claim": "An interrupt refusal remains the primary failure of that task when a settlement listener also throws. The scope reports the listener failure separately and isolates the runtime refusal.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
       "mutations": [
         {
-          "find": "                ParRuntime.suppressCleanupFailure(interruptFailure, failure);",
+          "find": "                warnFailure(LOGGER, \"Task settlement failed after interrupt refusal with\", failure);",
           "replace": "                throw failure;"
         }
       ],
@@ -1564,23 +1564,23 @@
     {
       "id": "broadcast-drains-before-suppression",
       "protocol": "CancellationToken.DeliveryErrors",
-      "claim": "A broadcast must attempt outstanding cancellation work before attaching later failures to the first escaping failure.",
+      "claim": "All independent actions and the cancellation call itself must finish while application code holds the first escaping failure's monitor.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                later.add(failure);",
-          "replace": "                ParRuntime.suppressCleanupFailure(first, failure);"
+          "find": "                warnFailure(LOGGER, \"Additional cancellation failure of type\", failure);",
+          "replace": "                first.addSuppressed(failure);"
         }
       ],
       "tests": "CancellationDeliveryProgressTest#childErrorsCannotHoldUpTheParentsDrain+completedChildHandoffCannotDelayParentCancellation+reentrantFailFastDrainCannotDelayParentCancellation",
       "expect": "failure",
-      "note": "Restore eager suppression. Holding the first failure's monitor then blocks cancellation before the parent drains."
+      "note": "Restore eager suppression. The held monitor prevents delivery from reaching the next action."
     },
     {
       "id": "expiry-drains-completed-participants-before-suppression",
       "protocol": "CancellationToken.deliver",
-      "claim": "A shared alarm must reach every completed participant's pending submission before attaching failures from an earlier one.",
+      "claim": "Expiry must drain pending submissions from completed participants and preserve the broadcast order of subsequent failures.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
@@ -1589,14 +1589,14 @@
           "replace": "            errors.attempt(token, token::cancelPendingSubmission);"
         }
       ],
-      "tests": "CancellationDeliveryProgressTest#sharedExpiryReachesTheNextCompletedSubmissionBeforeSuppression",
+      "tests": "CancellationDeliveryProgressTest#sharedExpiryReachesTheNextCompletedSubmissionBeforeSuppression+priorChildFailureKeepsSubmissionAndAggregateDiagnosticsInOrder",
       "expect": "failure",
-      "note": "Give each expired handoff an independent collector. Attaching the first aggregate error then blocks the next pending submission on the first submission error's monitor."
+      "note": "After an earlier child failure, an independent collector reports the aggregate listener failure before the submission refusal that it rethrows to the broadcaster."
     },
     {
       "id": "inline-join-shares-broadcast-failures",
       "protocol": "CancellationToken.decide",
-      "claim": "A fail-fast callback invoked by the cancelling bridge on its own thread must leave suppression to that broadcast.",
+      "claim": "A fail-fast callback entered inline during cancellation must report later failures to the current broadcast in encounter order.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
@@ -1605,9 +1605,9 @@
           "replace": "        DeliveryErrors active = null;"
         }
       ],
-      "tests": "CancellationDeliveryProgressTest#reentrantFailFastDrainCannotDelayParentCancellation",
+      "tests": "CancellationDeliveryProgressTest#reentrantFailFastDrainCannotDelayParentCancellation+priorChildFailureKeepsSubmissionAndAggregateDiagnosticsInOrder",
       "expect": "failure",
-      "note": "Allocate a new collector inside the synchronous callback. Its rethrow then waits on the submission error before the parent drains."
+      "note": "After an earlier child failure, an independent collector reports the aggregate listener failure before the submission refusal that it rethrows to the broadcaster."
     },
     {
       "id": "concurrent-join-keeps-its-failures",
@@ -1681,7 +1681,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "            ParRuntime.cleanupAfterFailure(failure, () -> drain(allFutures));",
+          "find": "            ParRuntime.cleanupAfterFailure(() -> drain(allFutures));",
           "replace": "            // Propagate without draining the late binding."
         }
       ],
@@ -1899,7 +1899,7 @@
       ],
       "tests": "TokenBindingDeliveryTest#mixedInterruptRefusalsRespectTheCallingBoundary",
       "expect": "failure",
-      "note": "Aggregate the runtime refusal before the token can isolate it. The callback loses a later Error or checked exception, or reports the wrong suppressed failures."
+      "note": "Selecting a runtime refusal before applying the scope policy hides a later checked exception or error."
     },
     {
       "id": "ordinary-join-shares-delivery-errors",
@@ -1989,8 +1989,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionExitTracker.java",
       "mutations": [
         {
-          "find": "            ParRuntime.cleanupAfterFailure(failure, () -> tracker.finishClose(graceNanos, bindings));",
-          "replace": "            ParRuntime.cleanupAfterFailure(failure, () -> tracker.awaitAfterCancellation(graceNanos));"
+          "find": "            ParRuntime.cleanupAfterFailure(() -> tracker.finishClose(graceNanos, bindings));",
+          "replace": "            ParRuntime.cleanupAfterFailure(() -> tracker.awaitAfterCancellation(graceNanos));"
         }
       ],
       "tests": "SharedDeadlineTest#failedCloseStillRevokesBindingsOfSurvivingWorkers",
@@ -2011,7 +2011,71 @@
       ],
       "tests": "TokenBindingDeliveryTest#raceRefusalsStayIndependentAfterAChildFails",
       "expect": "failure",
-      "note": "The first candidate absorbs the second one, so the child failure has only one suppressed exception."
+      "note": "Using a second collector reports the later candidate before the earlier refusal reaches the broadcaster."
+    },
+    {
+      "id": "refusal-reports-without-monitor",
+      "protocol": "FailurePreservingFuture.Completion.cancel",
+      "claim": "Direct cancellation must notify listeners and rethrow an interrupt refusal even while another thread holds that refusal's monitor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/FailurePreservingFuture.java",
+      "mutations": [
+        {
+          "find": "                warnFailure(LOGGER, \"Task settlement failed after interrupt refusal with\", failure);",
+          "replace": "                interruptFailure.addSuppressed(failure);"
+        }
+      ],
+      "tests": "FailurePreservingFutureTest#aLaterListenerErrorCannotReplaceARefusedInterrupt",
+      "expect": "failure",
+      "note": "Attaching the listener failure prevents the caller from receiving the refusal until the monitor is released."
+    },
+    {
+      "id": "convergence-without-error-monitor",
+      "protocol": "TaskGroup.converge",
+      "claim": "The final group decision must publish while a thread holds the failed values publication's exception monitor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "                    logValuesFailure(\"values cancellation failed with\", listenerFailure);",
+          "replace": "                    failure.addSuppressed(listenerFailure);"
+        }
+      ],
+      "tests": "TaskGroupValuesFutureTest#failedValuesConstructionCancelsValuesBeforeConvergenceEvenIfAListenerThrows",
+      "expect": "failure",
+      "note": "The values listener throws during recovery. Attaching its failure to the publication error stalls convergence."
+    },
+    {
+      "id": "rollback-without-error-monitor",
+      "protocol": "AbstractScope.launch",
+      "claim": "Unadmitted inputs must be discarded while another thread holds the original startup failure's monitor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AbstractScope.java",
+      "mutations": [
+        {
+          "find": "            ParRuntime.cleanupAfterFailure(() -> abort(admission));",
+          "replace": "            com.google.common.base.Verify.verifyNotNull(failure.getSuppressed());\n            ParRuntime.cleanupAfterFailure(() -> abort(admission));"
+        }
+      ],
+      "tests": "AbstractScopeTest#startupFailureRetiresTheAdmittedPrefixBeforeDiscardingInputs",
+      "expect": "failure",
+      "note": "Even inspecting the original exception before discarding the inputs prevents this recovery from finishing."
+    },
+    {
+      "id": "late-log-without-error-monitor",
+      "protocol": "ExecutionPhaseHintFuture.acknowledgesCancellation",
+      "claim": "A worker must finish classifying a late failure while application code holds the exception monitor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "    private boolean acknowledgesCancellation(Throwable failure) {",
+          "replace": "    private boolean acknowledgesCancellation(Throwable failure) {\n        if (failure.getSuppressed().length != 0) { return false; }"
+        }
+      ],
+      "tests": "LateFailureLoggingTest#lateFailureLevelFollowsProvenanceNotType",
+      "expect": "failure",
+      "note": "Classifying the late exception by reading its suppressed list blocks the runner before it can restore its interrupt status and finish."
     }
   ]
 }

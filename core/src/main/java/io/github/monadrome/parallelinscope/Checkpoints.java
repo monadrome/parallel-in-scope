@@ -59,9 +59,9 @@ import org.jspecify.annotations.Nullable;
  * token as committed, including the deadline backstop above, is the execution's acknowledgement of
  * that cancellation. The task's outcome is attributed from the token, never from the exception.
  * When the task's future has already settled as cancelled, the execution engine records an
- * acknowledgement that carries no suppressed exceptions at debug level instead of reporting it
- * as a late failure; an acknowledgement carrying a suppressed exception, for example a failing
- * {@code close()}, is still reported at warn level. Only this class can produce an acknowledgement: a {@link
+ * acknowledgement at debug level. It logs the exception type without inspecting suppressed
+ * exceptions. Report resource close failures at their source if they need separate attention.
+ * Only this class can produce an acknowledgement: a {@link
  * LeanCancellationException} constructed or wrapped by user code is reported like any other late
  * failure. An interrupt translated while the token is not committed is not an acknowledgement:
  * the exception has the same type and cause, and the task's outcome stays a user failure.
@@ -133,8 +133,7 @@ public final class Checkpoints {
      *   <li>The registration ends when it is closed or when the task's execution ends, whichever
      *       comes first; an abort that has already started may still be finishing then.
      *   <li>After an abort has run, an exception the task's execution then exits with is logged at debug
-     *       level instead of being reported as a late failure,
-     *       unless it carries a suppressed exception.
+     *       level without inspecting any suppressed exceptions.
      *   <li>Outside any scoped task this method registers nothing and returns a registration whose
      *       {@code close()} does nothing.
      * </ul>

@@ -225,13 +225,15 @@ nothing.</p>
 <table class="levels">
   <thead><tr><th>Late failure</th><th>Level</th></tr></thead>
   <tbody>
-    <tr><td>Any failure with suppressed exceptions</td><td><code>warn</code></td></tr>
+    <tr><td>Any failure after this execution's resource abort ran</td><td><code>debug</code></td></tr>
     <tr><td><code>CheckpointCancellation</code> (constructed only by <code>Checkpoints</code> after it reads a committed token)</td><td><code>debug</code></td></tr>
     <tr><td><code>InterruptedException</code> on this run, with <code>cancellationInterruptDelivered</code> set and the thread's interrupt flag clear</td><td><code>debug</code></td></tr>
     <tr><td>Everything else, including a wrapped cancellation exception and an <code>InterruptedException</code> without this run's delivery</td><td><code>warn</code></td></tr>
   </tbody>
 </table>
-<p>A future runs at most once, so the marker describes that one run and can never be read by a
+<p>The diagnostic includes the exception class name. Reading suppressed exceptions
+or formatting a stack trace could block the worker on the exception's monitor.
+A future runs at most once, so the marker describes that one run and can never be read by a
 later task on the same thread. The marker only selects the log level; it never changes results
 or attribution. The user-facing rule is in the
 <a href="synchronous-scope-exit.md">synchronous exit contract</a> §4.</p>

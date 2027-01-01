@@ -157,22 +157,21 @@ no outcome. Once cancellation settles the task, later results cannot replace it.
 
 ## Logging after cancellation
 
-When cancellation has already settled a task, an execution that then exits by throwing has no result
-left to carry; the engine logs it from the `ExecutionPhaseHintFuture` logger as
-`task '<name>' failed after cancellation`, with the original exception. The level depends on where
-the exception came from, never on its type:
+An exception thrown after cancellation has settled a task cannot change the
+result. The `ExecutionPhaseHintFuture` logger reports the task name and
+exception class. The first matching row determines the level.
 
-| Late exception, no suppressed exceptions | Level |
+| Late exception | Level |
 |---|---|
-| Thrown by a `Checkpoints` call that read the committed cancellation | `DEBUG` |
-| Any exception from an execution whose `onCancellation` abort ran | `DEBUG` |
-| A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `DEBUG` |
-| Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARN` |
+| A `Checkpoints` call threw after observing committed cancellation | `DEBUG` |
+| This execution's `onCancellation` abort ran | `DEBUG` |
+| The engine delivered a cancellation interrupt to this run, the task threw `InterruptedException` and the interrupt flag is clear | `DEBUG` |
+| Anything else, including your own `CancellationException` or a wrapped one | `WARN` |
 
-Any late exception carrying a suppressed exception, typically a failing `close()` in
-try-with-resources, stays a `WARN` with the suppressed failure attached. The log level never
-changes the result: read cancellation counts from `terminationKindCounts()` or `TaskTermination`, not from
-the number of warnings.
+If try-with-resources attaches a failing `close()` to the exception, the
+level stays the same. The engine leaves those details untouched. To track
+every close failure, record it where you close the resource. For cancellation
+counts use `terminationKindCounts()` or `TaskTermination`.
 
 A `Checkpoints` blocking adapter interrupted while the scope is not cancelled throws the same
 `LeanCancellationException` type with the `InterruptedException` as cause, and the task's

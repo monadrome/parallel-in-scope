@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -125,6 +126,7 @@ class ScopeBindingLifetimeTest {
         ParId queued = ParId.of("queued");
         ExecutorService pending = mock(ExecutorService.class);
         AssertionError secondary = new AssertionError("cancellation callback");
+        AtomicInteger cancellations = new AtomicInteger();
         CountDownLatch aborted = new CountDownLatch(1);
         CountDownLatch allowExit = new CountDownLatch(1);
         ExecutorService caller = Executors.newSingleThreadExecutor();
@@ -132,6 +134,7 @@ class ScopeBindingLifetimeTest {
                     ListenableFuture<?> command = invocation.getArgument(0);
                     command.addListener(
                             () -> {
+                                cancellations.incrementAndGet();
                                 throw secondary;
                             },
                             MoreExecutors.directExecutor());
@@ -202,9 +205,8 @@ class ScopeBindingLifetimeTest {
                 allowExit.countDown();
             }
             assertThatThrownBy(() -> outcome.get(2, TimeUnit.SECONDS)).hasCauseReference(failure);
-            if (brokenCancel) {
-                assertThat(failure.getSuppressed()).contains(secondary);
-            }
+            assertThat(cancellations).hasValue(brokenCancel ? 1 : 0);
+            assertThat(failure.getSuppressed()).isEmpty();
             assertThat(cleanup).isCompletedWithValue("cleanup");
             assertThat(clock.pendingHandles()).isZero();
             runtime.close();

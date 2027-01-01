@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -185,7 +186,7 @@ class TaskGroupStartupFailureTest {
             assertThat(first.mirror().isCancelled()).isTrue();
             assertThat(source.isCancelled()).isTrue();
         } finally {
-            bindings.discard(failure);
+            bindings.discard();
         }
         assertThat(bindings.taskSlotCleared(1)).isTrue();
     }
@@ -260,19 +261,26 @@ class TaskGroupStartupFailureTest {
 
     /** Two adopted sources can use the same dependency and rethrow the same error. */
     @Test
+    @DisplayName("Repeated cleanup errors are reported per attempt without changing the startup error")
     void repeatedCleanupErrorsAreSuppressedOnlyOnceAcrossSources() throws Exception {
         RefusingFuture signal = new RefusingFuture();
         AssertionError shared = new AssertionError("unavailable");
-        AssertionError other = new AssertionError("unavailable");
+        LinkageError other = new LinkageError("unavailable");
         SettableFuture<Integer> first = SettableFuture.create();
         SettableFuture<Integer> second = SettableFuture.create();
-        assertThatThrownBy(() -> runtime.group("shared", TIMEOUT)
-                        .cancelOn(signal)
-                        .adopt(TaskKey.named("a"), refusingRegistration(first, shared, shared))
-                        .adopt(TaskKey.named("b"), refusingRegistration(second, other, shared))
-                        .runAll())
-                .isSameAs(signal.failure);
-        assertThat(signal.failure.getSuppressed()).containsExactly(shared, other);
+        try (var log = new FailureLog(ParRuntime.class)) {
+            assertThatThrownBy(() -> runtime.group("shared", TIMEOUT)
+                            .cancelOn(signal)
+                            .adopt(TaskKey.named("a"), refusingRegistration(first, shared, shared))
+                            .adopt(TaskKey.named("b"), refusingRegistration(second, other, shared))
+                            .runAll())
+                    .isSameAs(signal.failure);
+            String repeated = "Scope cleanup failed with java.lang.AssertionError";
+            assertThat(log.messages())
+                    .containsExactly(repeated, repeated, "Scope cleanup failed with java.lang.LinkageError", repeated);
+        }
+        assertThat(signal.failure.getSuppressed()).isEmpty();
+        assertThat(shared.getSuppressed()).isEmpty();
         runtime.close();
         first.set(1);
         assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
@@ -281,7 +289,7 @@ class TaskGroupStartupFailureTest {
     }
 
     private static ListenableFuture<Integer> refusingRegistration(
-            SettableFuture<Integer> delegate, AssertionError initial, AssertionError retry) {
+            SettableFuture<Integer> delegate, Error initial, Error retry) {
         return new SimpleForwardingListenableFuture<Integer>(delegate) {
             private boolean first = true;
 
@@ -315,7 +323,7 @@ class TaskGroupStartupFailureTest {
     void failedStartupTracksPendingSourcesAndContinuesAfterListenerFailure(Registration registration) throws Exception {
         RefusingFuture signal = new RefusingFuture();
         AssertionError cleanup = new AssertionError("listener registration failed");
-        AssertionError retry = new AssertionError("exit listener failed");
+        LinkageError retry = new LinkageError("exit listener failed");
         SettableFuture<Integer> pending = SettableFuture.create();
         List<Boolean> interrupts = new ArrayList<>();
         ListenableFuture<Integer> source = new SimpleForwardingListenableFuture<Integer>(pending) {
@@ -347,20 +355,36 @@ class TaskGroupStartupFailureTest {
         };
         SettableFuture<Integer> next = SettableFuture.create();
 
-        assertThatThrownBy(() -> runtime.group("pending", TIMEOUT)
-                        .cancelOn(signal)
-                        .adopt(TaskKey.named("pending"), source)
-                        .adopt(TaskKey.named("next"), next)
-                        .runAll())
-                .isSameAs(signal.failure);
-        assertThat(cleanup.getSuppressed()).isEmpty();
-        if (registration == Registration.RETRY_THROWS_DISTINCT) {
-            assertThat(signal.failure.getSuppressed()).containsExactly(cleanup, retry);
-        } else if (registration != Registration.ACCEPT) {
-            assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
-        } else {
-            assertThat(signal.failure.getSuppressed()).isEmpty();
+        try (var log = new FailureLog(ParRuntime.class)) {
+            assertThatThrownBy(() -> runtime.group("pending", TIMEOUT)
+                            .cancelOn(signal)
+                            .adopt(TaskKey.named("pending"), source)
+                            .adopt(TaskKey.named("next"), next)
+                            .runAll())
+                    .isSameAs(signal.failure);
+            String refused = "Scope cleanup failed with java.lang.AssertionError";
+            switch (registration) {
+                case ACCEPT:
+                    assertThat(log.messages()).isEmpty();
+                    break;
+                case REJECT_FIRST:
+                    assertThat(log.messages()).containsExactly(refused);
+                    break;
+                case RETAIN_THEN_THROW:
+                    assertThat(log.messages()).containsExactly(refused, refused);
+                    break;
+                case RETRY_RETHROWS_STARTUP:
+                    assertThat(log.messages())
+                            .containsExactly(refused, "Scope cleanup failed with java.lang.IllegalStateException");
+                    break;
+                case RETRY_THROWS_DISTINCT:
+                    assertThat(log.messages())
+                            .containsExactly(refused, "Scope cleanup failed with java.lang.LinkageError");
+                    break;
+            }
         }
+        assertThat(signal.failure.getSuppressed()).isEmpty();
+        assertThat(cleanup.getSuppressed()).isEmpty();
         assertThat(interrupts).containsExactly(true);
         assertThat(next.isCancelled()).isTrue();
         runtime.close();
@@ -387,12 +411,15 @@ class TaskGroupStartupFailureTest {
             }
         };
 
-        assertThatThrownBy(() -> runtime.group("settled", TIMEOUT)
-                        .cancelOn(signal)
-                        .adopt(TaskKey.named("settled"), source)
-                        .runAll())
-                .isSameAs(signal.failure);
-        assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
+        try (var log = new FailureLog(ParRuntime.class)) {
+            assertThatThrownBy(() -> runtime.group("settled", TIMEOUT)
+                            .cancelOn(signal)
+                            .adopt(TaskKey.named("settled"), source)
+                            .runAll())
+                    .isSameAs(signal.failure);
+            assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.IllegalStateException");
+        }
+        assertThat(signal.failure.getSuppressed()).isEmpty();
         assertThat(pending.isDone()).isTrue();
         runtime.close();
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
@@ -442,11 +469,14 @@ class TaskGroupStartupFailureTest {
                                 throw cleanup;
                             },
                             Runnable::run);
-            assertThatThrownBy(() -> prepared.start(runtime, definition)).isSameAs(signal.failure);
+            try (var log = new FailureLog(ParRuntime.class)) {
+                assertThatThrownBy(() -> prepared.start(runtime, definition)).isSameAs(signal.failure);
+                assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.AssertionError");
+            }
             return prepared;
         });
 
-        assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
+        assertThat(signal.failure.getSuppressed()).isEmpty();
         assertThat(group.futureAt(0).isCancelled()).isTrue();
         assertThat(group.futureAt(1).isCancelled()).isTrue();
         TaskGroupReport report = group.convergenceFuture().get(2, TimeUnit.SECONDS);
@@ -483,11 +513,8 @@ class TaskGroupStartupFailureTest {
                         .par(TaskKey.<Integer>named("other"), par, () -> 2)
                         .runAll())
                 .isSameAs(startup);
-        if (sameFailure) {
-            assertThat(startup.getSuppressed()).isEmpty();
-        } else {
-            assertThat(startup.getSuppressed()).containsExactly(cleanup);
-        }
+        assertThat(startup.getSuppressed()).isEmpty();
+        org.mockito.Mockito.verify(groupTimer).cancel(false);
         assertThat(ran).isFalse();
         runtime.close();
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();

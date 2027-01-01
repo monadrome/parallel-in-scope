@@ -130,8 +130,8 @@ the start-up phase after preparation and before the first submission: when admis
 caller's `cancelOn` signal fails (for example its `addListener` throws) or the group/member
 bind fails, the start-up path first terminates the group token, then cancels all prepared
 futures, so execution-exit slots, retains, and adopted ownership are released through normal
-convergence, and the runtime can still reach quiescence; failures during cleanup are attached
-as suppressed to the start-up failure the caller sees. The [adoption cancellation
+convergence, and the runtime can still reach quiescence. The caller receives
+the original startup failure. The [adoption cancellation
 rule](task-group-adopted-futures.md#ownership-and-cancellation) still applies. Exceptions from
 the source's `cancel` call are logged because they can come from a listener running inline.
 
@@ -147,8 +147,9 @@ and release its own deadline registration. Cancellation includes the deferred
 combine and any positions outside the window. Other scopes keep their coverage.
 A signal can retain a listener before throwing, and a
 cancelled token can still have pending work after a callback interrupted the
-cascade. Attempt each cleanup separately and suppress distinct failures on the
-original exception. Failing registration starts no mapper. The request source
+cascade. Attempt each cleanup separately. [Diagnose cleanup failures
+by type](task-group-api-and-options.md#logging) and rethrow the original exception.
+Failing registration starts no mapper. The request source
 remains caller-owned.
 
 ### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>

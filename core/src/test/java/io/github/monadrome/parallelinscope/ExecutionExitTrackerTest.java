@@ -199,11 +199,15 @@ class ExecutionExitTrackerTest {
                 return super.isInterrupted();
             }
         };
-        caller.start();
-        caller.join(5000);
-        assertThat(caller.isAlive()).isFalse();
+        try (var log = new FailureLog(ParRuntime.class)) {
+            caller.start();
+            caller.join(5000);
+            assertThat(caller.isAlive()).isFalse();
+            assertThat(log.messages()).containsExactly("Scope cleanup failed with java.lang.AssertionError");
+        }
         assertThatThrownBy(() -> close.get(1, TimeUnit.SECONDS)).hasCauseReference(refusal);
-        assertThat(refusal.getSuppressed()).containsExactly(waitFailure);
+        assertThat(cancelled).isFalse();
+        assertThat(refusal.getSuppressed()).isEmpty();
         assertThat(bindings.closed()).isTrue();
     }
 

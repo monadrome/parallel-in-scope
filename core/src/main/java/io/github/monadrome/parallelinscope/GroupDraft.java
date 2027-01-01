@@ -84,8 +84,8 @@ final class GroupDraft {
         }
 
         @Override
-        void abort(Throwable failure, ParRuntime.Admission admission) {
-            payloads.discard(failure, admission);
+        void abort(ParRuntime.Admission admission) {
+            payloads.discard(admission);
         }
 
         /** Internal live-view tests stop at delivery and explicitly own the remaining lifetime. */
@@ -93,7 +93,7 @@ final class GroupDraft {
             try {
                 return owner.whileOpen(this::launch, TaskGroup::finishUndelivered);
             } catch (Throwable failure) {
-                payloads.discard(failure);
+                payloads.discard();
                 throw failure;
             }
         }

@@ -61,6 +61,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SynchronousScopeExitResultPropertyTest {
     @ParameterizedTest
     @ValueSource(strings = {"acknowledgement", "lean", "wrapped", "business", "interrupt"})
+    @org.junit.jupiter.api.DisplayName(
+            "Only cancellation evidence determines the log level, regardless of suppressed exceptions")
     void suppressedFailuresOverrideAbortAndInterruptProvenance(String shape) {
         Logger logger = Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
         Level previous = logger.getLevel();
@@ -113,10 +115,9 @@ class SynchronousScopeExitResultPropertyTest {
                         Task<Object> view =
                                 Task.of("late", task.multiTaskContext().cancellationToken(), command);
                         command.run();
-                        boolean acknowledged = !suppressed
-                                && (abort
-                                        || shape.equals("acknowledgement")
-                                        || (shape.equals("interrupt") && delivery.equals("cleared")));
+                        boolean acknowledged = abort
+                                || shape.equals("acknowledgement")
+                                || (shape.equals("interrupt") && delivery.equals("cleared"));
                         assertTrue(command.isCancelled(), input);
                         assertEquals(
                                 TaskTermination.Kind.CANCELLED,
@@ -124,7 +125,15 @@ class SynchronousScopeExitResultPropertyTest {
                                 input);
                         assertEquals(abort ? 1 : 0, aborted.get(), input);
                         assertEquals(1, records.size(), input);
-                        assertSame(thrown.get(), records.get(0).getThrown(), input);
+                        org.junit.jupiter.api.Assertions.assertNull(
+                                records.get(0).getThrown(), input);
+                        Exception original = verifyNotNull(thrown.get());
+                        assertTrue(
+                                records.get(0)
+                                        .getMessage()
+                                        .endsWith(" with " + original.getClass().getName()),
+                                input);
+                        assertEquals(suppressed ? 1 : 0, original.getSuppressed().length, input);
                         assertEquals(
                                 acknowledged ? Level.FINE : Level.WARNING,
                                 records.get(0).getLevel(),

@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import java.lang.ref.WeakReference;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 
 /** An inline cancellation can fail several levels below the target the caller is retiring. */
 abstract class CancellationTarget {
@@ -40,6 +41,15 @@ abstract class CancellationTarget {
     @SuppressWarnings("unchecked")
     static <E extends Throwable> void rethrowCancellationFailure(Throwable failure) throws E {
         throw (E) failure;
+    }
+
+    /** Even rendering a stack trace can take an application-owned exception monitor. */
+    static void warnFailure(Logger logger, String operation, Throwable failure) {
+        try {
+            logger.warn("{} {}", operation, failure.getClass().getName());
+        } catch (Throwable ignored) {
+            // The original cancellation and its remaining actions take precedence.
+        }
     }
 
     /** Only an error walks the chain. Listeners may log it before the outer cancel returns. */

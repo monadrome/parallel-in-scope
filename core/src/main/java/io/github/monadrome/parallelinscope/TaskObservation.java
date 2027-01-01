@@ -179,7 +179,7 @@ final class TaskObservation<T> {
     @SuppressWarnings("EmptyCatch")
     private static void logQuietly(String message, Throwable failure) {
         try {
-            LOGGER.error(message, failure);
+            LOGGER.error("{} with {}", message, failure.getClass().getName());
         } catch (Throwable ignored) {
         }
     }

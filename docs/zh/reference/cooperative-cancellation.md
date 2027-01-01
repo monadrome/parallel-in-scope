@@ -138,18 +138,18 @@ try (Statement statement = connection.createStatement();
 
 ## 取消后的 `DEBUG` 和 `WARN` 日志 <a id="logging-after-cancellation"></a>
 
-取消已经落定任务之后，执行再抛出异常时已没有结果可承载；内核在 `ExecutionPhaseHintFuture` 的
-logger 上记录 `task '<name>' failed after cancellation` 并附原异常。级别按异常来源决定，不按类型：
+任务结算为取消后，执行再抛出异常也不会改变结果。`ExecutionPhaseHintFuture` 的日志记录任务名和异常类名。
+按下表从上到下选择第一个符合条件的级别。
 
-| 迟到异常（无 suppressed） | 级别 |
+| 迟到异常 | 级别 |
 |---|---|
-| `Checkpoints` 读到已提交的取消后抛出 | `DEBUG` |
-| `onCancellation` 中止已执行过的执行所抛出的任何异常 | `DEBUG` |
-| 本次运行中内核的取消中断唤醒 JDK 阻塞调用而抛出的原始 `InterruptedException` | `DEBUG` |
-| 其他：用户自建的 `CancellationException` / `LeanCancellationException`、包装后的异常、非内核引起的 `InterruptedException`、任何业务失败 | `WARN` |
+| `Checkpoints` 读到已提交的取消后抛出异常 | `DEBUG` |
+| 本次执行的 `onCancellation` 中止操作已运行 | `DEBUG` |
+| 本次执行收到了框架的取消中断，抛出 `InterruptedException`，且当前中断标志已清除 | `DEBUG` |
+| 其他情况，包括自行构造或包装的 `CancellationException` | `WARN` |
 
-带 suppressed 的迟到异常（典型是 try-with-resources 中 `close()` 失败）一律 `WARN`，并附带
-suppressed。日志级别不改变结果：取消次数读 `terminationKindCounts()` 或 `TaskTermination`，不要数告警条数。
+即使 try-with-resources 把 `close()` 的失败附加到原异常上，日志级别也不变。框架不会读取这些附加异常。
+若要跟踪每一次关闭失败，请在关闭资源处自行记录。统计取消次数请用 `terminationKindCounts()` 或 `TaskTermination`。
 
 scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型的 `LeanCancellationException`，cause 为
 `InterruptedException`，任务结果为 FAILED(USER_CODE_FAILURE)：单凭中断无法知道是谁发出的。

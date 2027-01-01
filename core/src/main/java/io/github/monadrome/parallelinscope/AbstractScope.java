@@ -30,7 +30,7 @@ abstract class AbstractScope<D, R> {
     abstract ScopeExit<D, R> start(ParRuntime.Admission admission);
 
     /** Recover inputs acquired before admission, including when the runtime refuses entry. */
-    void abort(Throwable failure, ParRuntime.Admission admission) {
+    void abort(ParRuntime.Admission admission) {
         // Ordinary batches have no resources until start.
     }
 
@@ -70,7 +70,7 @@ abstract class AbstractScope<D, R> {
             try {
                 attempt.finish(delivered);
             } catch (Throwable ignored) {
-                // Keep the original return value or exception, including suppressed failures.
+                // Keep the original return value or exception.
             }
         }
     }
@@ -90,7 +90,7 @@ abstract class AbstractScope<D, R> {
         try {
             return runtime.whileOpen(admission, this::start, (exit, owner) -> exit.abort(owner, admission));
         } catch (Throwable failure) {
-            ParRuntime.cleanupAfterFailure(failure, () -> abort(failure, admission));
+            ParRuntime.cleanupAfterFailure(() -> abort(admission));
             throw failure;
         }
     }
