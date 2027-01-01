@@ -810,14 +810,18 @@ class RuntimeAnnouncementsTest {
         return new WeakReference<>(message);
     }
 
-    @Test
-    void refusedWorkerNeverRetriesThreadCreationOnARequest() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void refusedWorkerNeverRetriesThreadCreationOnARequest(boolean returnsNull) throws Exception {
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger deliveries = new AtomicInteger();
         CompletableFuture<Runnable> launch = new CompletableFuture<>();
         ThreadFactory refused = command -> {
             launch.complete(command);
             starts.incrementAndGet();
+            if (returnsNull) {
+                return null;
+            }
             throw new SecurityException("worker refused");
         };
         try (Announcements channel = Announcements.isolated(refused)) {
