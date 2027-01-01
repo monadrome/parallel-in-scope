@@ -69,6 +69,30 @@ class DeadlineDispatchTest {
     }
 
     @Test
+    void aCheckedDeadlineRefusalReachesTheLoggerBeforePoolWrapping() throws Exception {
+        var checked = new java.io.IOException("private worker detail");
+        try (var runtime = ParRuntime.builder().build();
+                var workers = new PreparedStates.RefusingWorkers(checked);
+                var log = new FailureLog(ParRuntime.class)) {
+            workers.start();
+            var task = workers.tasks.get(0);
+            var pool = (ThreadPoolExecutor) runtime.releases();
+            runtime.timeoutScheduler()
+                    .schedule(
+                            () -> {
+                                task.cancel(true);
+                            },
+                            0,
+                            NANOSECONDS)
+                    .get(5, SECONDS);
+            pool.shutdown();
+            assertThat(pool.awaitTermination(5, SECONDS)).isTrue();
+            assertThat(task).isCancelled();
+            assertThat(log.messages()).containsExactly("Deadline action failed with java.io.IOException");
+        }
+    }
+
+    @Test
     void aFailedHandleInstallationReleasesTheQueuedTimer() throws Exception {
         try (var runtime = ParRuntime.builder().build()) {
             var timer = PreparedStates.deadlineTimer(runtime);

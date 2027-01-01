@@ -185,12 +185,10 @@ final class AdoptedSource {
         }
     }
 
-    /** A failing logging backend must never interrupt cancellation or the remaining submissions. */
+    /** Keep cancellation and subsequent submissions independent of the diagnostic. */
     private void warn(String message, Throwable failure) {
-        try {
-            LOGGER.warn(message + " with {}", name, failure.getClass().getName());
-        } catch (Throwable ignored) {
-        }
+        CancellationTarget.logInline(
+                () -> LOGGER.warn(message + " with {}", name, failure.getClass().getName()));
     }
 
     /**

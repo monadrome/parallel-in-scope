@@ -218,6 +218,39 @@ class ScopeLifecycleMetricsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preparedTaskRecoveryCountsSynchronousListenerDispatchFailures(boolean rejected) {
+        try (var runtime = ParRuntime.builder().recordScopeLifecycleMetrics().build();
+                var log = new FailureLog(AbstractFuture.class, FailurePreservingFuture.class)) {
+            var counts = runtime.scopeLifecycleMetrics().scope(Kind.BATCH);
+            var attempt = new ScopeLifecycleMetrics.Attempt(counts, new ScopeTiming());
+            var task = ExecutionPhaseHintFuture.create(() -> 1);
+            var calls = new AtomicInteger();
+            Executor executor = rejected
+                    ? command -> {
+                        throw new RejectedExecutionException("executor detail");
+                    }
+                    : MoreExecutors.directExecutor();
+            task.addListener(
+                    () -> {
+                        calls.incrementAndGet();
+                        throw new IllegalArgumentException("listener detail");
+                    },
+                    executor);
+
+            new ParRuntime.Admission(attempt).cancelPrepared(task);
+            attempt.finish(false);
+
+            assertThat(task).isCancelled();
+            assertThat(calls).hasValue(rejected ? 0 : 1);
+            Class<?> type = rejected ? RejectedExecutionException.class : IllegalArgumentException.class;
+            assertThat(log.messages()).containsExactly("Future listener dispatch failed with " + type.getName());
+            assertThat(counts.cleanupAttempts()).isOne();
+            assertThat(counts.cleanupFailures()).isOne();
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void tokenRetirementIncludesFailuresAbsorbedByListeners(boolean deadline) {
         CancellationToken token = new CancellationToken(null, System.nanoTime() + TimeUnit.MINUTES.toNanos(1));

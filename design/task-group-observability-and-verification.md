@@ -212,7 +212,9 @@ future interrupt cannot erase an earlier failure of a wait window, abort hook or
 deadline release. Capture errors where they occur without retrying or changing
 propagation. Observe only the target of the current recovery action, using a weak
 reference to the caller. On failure, follow the existing cancellation parents to
-find that action. This includes a nested scope's abort when the outer caller runs
+find that action. Include a listener or executor failure reported inline
+by the task future during the caller's recovery action. Count each
+affected scope once, including when several listeners fail. This includes a nested scope's abort when the outer caller runs
 it synchronously. Scanning only the immediate members would miss this error.
 Remove the observer when the action returns or throws.
 If close wins during admission, retirement of the reserved services is recovery.

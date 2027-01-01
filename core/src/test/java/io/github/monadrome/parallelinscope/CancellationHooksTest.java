@@ -578,6 +578,32 @@ class CancellationHooksTest {
     }
 
     @Test
+    void cancellationKeepsTheCallerInterruptAcrossAnAbortDiagnostic() {
+        var token = CancellationToken.create();
+        var hooks = new CancellationHooks(token, "resource");
+        Logger logger = Logger.getLogger(CancellationHooks.class.getName());
+        var previous = logger.getFilter();
+        try (var log = new FailureLog(CancellationHooks.class, Level.FINE)) {
+            logger.setFilter(record -> {
+                Thread.interrupted();
+                return true;
+            });
+            hooks.addAbort(() -> {
+                throw new IllegalStateException("resource");
+            });
+            Thread.currentThread().interrupt();
+            token.cancel();
+            assertThat(Thread.interrupted()).isTrue();
+            assertThat(log.messages())
+                    .containsExactly(
+                            "cancellation abort of task 'resource' failed with java.lang.IllegalStateException");
+        } finally {
+            logger.setFilter(previous);
+            hooks.close();
+        }
+    }
+
+    @Test
     void aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks() throws Exception {
         CancellationToken token = CancellationToken.create();
         CancellationHooks hooks = new CancellationHooks(token, "task");

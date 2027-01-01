@@ -121,9 +121,10 @@ application code holds the exception's lock. Capture any message or stack
 trace you need in your own code. Keep handlers quick because they can run
 on the thread cancelling or completing a task.
 
-The library reports synchronous task listener exceptions and executor
-refusals through the `FailurePreservingFuture` logger. Uncaught failures on
-runtime service threads go to the `ParRuntime` logger as those threads exit.
+The `FailurePreservingFuture` logger reports exceptions during synchronous
+listener dispatch on task futures, values and observation views, including
+executor refusals. The `ParRuntime` logger reports checked failures during
+deadline delivery and uncaught failures as runtime service threads exit.
 Route these warnings through your logging provider. Application-owned
 signals and executors control their own exception handling.
 

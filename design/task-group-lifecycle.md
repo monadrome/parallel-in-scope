@@ -386,9 +386,9 @@ In a completion listener, isolate even an `Error` and request an asynchronous
 diagnostic for a deadline service failure before retiring delivery. If
 both services fail, the listener MUST offer both failure types together.
 The worker attempts a separate log entry for each in shutdown order, even
-when the first logging call throws. One offer lets both records share the
-last available slot. Stop
-the action pool even if timer shutdown failed. Neither service controls
+when the first logging call throws. The worker starts the second record
+with a clear interrupt flag. One offer lets both records share the last
+available slot. Stop the action pool even if timer shutdown failed. Neither service controls
 diagnostic admission. The action pool can mark itself shut down before
 throwing, so using it to gate delivery could discard the failure report. Escaping the listener could prevent other listeners from
 delivering the admitted results.

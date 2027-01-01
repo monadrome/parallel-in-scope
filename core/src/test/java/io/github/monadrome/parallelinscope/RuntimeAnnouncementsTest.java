@@ -173,12 +173,20 @@ class RuntimeAnnouncementsTest {
         var worker = new CompletableFuture<Thread>();
         var release = new CountDownLatch(1);
         var handler = mock(Handler.class);
-        if (firstWarningFails) {
-            doThrow(new AssertionError("first warning"))
-                    .doNothing()
-                    .when(handler)
-                    .publish(any());
-        }
+        var secondStartedClear = new AtomicBoolean();
+        doAnswer(call -> {
+                    Thread.currentThread().interrupt();
+                    if (firstWarningFails) {
+                        throw new AssertionError("first warning");
+                    }
+                    return null;
+                })
+                .doAnswer(call -> {
+                    secondStartedClear.set(!Thread.currentThread().isInterrupted());
+                    return null;
+                })
+                .when(handler)
+                .publish(any());
         try (var channel = PreparedStates.delayedAnnouncements(worker, release);
                 var selected = PreparedStates.useAnnouncements(channel);
                 var runtime = ParRuntime.builder().build();
@@ -200,6 +208,7 @@ class RuntimeAnnouncementsTest {
             var thread = worker.get(3, TimeUnit.SECONDS);
             thread.join(3000);
             assertThat(thread.isAlive()).isFalse();
+            assertThat(secondStartedClear).isTrue();
             assertThat(log.messages())
                     .containsExactly(
                             "Runtime service shutdown failed with java.lang.AssertionError",

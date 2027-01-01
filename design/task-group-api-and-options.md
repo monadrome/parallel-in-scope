@@ -329,22 +329,26 @@ so applications can route failures, warnings and debug output independently.
   suppressed list. Reading that list or printing a stack trace can acquire
   the exception's monitor while its owner waits for the operation to finish.
   Capture messages and stack traces in application code when needed.
-- For task futures and internal join, race and combine listeners, the
-  library MUST handle each `Exception` escaping synchronous dispatch at
-  the executor boundary. Report the operation and class there. Guava's
+- For task futures, read-only values and observation views, and internal
+  join, race and combine listeners, the library MUST handle each
+  `Exception` escaping synchronous dispatch at the executor boundary. Report the operation and class there. Guava's
   default listener diagnostics can render the original throwable before
   returning to the caller. Keep `Error` propagation and the winning
   cancellation's interrupt refusal under the [existing precedence
   rules](interruption-contract.md#cancel-interrupt-delivery). An application
   signal and an asynchronous executor own their own exception handling.
-- While logging inline cancellation and recovery warnings, the library
-  MUST preserve an interrupt present on entry. Keep it on the stack while
+- For inline cancellation, recovery, publication and submission diagnostics,
+  the library MUST preserve an interrupt present on entry. Keep it on the stack while
   invoking the provider and restore it in a finally block. This also
   preserves a later interrupt. A custom thread controls whether it accepts
   restoration. The asynchronous warning handoff retains its separate rules.
 - The runtime sets the uncaught exception handler on its own timer,
-  action and fallback threads. A failing worker terminates and reports
-  only the operation and failure class. The JVM default handler can lock
+  action and fallback threads. A worker that exits abruptly reports
+  only the operation and failure class. A pooled deadline action MUST
+  report a checked refusal before returning control to the pool.
+  Java 8 pool workers can render a checked exception while wrapping it.
+  A direct caller of the deadline retains the original failure.
+  The JVM default handler can lock
   the error stream while waiting for the exception's monitor. Application
   executors retain their own handlers.
 - Log late failures, hook failures, handoff errors and secondary cleanup
