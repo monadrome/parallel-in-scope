@@ -133,17 +133,20 @@ gate's freshness rules. Remote workflows and mandatory checks before merge stay 
 
 For changes to a core diagnostic or its ordering, identify the last required
 cancellation, publication or release on each affected path. Include indirect
-reporting by libraries and inline callbacks. A throwing handler tests
-exception isolation. A blocked handler tests progress.
+reporting by libraries and inline callbacks. Trace argument evaluation,
+formatting, handoff and handler execution. A stall in a background handler
+leaves earlier work on the caller untested.
 
-When progress depends on the ordering or isolation of a diagnostic, exercise
-the failure path with a controlled stall. Confirm entry into the diagnostic
-and check each required outcome from an independent thread while the stall
-holds. For example, when a child reports an error during parent cancellation,
+For each affected stage that can block, show which obligations finish before
+it starts. For any still outstanding, stall that stage and confirm entry.
+Check each required outcome from an independent thread while the stall holds.
+Bound waits, fail on premature release and unblock the stage in `finally`.
+A throwing handler tests exception isolation. A blocked handler tests progress.
+
+For example, when a child reports an error during parent cancellation,
 verify that the remaining sibling and pending submission receive cancellation.
 The parent token can already say `CANCELLED` while both remain pending.
-For publication or release, observe the result or resource itself. Bound waits,
-fail on premature release and unblock the handler in `finally`.
+For publication or release, observe the result or resource itself.
 
 For an asynchronous handoff, also exercise saturation and shutdown where
 applicable. Check the caller's progress and the documented delivery policy
