@@ -920,7 +920,7 @@ class ParRuntimeTest {
         var actionThread = new CompletableFuture<Thread>();
         try (var owner = ParRuntime.builder().build()) {
             var scheduler = owner.timeoutScheduler();
-            var timer = PreparedStates.deadlineTimer(owner);
+            var timer = PreparedStates.startedDeadlineTimer(owner);
             var occupied = timer.submit(() -> {
                 timerThread.complete(Thread.currentThread());
                 return releaseTimer.await(10, TimeUnit.SECONDS);

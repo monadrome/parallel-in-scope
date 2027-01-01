@@ -245,6 +245,22 @@ class RuntimeServiceThreadsTest {
     }
 
     @Test
+    void aReservedWorkerDoesNotProveTimerStartup() {
+        // During Thread.start on JDK 8 through 17 the pool already counts the worker.
+        // A nested start sees this reservation even if the original start will fail.
+        try (var timers = mockConstruction(ScheduledThreadPoolExecutor.class, (pool, context) -> {
+                    doReturn(1).when(pool).getPoolSize();
+                    doReturn(false).when(pool).prestartCoreThread();
+                });
+                var runtime = ParRuntime.builder().announcements(Runnable::run).build()) {
+            assertThatThrownBy(() -> runtime.timeoutScheduler().schedule(() -> {}, 1, DAYS))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("timer");
+            verify(timers.constructed().get(0)).prestartCoreThread();
+        }
+    }
+
+    @Test
     void aReentrantFirstStartCannotPoisonLaterSchedules() throws Exception {
         var scheduler = new AtomicReference<java.util.concurrent.ScheduledExecutorService>();
         var starts = new AtomicInteger();

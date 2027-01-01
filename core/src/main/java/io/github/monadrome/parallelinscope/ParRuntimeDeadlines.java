@@ -167,10 +167,10 @@ final class ParRuntimeDeadlines {
             this.timer = timer;
             // JDK scheduling enqueues before creating a worker. Serialize only the first
             // start so a concurrent caller cannot enqueue behind a failing factory.
-            // A reentrant start can see a reserved worker before the factory returns.
+            // During a reentrant start the pool can count a worker that has not started.
             // Throw inside the supplier so only successful startup is cached.
             this.memoizedTimerStartup = Suppliers.memoize(() -> {
-                if (!timer.prestartCoreThread() && timer.getPoolSize() == 0) {
+                if (!timer.prestartCoreThread()) {
                     if (timer.isShutdown()) {
                         throw new RejectedExecutionException("timer scheduler is shut down");
                     }

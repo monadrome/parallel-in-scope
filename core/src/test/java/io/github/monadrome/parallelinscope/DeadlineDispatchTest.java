@@ -197,7 +197,7 @@ class DeadlineDispatchTest {
         assertThat(aborts).hasValue(0);
 
         try (var runtime = ParRuntime.builder().build()) {
-            var timer = PreparedStates.deadlineTimer(runtime);
+            var timer = PreparedStates.startedDeadlineTimer(runtime);
             var detector = timer.submit(Thread::currentThread).get(5, SECONDS);
             var actions = (ThreadPoolExecutor) runtime.releases();
             var factory = actions.getThreadFactory();
@@ -357,7 +357,7 @@ class DeadlineDispatchTest {
                 .announcements(Runnable::run)
                 .serviceThreadFactory(factory)
                 .build()) {
-            var timer = PreparedStates.deadlineTimer(owner);
+            var timer = PreparedStates.startedDeadlineTimer(owner);
             var ready = new CompletableFuture<Thread>();
             var occupied = timer.submit(() -> {
                 ready.complete(Thread.currentThread());
