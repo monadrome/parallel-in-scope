@@ -112,7 +112,7 @@ Live contracts govern behavior. Proposals and analysis are advisory.
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
-| Demo, integrations, runtime metrics, site, release, performance, executor identity probes, deferred designs or issue automation | [Specialized routes](contributing/commands.md#specialized-routes) |
+| Demo, integrations, runtime metrics, `micrometer/`, `e2e/`, site pages or migration, planned release, performance or executor identity probes, deferred designs, historical probes or issue automation | [Specialized routes](contributing/commands.md#specialized-routes) |
 | Static gates, Java conventions, verification integrity or workflow metrics | [Verification routes](contributing/commands.md#verification-routes) |
 
 For design work check `git status --short design/` and follow documentation maintenance
