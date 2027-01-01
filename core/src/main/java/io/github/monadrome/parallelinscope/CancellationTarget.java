@@ -43,9 +43,10 @@ abstract class CancellationTarget {
         throw (E) failure;
     }
 
-    /** Even rendering a stack trace can take an application-owned exception monitor. */
+    /** Reports the operation and exception class at warn level and isolates logging failures. */
     static void warnFailure(Logger logger, String operation, Throwable failure) {
         try {
+            // The type alone keeps stack rendering and its exception monitor out of delivery.
             logger.warn("{} {}", operation, failure.getClass().getName());
         } catch (Throwable ignored) {
             // The original cancellation and its remaining actions take precedence.

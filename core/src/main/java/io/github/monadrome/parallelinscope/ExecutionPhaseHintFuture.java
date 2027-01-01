@@ -298,7 +298,7 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
         }
     }
 
-    /** Logs a failure that arrived after this future settled as cancelled; never throws. */
+    /** Reports the task name and late failure type after cancellation, isolating any logging failure. */
     @SuppressWarnings("EmptyCatch")
     private void logLateFailure(Throwable failure) {
         try {
@@ -318,22 +318,19 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
     }
 
     /**
-     * Decides whether an execution failure that arrived after this future settled as cancelled is
-     * the execution's acknowledgement of that cancellation, logged at debug level, rather than a late
-     * failure, logged at warn level.
+     * Selects debug level for a cancellation acknowledgement and warn level for other late failures.
      *
-     * <p>Returns {@code true} for exactly three shapes: a
-     * {@link CheckpointCancellation}, which only {@link Checkpoints} constructs after reading a
-     * committed token; any failure of an execution whose {@link Checkpoints#onCancellation} abort
-     * ran, which the abort is expected to cause; and an {@link InterruptedException} thrown on this
-     * run after this future's cancellation interrupt was delivered to it, with the thread's
-     * interrupt flag clear. Every other failure, including an unmarked or wrapped cancellation
-     * exception and an {@code InterruptedException}
-     * without this run's delivery, returns {@code false}. Must be called on the runner
-     * thread from {@link #run()}, after the runner is withdrawn and any delivery has finished, and
-     * before the thread's entry interrupt flag is restored.
+     * <p>The execution acknowledges cancellation in three cases. It throws a
+     * {@link CheckpointCancellation} from a checkpoint that observed committed cancellation,
+     * an abort registered with {@link Checkpoints#onCancellation} ran during this execution,
+     * or this run received its cancellation interrupt and threw {@link InterruptedException}
+     * with the interrupt flag clear. User-created or wrapped cancellation exceptions follow
+     * the ordinary late failure rule unless the execution's abort ran.
      *
-     * @param failure the late failure; the original object is logged at either level
+     * <p>The runner calls this method after withdrawal and interrupt delivery, before restoring
+     * its entry interrupt flag. The execution markers are final at this point.
+     *
+     * @param failure the exception that ended the cancelled execution
      * @return {@code true} for a cancellation acknowledgement, else {@code false}
      */
     private boolean acknowledgesCancellation(Throwable failure) {
