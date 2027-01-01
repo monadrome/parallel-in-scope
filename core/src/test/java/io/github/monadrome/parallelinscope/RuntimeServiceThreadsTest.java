@@ -318,22 +318,24 @@ class RuntimeServiceThreadsTest {
         }
     }
 
-    @Test
-    void factoryRefusalDuringDispatchRetriesInsteadOfStartingAFallback() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void factoryRefusalDuringDispatchRetriesInsteadOfStartingAFallback(boolean nullAfterRejection) throws Exception {
         var starts = new AtomicInteger();
         var warnings = new AtomicInteger();
         var factory = new ServiceThreads();
         try (var runtime = ParRuntime.builder()
                 .announcements(message -> warnings.incrementAndGet())
                 .serviceThreadFactory(command -> {
-                    switch (starts.incrementAndGet()) {
-                        case 2:
-                            throw new RejectedExecutionException("worker refused");
-                        case 3:
-                            return null;
-                        default:
-                            return factory.newThread(command);
+                    int attempt = starts.incrementAndGet();
+                    if (attempt == 2) {
+                        throw new RejectedExecutionException("worker refused");
                     }
+                    // Immediate success exposes an incorrect fallback on the first rejection.
+                    if (attempt == 3 && nullAfterRejection) {
+                        return null;
+                    }
+                    return factory.newThread(command);
                 })
                 .build()) {
             var fired = new CompletableFuture<Thread>();
@@ -347,7 +349,7 @@ class RuntimeServiceThreadsTest {
                     .get(5, SECONDS);
             assertThat(fired.get(5, SECONDS)).isSameAs(factory.threads.get(1));
             assertThat(warnings).hasValue(1);
-            assertThat(starts).hasValue(4);
+            assertThat(starts).hasValue(nullAfterRejection ? 4 : 3);
             assertThat(((ThreadPoolExecutor) runtime.releases()).getPoolSize()).isOne();
         }
     }
