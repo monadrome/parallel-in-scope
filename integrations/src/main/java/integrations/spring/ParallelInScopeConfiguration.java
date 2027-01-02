@@ -19,10 +19,11 @@ import org.springframework.context.annotation.Configuration;
  * executions and the work they wait for use separate pools, so a full pool cannot starve its own
  * children; {@link ParRuntime#executorDependencyReport()} stays free of cycles.
  *
- * <p>Registering the {@link ThreadPoolExecutor} beans directly lets the runtime check their
- * rejection policies at startup. Spring's {@code ThreadPoolTaskExecutor} hides the underlying
- * pool from this check. Direct submissions bypass Spring's {@code TaskDecorator}. The library
- * propagates {@code TransmittableThreadLocal} values for each task.
+ * <p>Registering the {@link ThreadPoolExecutor} beans directly lets the runtime reject pools
+ * using {@link ThreadPoolExecutor.DiscardPolicy} or {@link ThreadPoolExecutor.DiscardOldestPolicy}
+ * at startup. A custom handler can still discard tasks silently. Spring's {@code ThreadPoolTaskExecutor}
+ * hides the underlying pool from this check. Direct submissions bypass Spring's {@code TaskDecorator}.
+ * The library propagates {@code TransmittableThreadLocal} values for each task.
  *
  * <p>Shutdown runs in three owners' order. {@link ParRuntimeLifecycle} closes the runtime and
  * waits for admitted executions during the lifecycle stop phase, while every other bean is still
