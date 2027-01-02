@@ -117,7 +117,7 @@ def run(command: list[str], cwd: Path, timeout: int = DEFAULT_TIMEOUT):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def run_tests(cwd: Path, tests: str, timeout: int):
+def run_tests(cwd: Path, tests: str, timeout: int, *, reuse_compiled: bool = False):
     # The library lives in the core module. Keep the dependency module in the
     # reactor, but allow it to skip a test selection that only names core tests.
     command = [
@@ -128,13 +128,122 @@ def run_tests(cwd: Path, tests: str, timeout: int):
         "core",
         "-am",
         "-Dsurefire.failIfNoSpecifiedTests=false",
-        f"-Dtest={tests}",
-        "test",
     ]
+    if reuse_compiled:
+        command.append("-Dmaven.compiler.useIncrementalCompilation=false")
+    command.extend([f"-Dtest={tests}", "test"])
     try:
         return command, run(command, cwd, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         return command, exc
+
+
+def run_baseline_compile(cwd: Path, timeout: int):
+    command = ["mvn", "-B", "-ntp", "-pl", "core", "-am", "test-compile"]
+    try:
+        return command, run(command, cwd, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        return command, exc
+
+
+def mutation_paths(claim: dict) -> list[Path]:
+    seen: set[Path] = set()
+    paths: list[Path] = []
+    for mutation in claim.get("mutations", []):
+        rel = Path(mutation.get("file", claim["file"]))
+        if rel not in seen:
+            seen.add(rel)
+            paths.append(rel)
+    return paths
+
+
+def _remove_class_files(target_root: Path, rel_source: Path) -> None:
+    package_dir = target_root / rel_source.parent
+    if not package_dir.is_dir():
+        return
+    stem = rel_source.stem
+    primary = package_dir / f"{stem}.class"
+    if primary.exists():
+        primary.unlink()
+    for nested in package_dir.glob(f"{stem}$*.class"):
+        nested.unlink()
+
+
+def invalidate_compiled_outputs(worktree: Path, rel_paths: list[Path]) -> bool:
+    """Remove compiled .class outputs for mutated sources so javac recompiles them.
+
+    Returns True when test-classes were touched and must be restored afterwards.
+    """
+    main_prefix = Path("core/src/main/java")
+    test_prefix = Path("core/src/test/java")
+    classes_dir = worktree / "core" / "target" / "classes"
+    test_classes_dir = worktree / "core" / "target" / "test-classes"
+    touched_test_classes = False
+    for rel in rel_paths:
+        if rel.suffix == ".java" and rel.is_relative_to(main_prefix):
+            _remove_class_files(classes_dir, rel.relative_to(main_prefix))
+        elif rel.suffix == ".java" and rel.is_relative_to(test_prefix):
+            _remove_class_files(test_classes_dir, rel.relative_to(test_prefix))
+            touched_test_classes = True
+        else:
+            shutil.rmtree(classes_dir, ignore_errors=True)
+            shutil.rmtree(test_classes_dir, ignore_errors=True)
+            touched_test_classes = True
+    return touched_test_classes
+
+
+class PreparedWorktree:
+    """Reusable throwaway worktree with a clean HEAD test-compile snapshot."""
+
+    def __init__(self, worktree: Path, snapshot_dir: Path) -> None:
+        self.worktree = worktree
+        self.snapshot_dir = snapshot_dir
+        self.classes_snapshot = snapshot_dir / "classes"
+        self.test_classes_snapshot = snapshot_dir / "test-classes"
+
+    def prepare(self, timeout: int):
+        command, result = run_baseline_compile(self.worktree, timeout)
+        if isinstance(result, subprocess.TimeoutExpired) or result.returncode != 0:
+            return command, result
+        classes_dir = self.worktree / "core" / "target" / "classes"
+        test_classes_dir = self.worktree / "core" / "target" / "test-classes"
+        if classes_dir.is_dir():
+            shutil.copytree(classes_dir, self.classes_snapshot, copy_function=shutil.copy2)
+        if test_classes_dir.is_dir():
+            shutil.copytree(
+                test_classes_dir, self.test_classes_snapshot, copy_function=shutil.copy2
+            )
+        return command, result
+
+    def backup_files(self, rel_paths: list[Path]) -> list[tuple[Path, bytes, tuple[int, int]]]:
+        backups: list[tuple[Path, bytes, tuple[int, int]]] = []
+        for rel in rel_paths:
+            path = self.worktree / rel
+            stat = path.stat()
+            backups.append((path, path.read_bytes(), (stat.st_atime_ns, stat.st_mtime_ns)))
+        return backups
+
+    def restore(
+        self,
+        backups: list[tuple[Path, bytes, tuple[int, int]]],
+        *,
+        restore_test_classes: bool = False,
+    ) -> None:
+        for path, content, times_ns in backups:
+            path.write_bytes(content)
+            os.utime(path, ns=times_ns)
+        classes_dir = self.worktree / "core" / "target" / "classes"
+        shutil.rmtree(classes_dir, ignore_errors=True)
+        if self.classes_snapshot.is_dir():
+            shutil.copytree(self.classes_snapshot, classes_dir, copy_function=shutil.copy2)
+        if restore_test_classes:
+            test_classes_dir = self.worktree / "core" / "target" / "test-classes"
+            shutil.rmtree(test_classes_dir, ignore_errors=True)
+            if self.test_classes_snapshot.is_dir():
+                shutil.copytree(
+                    self.test_classes_snapshot, test_classes_dir, copy_function=shutil.copy2
+                )
+        shutil.rmtree(self.worktree / "core" / "target" / "surefire-reports", ignore_errors=True)
 
 
 def apply_mutations(worktree: Path, claim: dict) -> None:
@@ -239,7 +348,9 @@ def with_worktree(callback):
         shutil.rmtree(worktree, ignore_errors=True)
 
 
-def run_claim(claim: dict, timeout: int) -> dict:
+def run_claim(
+    claim: dict, timeout: int, prepared: PreparedWorktree | None = None
+) -> dict:
     method = claim["method"]
     if method == "code-proof":
         return {
@@ -252,8 +363,10 @@ def run_claim(claim: dict, timeout: int) -> dict:
 
     if method == "existing-test":
         try:
-            def exercise(worktree: Path) -> dict:
-                command, result = run_tests(worktree, claim["tests"], timeout)
+            def exercise(worktree: Path, *, reuse_compiled: bool) -> dict:
+                command, result = run_tests(
+                    worktree, claim["tests"], timeout, reuse_compiled=reuse_compiled
+                )
                 log = save_log(claim["id"], result)
                 status, note = classify_existing(result)
                 if status == "PROVEN_BY_TEST":
@@ -266,7 +379,15 @@ def run_claim(claim: dict, timeout: int) -> dict:
                     "log": log,
                 }
 
-            return with_worktree(exercise)
+            if prepared is not None:
+                try:
+                    return exercise(prepared.worktree, reuse_compiled=True)
+                finally:
+                    shutil.rmtree(
+                        prepared.worktree / "core" / "target" / "surefire-reports",
+                        ignore_errors=True,
+                    )
+            return with_worktree(lambda wt: exercise(wt, reuse_compiled=False))
         except Exception as exc:  # noqa: BLE001 - reported as an error
             return {"id": claim["id"], "result": "ERROR", "note": str(exc)[-400:]}
 
@@ -274,6 +395,28 @@ def run_claim(claim: dict, timeout: int) -> dict:
         return {"id": claim["id"], "result": "ERROR", "note": f"unknown method {method}"}
 
     try:
+        if prepared is not None:
+            rel_paths = mutation_paths(claim)
+            backups = prepared.backup_files(rel_paths)
+            touched_test = False
+            try:
+                apply_mutations(prepared.worktree, claim)
+                touched_test = invalidate_compiled_outputs(prepared.worktree, rel_paths)
+                command, result = run_tests(
+                    prepared.worktree, claim["tests"], timeout, reuse_compiled=True
+                )
+                log = save_log(claim["id"], result)
+                status, note = classify_mutation(result)
+                return {
+                    "id": claim["id"],
+                    "result": status,
+                    "note": note,
+                    "test_command": " ".join(command),
+                    "log": log,
+                }
+            finally:
+                prepared.restore(backups, restore_test_classes=touched_test)
+
         def exercise(worktree: Path) -> dict:
             apply_mutations(worktree, claim)
             command, result = run_tests(worktree, claim["tests"], timeout)
@@ -331,11 +474,38 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, json.JSONDecodeError):
             results = []
     ran: list[dict] = []
-    for claim in claims:
-        entry = run_claim(claim, args.timeout)
-        entry.update(provenance)
-        record(results, entry)
-        ran.append(entry)
+
+    def run_all(prepared: PreparedWorktree | None) -> int:
+        for claim in claims:
+            entry = run_claim(claim, args.timeout, prepared=prepared)
+            entry.update(provenance)
+            record(results, entry)
+            ran.append(entry)
+        return 0
+
+    needs_worktree = any(claim["method"] in {"mutation", "existing-test"} for claim in claims)
+    if needs_worktree:
+        def execute_in_worktree(worktree: Path) -> int:
+            with tempfile.TemporaryDirectory(prefix="race-claim-classes-") as snapshot_root:
+                prepared = PreparedWorktree(worktree, Path(snapshot_root))
+                _, compile_result = prepared.prepare(args.timeout)
+                if (
+                    isinstance(compile_result, subprocess.TimeoutExpired)
+                    or compile_result.returncode != 0
+                ):
+                    log = save_log("_baseline-compile", compile_result)
+                    print(
+                        f"baseline test-compile failed; see {log}",
+                        file=sys.stderr,
+                    )
+                    return 1
+                return run_all(prepared)
+
+        baseline_rc = with_worktree(execute_in_worktree)
+        if baseline_rc != 0:
+            return baseline_rc
+    else:
+        run_all(None)
 
     print("\nSummary")
     for entry in results:

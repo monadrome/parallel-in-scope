@@ -304,5 +304,129 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(entry["result"], "PROVEN_BY_REASONING")
 
 
+class PreparedWorktreeTest(unittest.TestCase):
+    def test_mutation_paths_deduplicates_and_keeps_overrides(self):
+        claim = {
+            "id": "multi",
+            "file": "core/src/main/java/pkg/A.java",
+            "mutations": [
+                {"find": "a", "replace": "b"},
+                {"file": "core/src/main/java/pkg/B.java", "find": "c", "replace": "d"},
+                {"find": "e", "replace": "f"},
+            ],
+        }
+        self.assertEqual(
+            race.mutation_paths(claim),
+            [
+                Path("core/src/main/java/pkg/A.java"),
+                Path("core/src/main/java/pkg/B.java"),
+            ],
+        )
+
+    def test_invalidate_compiled_outputs_removes_primary_and_nested_main_classes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            worktree = Path(temporary)
+            pkg = worktree / "core/target/classes/io/example"
+            pkg.mkdir(parents=True)
+            (pkg / "Foo.class").write_bytes(b"foo")
+            (pkg / "Foo$Inner.class").write_bytes(b"inner")
+            (pkg / "FooBar.class").write_bytes(b"sibling")
+            test_pkg = worktree / "core/target/test-classes/io/example"
+            test_pkg.mkdir(parents=True)
+            (test_pkg / "FooTest.class").write_bytes(b"test")
+
+            touched_test = race.invalidate_compiled_outputs(
+                worktree, [Path("core/src/main/java/io/example/Foo.java")]
+            )
+
+            self.assertFalse(touched_test)
+            self.assertFalse((pkg / "Foo.class").exists())
+            self.assertFalse((pkg / "Foo$Inner.class").exists())
+            self.assertTrue((pkg / "FooBar.class").exists())
+            self.assertTrue((test_pkg / "FooTest.class").exists())
+
+    def test_invalidate_compiled_outputs_marks_test_and_non_java_mutations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            worktree = Path(temporary)
+            test_pkg = worktree / "core/target/test-classes/io/example"
+            test_pkg.mkdir(parents=True)
+            (test_pkg / "FooTest.class").write_bytes(b"test")
+
+            touched_test = race.invalidate_compiled_outputs(
+                worktree, [Path("core/src/test/java/io/example/FooTest.java")]
+            )
+
+            self.assertTrue(touched_test)
+            self.assertFalse((test_pkg / "FooTest.class").exists())
+
+    def test_restore_reverts_source_classes_and_surefire_reports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            worktree = root / "wt"
+            snapshot = root / "snap"
+            src = worktree / "core/src/main/java/io/example/Foo.java"
+            src.parent.mkdir(parents=True)
+            src.write_text("original\n", encoding="utf-8")
+            original_mtime_ns = 1_700_000_000_000_000_000
+            os.utime(src, ns=(original_mtime_ns, original_mtime_ns))
+
+            classes = worktree / "core/target/classes/io/example"
+            classes.mkdir(parents=True)
+            (classes / "Foo.class").write_bytes(b"clean")
+            (snapshot / "classes/io/example").mkdir(parents=True)
+            (snapshot / "classes/io/example/Foo.class").write_bytes(b"clean")
+            reports = worktree / "core/target/surefire-reports"
+            reports.mkdir(parents=True)
+            (reports / "TEST-Foo.xml").write_text("<testsuite/>", encoding="utf-8")
+
+            prepared = race.PreparedWorktree(worktree, snapshot)
+            backups = prepared.backup_files([Path("core/src/main/java/io/example/Foo.java")])
+            src.write_text("mutated\n", encoding="utf-8")
+            (classes / "Foo.class").write_bytes(b"mutated")
+            (classes / "Foo$Extra.class").write_bytes(b"extra")
+
+            prepared.restore(backups)
+
+            self.assertEqual(src.read_text(encoding="utf-8"), "original\n")
+            self.assertEqual(src.stat().st_mtime_ns, original_mtime_ns)
+            self.assertEqual((classes / "Foo.class").read_bytes(), b"clean")
+            self.assertFalse((classes / "Foo$Extra.class").exists())
+            self.assertFalse(reports.exists())
+
+    def test_invalid_mutation_restores_earlier_file_edits_in_prepared_worktree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            worktree = root / "wt"
+            snapshot = root / "snap"
+            src_a = worktree / "core/src/main/java/io/example/A.java"
+            src_b = worktree / "core/src/main/java/io/example/B.java"
+            src_a.parent.mkdir(parents=True)
+            src_a.write_text("one\n", encoding="utf-8")
+            src_b.write_text("two\n", encoding="utf-8")
+            (snapshot / "classes").mkdir(parents=True)
+
+            prepared = race.PreparedWorktree(worktree, snapshot)
+            claim = {
+                "id": "partial-invalid",
+                "method": "mutation",
+                "file": "core/src/main/java/io/example/A.java",
+                "mutations": [
+                    {"find": "one", "replace": "ONE"},
+                    {
+                        "file": "core/src/main/java/io/example/B.java",
+                        "find": "missing",
+                        "replace": "TWO",
+                    },
+                ],
+                "tests": "ExampleTest",
+            }
+
+            entry = race.run_claim(claim, 10, prepared=prepared)
+
+            self.assertEqual(entry["result"], "INVALID_MUTATION")
+            self.assertEqual(src_a.read_text(encoding="utf-8"), "one\n")
+            self.assertEqual(src_b.read_text(encoding="utf-8"), "two\n")
+
+
 if __name__ == "__main__":
     unittest.main()
