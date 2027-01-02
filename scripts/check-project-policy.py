@@ -290,6 +290,8 @@ DOCS_CHECKS = (
         'python3 scripts/check-change-policy.py --base "$BASE"',
     )),
     (None, ("python3 -m unittest discover -s scripts -t scripts",)),
+    (None, ("mkdocs build --strict --config-file mkdocs/mkdocs.yml",)),
+    (None, ("python3 scripts/check-rendered-ids.py",)),
 )
 
 
