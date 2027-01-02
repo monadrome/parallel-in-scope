@@ -46,6 +46,268 @@ class JavaPolicyTest(unittest.TestCase):
         return subprocess.run(["java", "-cp", self.classes, "CheckJavaPolicy", self.root, self.empty, version, "-"],
                               text=True, capture_output=True)
 
+    def inspect_worker(self, body, declarations=""):
+        tests = self.root / "core/src/test/java"
+        tests.mkdir(parents=True)
+        for package, methods in (
+            ("org.junit.jupiter.api", "public static void assertTrue(boolean done) {}"),
+            ("org.assertj.core.api", """
+                public static Assertions assertThat(boolean done) { return null; }
+                public void isTrue() {}
+                public void isFalse() {}
+            """),
+        ):
+            folder = tests / package.replace(".", "/")
+            folder.mkdir(parents=True)
+            (folder / "Assertions.java").write_text(
+                f"package {package}; public class Assertions {{ {methods} }}", encoding="utf-8")
+        (tests / "org/assertj/core/api/AssertionsForClassTypes.java").write_text("""
+            package org.assertj.core.api;
+            public class AssertionsForClassTypes {
+                public static Assertions assertThat(boolean done) { return null; }
+            }
+        """, encoding="utf-8")
+        (tests / "WorkerTest.java").write_text("""
+            import java.util.concurrent.*;
+            import java.util.concurrent.atomic.AtomicReference;
+            import static org.junit.jupiter.api.Assertions.assertTrue;
+            import static org.assertj.core.api.Assertions.assertThat;
+            class Other { static void assertTrue(boolean value) {} }
+            class WorkerTest {
+        """ + declarations + """
+                void read(Thread worker, FutureTask<Integer> result, Future<?> other) throws Exception {
+        """ + body + """
+                }
+                Object separate(Future<?> result) throws Exception { return result.get(); }
+            }
+        """, encoding="utf-8")
+        return self.inspect("class Example {}")
+
+    def test_requires_positive_completion_check_after_worker_join(self):
+        result = self.inspect_worker("""
+            worker.join(5000);
+            assertThat(worker.isAlive()).isFalse();
+            result.get();
+            assertTrue(other.isDone());
+            result.get();
+            Other.assertTrue(result.isDone());
+            result.get();
+            assertThat(result.isDone()).isFalse();
+            result.get();
+            assertTrue(result.isDone());
+            result = new FutureTask<>(() -> 2);
+            result.get();
+        """)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 5, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_join_in_finally_precedes_outer_read(self):
+        result = self.inspect_worker("""
+            try { worker.start(); } finally { worker.join(5000); }
+            if (!worker.isAlive()) { other.get(); }
+        """)
+        self.assertIn("unbounded Future.get() after Thread.join()", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_nested_finally_join_reaches_the_outer_statement_list(self):
+        result = self.inspect_worker("""
+            try { worker.start(); } finally {
+                try { } finally { worker.join(5000); }
+            }
+            result.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unbounded Future.get() after Thread.join()", result.stderr)
+
+    def test_assertj_class_type_factory_also_checks_completion(self):
+        result = self.inspect_worker("""
+            worker.join(50);
+            org.assertj.core.api.AssertionsForClassTypes.assertThat(result.isDone()).isTrue();
+            result.get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_allows_checked_bounded_and_unrelated_reads(self):
+        result = self.inspect_worker("""
+            Callable<?> futureWork = () -> { worker.join(); return null; };
+            CompletableFuture.completedFuture(1).join();
+            other.get();
+            worker.join();
+            new AtomicReference<Integer>().get();
+            other.get(1, TimeUnit.SECONDS);
+            assertTrue(other.isDone());
+            other.get();
+            assertThat(result.isDone()).isTrue();
+            int value = result.get();
+            Callable<?> deferred = () -> other.get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_join_operands_execute_before_that_join(self):
+        result = self.inspect_worker("", """
+            void first(Future<Thread> worker, Future<Long> timeout) throws Exception {
+                worker.get().join(timeout.get());
+            }
+            void next(Thread worker, Future<Long> timeout) throws Exception {
+                worker.join();
+                worker.join(timeout.get());
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_inherited_waits_without_explicit_receivers(self):
+        result = self.inspect_worker("", """
+            class Worker extends Thread {
+                Object read(Future<?> result) throws Exception {
+                    join(50);
+                    return result.get();
+                }
+            }
+            abstract class Job implements Future<Integer> {
+                int read(Thread worker) throws Exception {
+                    worker.join(50);
+                    return get();
+                }
+            }
+            Object get() { return null; }
+            Object unrelated(Thread worker) throws Exception {
+                worker.join();
+                return get();
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 2, result.stderr)
+
+    def test_implicit_receiver_can_supply_a_future_bound_missing_from_the_declaring_class(self):
+        result = self.inspect_worker("", """
+            class Base {
+                private final FutureTask<Integer> pending = new FutureTask<>(() -> 1);
+                public Integer get() throws InterruptedException, ExecutionException {
+                    return pending.get();
+                }
+            }
+            abstract class Job extends Base implements Future<Integer> {
+                void read(Thread worker) throws Exception {
+                    worker.join();
+                    get();
+                    this.get();
+                    super.get();
+                }
+                class Nested {
+                    Integer read(Thread worker) throws Exception {
+                        worker.join();
+                        Job.super.get();
+                        return get();
+                    }
+                }
+                class Unrelated extends Base {
+                    Integer read(Thread worker) throws Exception {
+                        worker.join();
+                        super.get();
+                        return get();
+                    }
+                }
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 5, result.stderr)
+
+    def test_join_and_assertions_apply_in_their_own_switch_group(self):
+        result = self.inspect_worker("""
+            switch (worker.getPriority()) {
+                case 1: worker.join(); result.get(); break;
+                case 2: other.get(); break;
+                default:
+                    try { worker.start(); } finally { worker.join(); }
+                    result.get();
+            }
+            worker.join();
+            switch (worker.getPriority()) {
+                case 1: assertTrue(result.isDone()); result.get(); break;
+                default: break;
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 2, result.stderr)
+
+    def test_parentheses_preserve_the_checked_variable(self):
+        result = self.inspect_worker("""
+            worker.join();
+            assertTrue(((result).isDone()));
+            ((result)).get();
+            (assertThat(((other).isDone()))).isTrue();
+            (other).get();
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_labels_preserve_statement_order_after_finally(self):
+        result = self.inspect_worker("""
+            cleanup: try { if (worker.isAlive()) break cleanup; } finally { worker.join(50); }
+            result.get();
+            checked: assertTrue(other.isDone());
+            other.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_declarators_in_one_statement_share_the_preceding_assertion(self):
+        result = self.inspect_worker("""
+            worker.join();
+            assertTrue(result.isDone());
+            int first = 1, second = 2, actual = result.get();
+            assertTrue(result.isDone());
+            int separate = 1;
+            int unchecked = result.get();
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_assertion_can_check_a_catch_parameter(self):
+        result = self.inspect_worker("", """
+            abstract class Failure extends Exception implements Future<Integer> {}
+            void read(Thread worker, Failure failure) throws Exception {
+                try { throw failure; } catch (Failure caught) {
+                    worker.join(50);
+                    assertTrue(caught.isDone());
+                    caught.get();
+                    assertTrue(failure.isDone());
+                    caught.get();
+                }
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_secondary_future_bound_still_requires_completion(self):
+        result = self.inspect_worker("", """
+            <T extends Runnable & Future<Integer>> void consume(Thread worker, T task) throws Exception {
+                worker.join();
+                task.get();
+                assertTrue(task.isDone());
+                task.get();
+            }
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count("unbounded Future.get() after Thread.join()"), 1, result.stderr)
+
+    def test_java_11_test_api_can_define_its_own_state(self):
+        result = self.inspect_worker("", "interface Job extends Future<Integer> { String state(); }")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_allows_assertion_on_resource_variable(self):
+        result = self.inspect_worker("""
+            try (Job job = open()) {
+                worker.join();
+                assertTrue(job.isDone());
+                job.get();
+            }
+        """, """
+            interface Job extends Future<Integer>, AutoCloseable {}
+            Job open() { return null; }
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_grant_lifetime_is_a_scope_setting_only(self):
         allowed = self.inspect("""
             interface ScopeStart { void binding(); void inheritOnly(); void revokeBindingsOnClose(); }

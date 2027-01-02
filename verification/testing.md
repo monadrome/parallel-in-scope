@@ -112,7 +112,9 @@ changed lifecycles warrant it.
   preconditions before observing a real timer. Never use sleep to create a race
   or a transient `Thread.State` as the sole oracle.
   After joining a worker, check that its future has settled before reading the
-  result. An unbounded `get()` can hide a missing result even after a bounded join.
+  result. A bounded join can leave an unbounded `get()` waiting forever. Put
+  `assertThat(future.isDone()).isTrue()` immediately before the read so a missing
+  result fails at the assertion. See the [compiler check](static-policy.md#future-reads-after-join).
 - Race tests must use a controlled simultaneous start. Assert that the outcome
   belongs to the allowed set and check the invariants for every possible winner.
   Observe interruption at a controlled cooperative or interruptible point and

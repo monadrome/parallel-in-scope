@@ -17,6 +17,8 @@ import javax.tools.*;
 
 /** Run on the build JDK. Parse standalone consumers without putting their dependencies in core. */
 final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
+    private enum Sources { LIBRARY, CORE_TEST, OTHER }
+
     private static final String ROOT = "io.github.monadrome.parallelinscope";
     private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
     private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "CombinedBatch", "Par.batch", "Par.batchInheriting",
@@ -36,18 +38,21 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private final Types types;
     private final Path root;
     private final boolean core;
+    private final boolean coreTest;
     private final boolean preview;
     private final String base;
     private final Set<TypeElement> loggers = new HashSet<>();
+    private final Set<Tree> joinEnclosingBlocks = new HashSet<>();
     private final Set<String> mains = new TreeSet<>();
     private int failures;
 
-    private CheckJavaPolicy(JavacTask task, Path root, boolean core, boolean preview, String base) {
+    private CheckJavaPolicy(JavacTask task, Path root, Sources source, boolean preview, String base) {
         trees = DocTrees.instance(task);
         elements = task.getElements();
         types = task.getTypes();
         this.root = root;
-        this.core = core;
+        core = source == Sources.LIBRARY;
+        coreTest = source == Sources.CORE_TEST;
         this.preview = preview;
         this.base = base;
     }
@@ -467,6 +472,135 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return super.visitMemberSelect(tree, unused);
     }
 
+    private static List<? extends StatementTree> statements(Tree scope) {
+        if (scope instanceof BlockTree block) return block.getStatements();
+        if (scope instanceof CaseTree group) return group.getStatements();
+        return null;
+    }
+
+    private static TreePath statementScope(TreePath statement) {
+        var scope = statement.getParentPath();
+        while (scope.getLeaf() instanceof LabeledStatementTree) scope = scope.getParentPath();
+        return scope;
+    }
+
+    // The scanner visits statements in order, keeping switch groups independent.
+    private void recordJoin() {
+        var statement = getCurrentPath().getParentPath();
+        if (!(statement.getLeaf() instanceof ExpressionStatementTree)) return;
+        var scope = statementScope(statement);
+        while (statements(scope.getLeaf()) != null) {
+            joinEnclosingBlocks.add(scope.getLeaf());
+            var parent = scope.getParentPath();
+            if (!(parent.getLeaf() instanceof TryTree attempt) || attempt.getFinallyBlock() != scope.getLeaf()) return;
+            scope = statementScope(parent);
+        }
+    }
+
+    private void checkTestWait(MethodInvocationTree call, ExecutableElement method) {
+        var name = method.getSimpleName();
+        if (name.contentEquals("join") && method.getEnclosingElement().toString().equals("java.lang.Thread")) {
+            recordJoin();
+        } else if (name.contentEquals("get") && method.getParameters().isEmpty()
+                && !method.getModifiers().contains(Modifier.STATIC)) {
+            checkFutureRead(call, method);
+        }
+    }
+
+    private TypeMirror implicitReceiver(ExecutableElement method) {
+        // The nearest instance inheriting get() can implement Future even if its superclass does not.
+        for (var path = getCurrentPath(); path != null; path = path.getParentPath()) {
+            if (path.getLeaf() instanceof ClassTree && trees.getElement(path) instanceof TypeElement type
+                    && elements.getAllMembers(type).contains(method)) return type.asType();
+        }
+        return method.getEnclosingElement().asType();
+    }
+
+    private static ExpressionTree unwrapped(ExpressionTree expression) {
+        while (expression instanceof ParenthesizedTree parens) expression = parens.getExpression();
+        return expression;
+    }
+
+    private TypeMirror receiverType(TreePath receiver, ExecutableElement method) {
+        if (receiver == null) return implicitReceiver(method);
+        // super and Outer.super select the parent implementation on the enclosing instance.
+        if (receiver.getLeaf() instanceof IdentifierTree id && id.getName().contentEquals("super")
+                || receiver.getLeaf() instanceof MemberSelectTree member && member.getIdentifier().contentEquals("super")) {
+            return trees.getElement(receiver).getEnclosingElement().asType();
+        }
+        return trees.getTypeMirror(receiver);
+    }
+
+    private void checkFutureRead(MethodInvocationTree call, ExecutableElement method) {
+        TreePath receiver = call.getMethodSelect() instanceof MemberSelectTree select
+                ? new TreePath(new TreePath(getCurrentPath(), select), select.getExpression()) : null;
+        TypeMirror type = receiverType(receiver, method);
+        // Erasing the receiver would discard Future in a bound such as Runnable & Future<?>.
+        var future = elements.getTypeElement("java.util.concurrent.Future").asType();
+        if (!types.isSubtype(type, types.erasure(future))) return;
+        Tree child = call;
+        boolean innermost = true;
+        for (Tree ancestor : getCurrentPath()) {
+            if (ancestor instanceof LambdaExpressionTree || ancestor instanceof ClassTree || ancestor instanceof MethodTree) return;
+            var group = statements(ancestor);
+            if (group != null) {
+                if (innermost) {
+                    int index = statementIndex(group, child);
+                    if (receiver != null && index > 0 && checksCompletion(group.get(index - 1), receiver)) return;
+                    innermost = false;
+                }
+                if (joinEnclosingBlocks.contains(ancestor)) {
+                    fail("unbounded Future.get() after Thread.join(): assert isDone() first, use Futures.getDone or a timed get");
+                    return;
+                }
+            }
+            child = ancestor;
+        }
+    }
+
+    // Javac gives all declarators of a local declaration the same statement start.
+    private int statementIndex(List<? extends StatementTree> group, Tree child) {
+        int index = group.indexOf(child);
+        if (child instanceof VariableTree) {
+            var positions = trees.getSourcePositions();
+            long start = positions.getStartPosition(unit(), child);
+            while (index > 0 && group.get(index - 1) instanceof VariableTree previous
+                    && positions.getStartPosition(unit(), previous) == start) index--;
+        }
+        return index;
+    }
+
+    private boolean checksCompletion(StatementTree previous, TreePath receiver) {
+        while (previous instanceof LabeledStatementTree label) previous = label.getStatement();
+        if (!(previous instanceof ExpressionStatementTree statement)
+                || !(statement.getExpression() instanceof MethodInvocationTree assertion)) return false;
+        Element target = trees.getElement(receiver);
+        if (target == null || !Set.of(ElementKind.LOCAL_VARIABLE, ElementKind.RESOURCE_VARIABLE,
+                ElementKind.PARAMETER, ElementKind.EXCEPTION_PARAMETER).contains(target.getKind())) return false;
+        if (assertion.getMethodSelect() instanceof MemberSelectTree isTrue
+                && isTrue.getIdentifier().contentEquals("isTrue") && assertion.getArguments().isEmpty()
+                && unwrapped(isTrue.getExpression()) instanceof MethodInvocationTree factory
+                && isAssertion(factory, "assertThat", "org.assertj.core.api.Assertions",
+                        "org.assertj.core.api.AssertionsForClassTypes")) {
+            return checksDone(factory, target);
+        }
+        return isAssertion(assertion, "assertTrue", "org.junit.jupiter.api.Assertions") && checksDone(assertion, target);
+    }
+
+    private boolean isAssertion(MethodInvocationTree call, String name, String... owners) {
+        return trees.getElement(TreePath.getPath(unit(), call)) instanceof ExecutableElement method
+                && method.getSimpleName().contentEquals(name)
+                && List.of(owners).contains(method.getEnclosingElement().toString());
+    }
+
+    private boolean checksDone(MethodInvocationTree assertion, Element target) {
+        return !assertion.getArguments().isEmpty()
+                && unwrapped(assertion.getArguments().getFirst()) instanceof MethodInvocationTree done
+                && done.getArguments().isEmpty() && done.getMethodSelect() instanceof MemberSelectTree select
+                && select.getIdentifier().contentEquals("isDone")
+                && target.equals(trees.getElement(TreePath.getPath(unit(), select.getExpression())));
+    }
+
     @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void unused) {
         if (core && symbol() instanceof ExecutableElement called) {
             String owner = called.getEnclosingElement().toString();
@@ -509,7 +643,10 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || !tree.getArguments().get(1).toString().startsWith("LincheckModels."))) {
             fail("use shared LincheckModels settings");
         }
-        return super.visitMethodInvocation(tree, unused);
+        // Evaluate the receiver and arguments before recording the effect of a join.
+        super.visitMethodInvocation(tree, unused);
+        if (coreTest && symbol() instanceof ExecutableElement method) checkTestWait(tree, method);
+        return null;
     }
 
     private String enclosingMethod() {
@@ -546,23 +683,25 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
     }
 
-    private static int inspect(Path root, List<Path> sources, String cp, boolean core, boolean preview, String base)
+    private static int inspect(Path root, List<Path> sources, String cp, Sources source, boolean preview, String base)
             throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         try (var files = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+            var options = new ArrayList<>(List.of("-proc:none", "-classpath", cp, "-Xlint:none"));
+            if (source == Sources.CORE_TEST) options.addAll(List.of("--release", "11"));
             var task = (JavacTask) compiler.getTask(null, files, diagnostics,
-                    List.of("-proc:none", "-classpath", cp, "-Xlint:none"), null, files.getJavaFileObjectsFromPaths(sources));
+                    options, null, files.getJavaFileObjectsFromPaths(sources));
             var units = task.parse();
-            if (core) task.analyze();
+            if (source != Sources.OTHER) task.analyze();
             for (var diagnostic : diagnostics.getDiagnostics()) {
                 if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
                     throw new IOException("cannot inspect sources: " + diagnostic);
                 }
             }
-            var scan = new CheckJavaPolicy(task, root, core, preview, base);
+            var scan = new CheckJavaPolicy(task, root, source, preview, base);
             for (var unit : units) scan.scan(unit, null);
-            if (!core && Files.isDirectory(root.resolve("demo/src/main/java"))) scan.checkDemoScript();
+            if (source == Sources.OTHER && Files.isDirectory(root.resolve("demo/src/main/java"))) scan.checkDemoScript();
             return scan.failures;
         }
     }
@@ -726,13 +865,14 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
         Path root = Path.of(args[0]).toAbsolutePath().normalize();
         var production = new ArrayList<Path>();
+        var tests = new ArrayList<Path>();
         var others = new ArrayList<Path>();
         for (String module : List.of("core", "demo", "integrations", "verification/maven-central-consumer")) {
             for (String kind : List.of("main", "test")) {
                 Path source = root.resolve(module + "/src/" + kind + "/java");
                 if (!Files.isDirectory(source)) continue;
                 try (var paths = Files.walk(source)) {
-                    var target = module.equals("core") && kind.equals("main") ? production : others;
+                    var target = !module.equals("core") ? others : kind.equals("main") ? production : tests;
                     paths.filter(p -> p.toString().endsWith(".java")).sorted().forEach(target::add);
                 }
             }
@@ -741,8 +881,13 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             throw new IOException("missing package-info.java for " + ROOT);
         }
         boolean preview = args[2].startsWith("0.");
-        int failures = inspect(root, production, Files.readString(Path.of(args[1])).strip(), true, preview, args[3]);
-        if (!others.isEmpty()) failures += inspect(root, others, "", false, preview, args[3]);
+        String cp = Files.readString(Path.of(args[1])).strip();
+        int failures = inspect(root, production, cp, Sources.LIBRARY, preview, args[3]);
+        if (!tests.isEmpty()) {
+            String testCp = root.resolve("core/target/classes") + java.io.File.pathSeparator + cp;
+            failures += inspect(root, tests, testCp, Sources.CORE_TEST, preview, args[3]);
+        }
+        if (!others.isEmpty()) failures += inspect(root, others, "", Sources.OTHER, preview, args[3]);
         if (failures > 0) System.exit(1);
         System.out.println("Java policy: OK");
     }
